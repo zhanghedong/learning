@@ -180,6 +180,7 @@
   .slots{display:flex;gap:6px}
   .slots i{width:30px;height:30px;border:1.5px dashed var(--seal-soft);border-radius:4px;display:flex;align-items:center;justify-content:center;
     font-style:normal;font-size:16px;font-weight:600;color:var(--seal);font-family:"Helvetica Neue",Arial,sans-serif}
+  .slots i.p{border-color:transparent}
   .hint-btn{font-size:13px;color:var(--ink-soft);background:none;border:1px solid var(--line);border-radius:99px;padding:5px 14px;cursor:pointer}
   .back-py{color:var(--seal);font-size:clamp(18px,5vw,26px);font-weight:600;margin-top:10px;text-align:center;
     font-family:"Helvetica Neue","Segoe UI",Arial,sans-serif}
@@ -1813,12 +1814,14 @@ function render(){
   if(pref.dir===2){
     // 释义里出现词本身时遮掉，免得直接看到答案
     const clue=(w.exp||"").split(w.word).join("～".repeat(w.word.length));
-    const initials=w.py.split(/\s+/).map(s=>s.normalize("NFD")[0]);
+    // 标点直接显示，不占首字母
+    const initials=w.py.replace(/[，,。；;]/g," ").split(/\s+/).filter(Boolean).map(s=>s.normalize("NFD")[0]);
+    const punct=c=>/[，,。；;、]/.test(c);
     f.innerHTML=`<div class="clue"><div class="clue-text">${clue}</div>`+
-      `<div class="slots">${[...w.word].map(()=>"<i></i>").join("")}</div>`+
+      `<div class="slots">${[...w.word].map(c=>punct(c)?`<i class="p">${c}</i>`:"<i></i>").join("")}</div>`+
       `<button class="hint-btn" type="button">提示首字母</button></div>`;
     f.querySelector(".hint-btn").onclick=e=>{e.stopPropagation();
-      f.querySelectorAll(".slots i").forEach((el,i)=>el.textContent=initials[i]||"");e.currentTarget.remove()};
+      f.querySelectorAll(".slots i:not(.p)").forEach((el,i)=>el.textContent=initials[i]||"");e.currentTarget.remove()};
     b.innerHTML=wordHTML+`<div class="back-py">${w.py}</div>`+(w.exp?`<div class="exp">${w.exp}</div>`:"");
   }else{
     f.innerHTML=pref.dir===0 ? pinyinHTML : wordHTML;

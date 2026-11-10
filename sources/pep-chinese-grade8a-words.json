@@ -1,0 +1,677 @@
+[
+  {
+    "unit": "第一单元",
+    "lesson": "《消息二则》",
+    "category": "现代文读读写写",
+    "word": "溃退",
+    "pinyin": "kuì tuì",
+    "pinyin_first_letters": "kt",
+    "explanation": "（军队）受挫折而退却。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《消息二则》",
+    "category": "现代文读读写写",
+    "word": "泄气",
+    "pinyin": "xiè qì",
+    "pinyin_first_letters": "xq",
+    "explanation": "泄劲，失去信心和勇气。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《消息二则》",
+    "category": "现代文读读写写",
+    "word": "督战",
+    "pinyin": "dū zhàn",
+    "pinyin_first_letters": "dz",
+    "explanation": "监督作战。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《消息二则》",
+    "category": "现代文读读写写",
+    "word": "要塞",
+    "pinyin": "yào sài",
+    "pinyin_first_letters": "ys",
+    "explanation": "军事上重要的险要据点。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《消息二则》",
+    "category": "现代文读读写写",
+    "word": "业已",
+    "pinyin": "yè yǐ",
+    "pinyin_first_letters": "yy",
+    "explanation": "已经。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《消息二则》",
+    "category": "现代文读读写写",
+    "word": "摧枯拉朽",
+    "pinyin": "cuī kū lā xiǔ",
+    "pinyin_first_letters": "cklx",
+    "explanation": "摧折枯草朽木。比喻腐朽势力被迅速摧毁。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《消息二则》",
+    "category": "现代文读读写写",
+    "word": "锐不可当",
+    "pinyin": "ruì bù kě dāng",
+    "pinyin_first_letters": "rbkd",
+    "explanation": "锋利得挡不住。形容勇往直前的气势不可阻挡。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《“飞天”凌空》",
+    "category": "现代文读读写写",
+    "word": "凌空",
+    "pinyin": "líng kōng",
+    "pinyin_first_letters": "lk",
+    "explanation": "高高地升到天空或耸立在空中。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《“飞天”凌空》",
+    "category": "现代文读读写写",
+    "word": "翘首",
+    "pinyin": "qiáo shǒu",
+    "pinyin_first_letters": "qs",
+    "explanation": "抬起头来。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《“飞天”凌空》",
+    "category": "现代文读读写写",
+    "word": "屏息",
+    "pinyin": "bǐng xī",
+    "pinyin_first_letters": "bx",
+    "explanation": "暂时抑制住呼吸。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《“飞天”凌空》",
+    "category": "现代文读读写写",
+    "word": "酷似",
+    "pinyin": "kù sì",
+    "pinyin_first_letters": "ks",
+    "explanation": "极像。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《“飞天”凌空》",
+    "category": "现代文读读写写",
+    "word": "潇洒",
+    "pinyin": "xiāo sǎ",
+    "pinyin_first_letters": "xs",
+    "explanation": "（神情、举止、风貌等）自然大方，不呆板，不拘束。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《“飞天”凌空》",
+    "category": "现代文读读写写",
+    "word": "轻盈",
+    "pinyin": "qīng yíng",
+    "pinyin_first_letters": "qy",
+    "explanation": "形容动作姿态轻巧优美。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《“飞天”凌空》",
+    "category": "现代文读读写写",
+    "word": "眼花缭乱",
+    "pinyin": "yǎn huā liáo luàn",
+    "pinyin_first_letters": "yhll",
+    "explanation": "眼睛看着复杂纷繁的东西而感到迷乱。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《一着惊海天》",
+    "category": "现代文读读写写",
+    "word": "娴熟",
+    "pinyin": "xián shú",
+    "pinyin_first_letters": "xs",
+    "explanation": "熟练。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《一着惊海天》",
+    "category": "现代文读读写写",
+    "word": "咆哮",
+    "pinyin": "páo xiào",
+    "pinyin_first_letters": "px",
+    "explanation": "（如猛兽、海浪等）发出奔腾轰鸣的巨响。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《一着惊海天》",
+    "category": "现代文读读写写",
+    "word": "镌刻",
+    "pinyin": "juān kè",
+    "pinyin_first_letters": "jk",
+    "explanation": "雕刻。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《一着惊海天》",
+    "category": "现代文读读写写",
+    "word": "一丝不苟",
+    "pinyin": "yī sī bù gǒu",
+    "pinyin_first_letters": "ysbg",
+    "explanation": "连最细微的地方也不马虎。形容办事十分认真。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《一着惊海天》",
+    "category": "现代文读读写写",
+    "word": "白手起家",
+    "pinyin": "bái shǒu qǐ jiā",
+    "pinyin_first_letters": "bsqj",
+    "explanation": "比喻在原来没有基础或条件很差的情况下成就一番事业。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《一着惊海天》",
+    "category": "现代文读读写写",
+    "word": "殚精竭虑",
+    "pinyin": "dān jīng jié lǜ",
+    "pinyin_first_letters": "djjl",
+    "explanation": "用尽精力，费尽心思。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《国行公祭》",
+    "category": "现代文读读写写",
+    "word": "初衷",
+    "pinyin": "chū zhōng",
+    "pinyin_first_letters": "cz",
+    "explanation": "最初的心愿。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《国行公祭》",
+    "category": "现代文读读写写",
+    "word": "杀戮",
+    "pinyin": "shā lù",
+    "pinyin_first_letters": "sl",
+    "explanation": "大量杀害。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《国行公祭》",
+    "category": "现代文读读写写",
+    "word": "篡改",
+    "pinyin": "cuàn gǎi",
+    "pinyin_first_letters": "cg",
+    "explanation": "别有用心地改动或曲解（历史、理论、政策等）。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《国行公祭》",
+    "category": "现代文读读写写",
+    "word": "抵赖",
+    "pinyin": "dǐ lài",
+    "pinyin_first_letters": "dl",
+    "explanation": "否认做过的坏事或所负的责任。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《国行公祭》",
+    "category": "现代文读读写写",
+    "word": "铭记",
+    "pinyin": "míng jì",
+    "pinyin_first_letters": "mj",
+    "explanation": "深深地记在心里。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《国行公祭》",
+    "category": "现代文读读写写",
+    "word": "惨绝人寰",
+    "pinyin": "cǎn jué rén huán",
+    "pinyin_first_letters": "cjrh",
+    "explanation": "悲惨的程度人间从未有过，形容悲惨到了极点。人寰，人间。"
+  },
+  {
+    "unit": "第一单元",
+    "lesson": "《国行公祭》",
+    "category": "现代文读读写写",
+    "word": "振聋发聩",
+    "pinyin": "zhèn lóng fā kuì",
+    "pinyin_first_letters": "zlfk",
+    "explanation": "发出很大的声响，使耳聋的人也能听见。比喻用语言文字唤醒糊涂麻木的人。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "绯红",
+    "pinyin": "fēi hóng",
+    "pinyin_first_letters": "fh",
+    "explanation": "鲜红。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "宛如",
+    "pinyin": "wǎn rú",
+    "pinyin_first_letters": "wr",
+    "explanation": "正像，好像。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "掌故",
+    "pinyin": "zhǎng gù",
+    "pinyin_first_letters": "zg",
+    "explanation": "关于历史人物、典章制度等的传说或故事。文中指学校里过去发生的一些事情。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "畸形",
+    "pinyin": "jī xíng",
+    "pinyin_first_letters": "jx",
+    "explanation": "生物体部分发育不正常，不符合标准。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "不逊",
+    "pinyin": "bù xùn",
+    "pinyin_first_letters": "bx",
+    "explanation": "傲慢无礼。逊，谦虚。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "匿名",
+    "pinyin": "nì míng",
+    "pinyin_first_letters": "nm",
+    "explanation": "不署名或不署真实姓名。匿，隐藏。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "诘责",
+    "pinyin": "jié zé",
+    "pinyin_first_letters": "jz",
+    "explanation": "责问。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "托辞",
+    "pinyin": "tuō cí",
+    "pinyin_first_letters": "tc",
+    "explanation": "找借口。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "凄然",
+    "pinyin": "qī rán",
+    "pinyin_first_letters": "qr",
+    "explanation": "形容用心的凄凉、伤感。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "教诲",
+    "pinyin": "jiào huì",
+    "pinyin_first_letters": "jh",
+    "explanation": "教导训诲。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "油光可鉴",
+    "pinyin": "yóu guāng kě jiàn",
+    "pinyin_first_letters": "ygkj",
+    "explanation": "头发上抹油，梳得很光亮，像镜子一样可以照人。鉴，照。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "杳无消息",
+    "pinyin": "yǎo wú xiāo xī",
+    "pinyin_first_letters": "ywxx",
+    "explanation": "长时间没有一点消息。杳，远得看不见踪影。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "抑扬顿挫",
+    "pinyin": "yì yáng dùn cuò",
+    "pinyin_first_letters": "yydc",
+    "explanation": "形容声音高低起伏，停顿转折，和谐悦耳。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《藤野先生》",
+    "category": "现代文读读写写",
+    "word": "深恶痛疾",
+    "pinyin": "shēn wù tòng jí",
+    "pinyin_first_letters": "swtj",
+    "explanation": "厌恶、痛恨到了极点。恶，厌恶。疾，痛恨。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《回忆鲁迅先生》",
+    "category": "现代文读读写写",
+    "word": "调羹",
+    "pinyin": "tiáo gēng",
+    "pinyin_first_letters": "tg",
+    "explanation": "勺子，用来舀汤的小匙。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《回忆鲁迅先生》",
+    "category": "现代文读读写写",
+    "word": "校对",
+    "pinyin": "jiào duì",
+    "pinyin_first_letters": "jd",
+    "explanation": "对照原稿核对抄件或排印出来的样张。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《回忆鲁迅先生》",
+    "category": "现代文读读写写",
+    "word": "草率",
+    "pinyin": "cǎo shuài",
+    "pinyin_first_letters": "cs",
+    "explanation": "（做事）马虎，不细致，不慎重。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《回忆鲁迅先生》",
+    "category": "现代文读读写写",
+    "word": "抹杀",
+    "pinyin": "mǒ shā",
+    "pinyin_first_letters": "ms",
+    "explanation": "勾销，完全否定。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《回忆鲁迅先生》",
+    "category": "现代文读读写写",
+    "word": "不以为然",
+    "pinyin": "bù yǐ wéi rán",
+    "pinyin_first_letters": "bywr",
+    "explanation": "不认为是正确的。表示轻视或不同意。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《天上有颗“南仁东星”》",
+    "category": "现代文读读写写",
+    "word": "潜质",
+    "pinyin": "qián zhì",
+    "pinyin_first_letters": "qz",
+    "explanation": "潜在的素质或能力。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《天上有颗“南仁东星”》",
+    "category": "现代文读读写写",
+    "word": "尴尬",
+    "pinyin": "gān gà",
+    "pinyin_first_letters": "gg",
+    "explanation": "神色、态度不自然；或处于两难境地难以处置。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《天上有颗“南仁东星”》",
+    "category": "现代文读读写写",
+    "word": "严丝合缝",
+    "pinyin": "yán sī hé fèng",
+    "pinyin_first_letters": "yshf",
+    "explanation": "指缝隙严密，就像合拢的一条细丝。形容非常严密精细。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《天上有颗“南仁东星”》",
+    "category": "现代文读读写写",
+    "word": "瞠目结舌",
+    "pinyin": "chēng mù jié shé",
+    "pinyin_first_letters": "cmjs",
+    "explanation": "瞪着眼睛说不出话来。形容受窘或惊呆的样子。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《美丽的颜色》",
+    "category": "现代文读读写写",
+    "word": "燥热",
+    "pinyin": "zào rè",
+    "pinyin_first_letters": "zr",
+    "explanation": "空气低沉湿热，令人烦躁。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《美丽的颜色》",
+    "category": "现代文读读写写",
+    "word": "窒息",
+    "pinyin": "zhì xī",
+    "pinyin_first_letters": "zx",
+    "explanation": "呼吸困难，甚至停止。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《美丽的颜色》",
+    "category": "现代文读读写写",
+    "word": "荧光",
+    "pinyin": "yíng guāng",
+    "pinyin_first_letters": "yg",
+    "explanation": "某些物质受光、电等辐射照射时发出的可见光。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《美丽的颜色》",
+    "category": "现代文读读写写",
+    "word": "筋疲力尽",
+    "pinyin": "jīn pí lì jìn",
+    "pinyin_first_letters": "jplj",
+    "explanation": "形容非常疲劳，一点精力也没有了。"
+  },
+  {
+    "unit": "第二单元",
+    "lesson": "《美丽的颜色》",
+    "category": "现代文读读写写",
+    "word": "和颜悦色",
+    "pinyin": "hé yán yuè sè",
+    "pinyin_first_letters": "hyys",
+    "explanation": "脸色和蔼喜悦。形容态度温和亲切。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《三峡》",
+    "category": "文言重点词",
+    "word": "阙",
+    "pinyin": "quē",
+    "pinyin_first_letters": "q",
+    "explanation": "同“缺”，空隙、缺口。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《三峡》",
+    "category": "文言重点词",
+    "word": "襄陵",
+    "pinyin": "xiāng líng",
+    "pinyin_first_letters": "xl",
+    "explanation": "水漫上山陵。襄，漫上。陵，山陵。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《三峡》",
+    "category": "文言重点词",
+    "word": "沿溯阻绝",
+    "pinyin": "yán sù zǔ jué",
+    "pinyin_first_letters": "yszj",
+    "explanation": "顺流而下和逆流而上的航道都被阻断。沿，顺流而下。溯，逆流而上。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《三峡》",
+    "category": "文言重点词",
+    "word": "奔",
+    "pinyin": "bēn",
+    "pinyin_first_letters": "b",
+    "explanation": "动词作名词，这里指飞奔的马。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《三峡》",
+    "category": "文言重点词",
+    "word": "属引",
+    "pinyin": "zhǔ yǐn",
+    "pinyin_first_letters": "zy",
+    "explanation": "接连不断。属，连接。引，延长。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《答谢中书书》",
+    "category": "文言重点词",
+    "word": "五色交晖",
+    "pinyin": "wǔ sè jiāo huī",
+    "pinyin_first_letters": "wsjh",
+    "explanation": "形容石壁色彩斑斓，交相辉映。晖，辉映。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《答谢中书书》",
+    "category": "文言重点词",
+    "word": "夕日欲颓",
+    "pinyin": "xī rì yù tuí",
+    "pinyin_first_letters": "xryt",
+    "explanation": "夕阳快要落山了。颓，坠落。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《答谢中书书》",
+    "category": "文言重点词",
+    "word": "与",
+    "pinyin": "yù",
+    "pinyin_first_letters": "y",
+    "explanation": "参与。这里指“欣赏”“领悟”。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《与朱元思书》",
+    "category": "文言重点词",
+    "word": "缥碧",
+    "pinyin": "piǎo bì",
+    "pinyin_first_letters": "pb",
+    "explanation": "浅青色。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《与朱元思书》",
+    "category": "文言重点词",
+    "word": "轩邈",
+    "pinyin": "xuān miǎo",
+    "pinyin_first_letters": "xm",
+    "explanation": "形容词作动词，争着往高处远处伸展。轩，高。邈，远。"
+  },
+  {
+    "unit": "第三单元",
+    "lesson": "《与朱元思书》",
+    "category": "文言重点词",
+    "word": "窥谷忘反",
+    "pinyin": "kuī gǔ wàng fǎn",
+    "pinyin_first_letters": "kgwf",
+    "explanation": "看到幽谷而留恋忘返。反，同“返”，返回。"
+  },
+  {
+    "unit": "第六单元",
+    "lesson": "《〈孟子〉三章》",
+    "category": "文言通假字/重点词",
+    "word": "亲戚畔之",
+    "pinyin": "qīn qi pàn zhī",
+    "pinyin_first_letters": "qqpz",
+    "explanation": "内外亲属背叛他。畔，同“叛”，背叛。"
+  },
+  {
+    "unit": "第六单元",
+    "lesson": "《〈孟子〉三章》",
+    "category": "文言通假字/重点词",
+    "word": "淫",
+    "pinyin": "yín",
+    "pinyin_first_letters": "y",
+    "explanation": "惑乱，迷惑。使动用法，“使……惑乱”。"
+  },
+  {
+    "unit": "第六单元",
+    "lesson": "《〈孟子〉三章》",
+    "category": "文言通假字/重点词",
+    "word": "曾益",
+    "pinyin": "zēng yì",
+    "pinyin_first_letters": "zy",
+    "explanation": "增加。曾，同“增”。"
+  },
+  {
+    "unit": "第六单元",
+    "lesson": "《〈孟子〉三章》",
+    "category": "文言通假字/重点词",
+    "word": "衡于虑",
+    "pinyin": "héng yú lǜ",
+    "pinyin_first_letters": "hyl",
+    "explanation": "思虑堵塞。衡，同“横”，梗塞、不顺。"
+  },
+  {
+    "unit": "第六单元",
+    "lesson": "《〈孟子〉三章》",
+    "category": "文言通假字/重点词",
+    "word": "法家拂士",
+    "pinyin": "fǎ jiā bì shì",
+    "pinyin_first_letters": "fjbs",
+    "explanation": "守法度的大臣与辅佐君王的贤士。拂，同“弼”，辅佐。"
+  },
+  {
+    "unit": "第六单元",
+    "lesson": "《愚公移山》",
+    "category": "文言通假字/重点词",
+    "word": "甚矣，汝之不惠",
+    "pinyin": "shèn yǐ, rǔ zhī bù huì",
+    "pinyin_first_letters": "sy,rzbh",
+    "explanation": "你也太不聪明了。惠，同“慧”，聪明。"
+  },
+  {
+    "unit": "第六单元",
+    "lesson": "《愚公移山》",
+    "category": "文言通假字/重点词",
+    "word": "始一反焉",
+    "pinyin": "shǐ yī fǎn yān",
+    "pinyin_first_letters": "syfy",
+    "explanation": "才往返一次。反，同“返”，往返。"
+  },
+  {
+    "unit": "第六单元",
+    "lesson": "《愚公移山》",
+    "category": "文言通假字/重点词",
+    "word": "亡以应",
+    "pinyin": "wú yǐ yìng",
+    "pinyin_first_letters": "wyy",
+    "explanation": "没有话来回答。亡，同“无”。"
+  },
+  {
+    "unit": "第六单元",
+    "lesson": "《愚公移山》",
+    "category": "文言通假字/重点词",
+    "word": "一厝朔东",
+    "pinyin": "yī cuò shuò dōng",
+    "pinyin_first_letters": "ycsd",
+    "explanation": "一座放在朔方东部。厝，放置、安放。"
+  }
+]
