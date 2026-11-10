@@ -10,6 +10,7 @@
     title: "八上英语期中拼写",
     eyebrow: "期中英语 · Unit 1–3 单词、短语和老师复习句子",
     sentenceLabel: "老师句子",
+    sentenceCards: "",  // 非空时句子不默写，改成翻卡片记一遍
     target: "2026-11-07"
   }, document.getElementById("app").dataset);
   const DATA_URL = CONFIG.src;
@@ -21,6 +22,8 @@
   const MAX_REQUEUE = 3;
   const BATCH = 20;
   const SENTENCE_BATCH = 8;
+  const CARD_BATCH = 20;
+  const CARD_MODE = !!CONFIG.sentenceCards;
   const RUSH_FROM = TARGET ? addDays(TARGET, -1) : "";
 
   const app = document.getElementById("app");
@@ -33,7 +36,8 @@
   let statusFilter = "";
   let toastTimer = null;
 
-  function emptyState() { return { version: 1, items: {}, pref: { mode: "write" } }; }
+  // cards：句子卡片最后一次翻过的日期。
+  function emptyState() { return { version: 1, items: {}, cards: {}, pref: { mode: "write" } }; }
 
   function today() {
     const d = new Date();
@@ -130,8 +134,11 @@
   // ---------- 内容 ----------
 
   function buildModel(data) {
-    const items = data.items.map((raw, i) => Object.assign({}, raw, { order: i }));
-    const itemMap = new Map(items.map(it => [it.id, it]));
+    const all = data.items.map((raw, i) => Object.assign({}, raw, { order: i }));
+    const itemMap = new Map(all.map(it => [it.id, it]));
+    // 卡片模式下句子单独成组，不进拼写进度。
+    const sentences = CARD_MODE ? all.filter(it => it.kind === "sentence") : [];
+    const items = CARD_MODE ? all.filter(it => it.kind !== "sentence") : all;
     const byAnswer = new Map();
     for (const it of items) if (it.kind !== "sentence") for (const a of it.answers) if (!byAnswer.has(a)) byAnswer.set(a, it);
     // 一个词可以同时在课本词表和老师短语里。
@@ -143,7 +150,14 @@
     }
     const order = t => t.startsWith("老师短语") ? 1 : t.startsWith("老师句子") ? 2 : 0;
     units.sort((a, b) => order(a.title) - order(b.title));
-    return { items, itemMap, byAnswer, units };
+    const cardUnits = [];
+    for (const it of sentences) {
+      const title = it.groups[0];
+      let u = cardUnits.find(x => x.title === title);
+      if (!u) cardUnits.push(u = { title, items: [] });
+      u.items.push(it);
+    }
+    return { items, itemMap, byAnswer, units, sentences, cardUnits };
   }
 
   // ---------- 进度 ----------
@@ -155,11 +169,16 @@
     if (!obj(raw)) return out;
     if (obj(raw.items)) for (const [id, r] of Object.entries(raw.items)) {
       if (!model.itemMap.has(id) || !obj(r)) continue;
+      // 以前默写过的句子算已经看过卡片。
+      if (CARD_MODE && model.itemMap.get(id).kind === "sentence") { if (r.last) out.cards[id] = r.last; continue; }
       out.items[id] = {
         step: Number.isFinite(+r.step) ? +r.step : 0, due: r.due || "", wrong: +r.wrong || 0, hint: +r.hint || 0,
         seen: +r.seen || 0, done: !!r.done, first: r.first || "", last: r.last || "",
         typos: Array.isArray(r.typos) ? r.typos.filter(t => typeof t === "string").slice(-3) : []
       };
+    }
+    if (obj(raw.cards)) for (const [id, d] of Object.entries(raw.cards)) {
+      if (model.itemMap.has(id) && typeof d === "string") out.cards[id] = d;
     }
     if (obj(raw.pref) && (raw.pref.mode === "write" || raw.pref.mode === "listen")) out.pref.mode = raw.pref.mode;
     return out;
@@ -272,6 +291,39 @@
   }
 
   function current() { return model.itemMap.get(session.queue[session.index].id); }
+
+  // ---------- 句子卡片 ----------
+
+  function startCards(items, label) {
+    if (!items.length) return toast("没有要看的句子");
+    session = { cards: true, label, queue: items.map(it => ({ id: it.id, retry: 0 })), index: 0, results: {}, card: null, finished: false };
+    session.card = { flipped: false };
+    render();
+  }
+
+  function flip() {
+    session.card.flipped = true;
+    speak(current().text);
+    render();
+  }
+
+  // 记住了就算看过；没记住隔几张再翻一次，最多两次。
+  function rateCard(remembered) {
+    const it = current();
+    const entry = session.queue[session.index];
+    if (!entry.retry) session.results[it.id] = remembered ? "ok" : "again";
+    if (remembered) { state.cards[it.id] = today(); save(); }
+    else if (entry.retry < 2) session.queue.splice(Math.min(session.index + 1 + REQUEUE_GAP, session.queue.length), 0, { id: it.id, retry: entry.retry + 1 });
+    else { state.cards[it.id] = today(); save(); }
+    session.index++;
+    if (session.index >= session.queue.length) {
+      session.finished = true;
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+    } else session.card = { flipped: false };
+    render();
+  }
+
+  function unseenCards() { return model.sentences.filter(it => !state.cards[it.id]); }
 
   function startCard() {
     session.card = { phase: "answer", hinted: false, typed: "", kind: "", note: "" };
@@ -424,7 +476,8 @@
   function render() {
     if (!model) return;
     document.body.classList.toggle("sp-practicing", !!session);
-    if (session) app.innerHTML = session.finished ? renderSessionDone() : renderCard();
+    if (session) app.innerHTML = session.cards ? (session.finished ? renderCardsDone() : renderFlashcard())
+      : session.finished ? renderSessionDone() : renderCard();
     else if (view === "list") app.innerHTML = renderList();
     else if (view === "mistakes") app.innerHTML = renderMistakes();
     else app.innerHTML = renderToday();
@@ -452,7 +505,8 @@
     <p class="sp-breakdown">${Object.entries(CATEGORY).map(([k, c]) => {
       const list = model.items.filter(it => category(it) === k);
       return list.length ? `${c.label} ${list.length} 个：学过 ${learned(list)}，掌握 ${list.filter(it => status(it) === "mastered").length}` : "";
-    }).filter(Boolean).join(" · ")}</p>`;
+    }).concat(model.sentences.length ? [`${CONFIG.sentenceLabel}卡片 ${model.sentences.length} 句：看过 ${model.sentences.length - unseenCards().length}`] : [])
+      .filter(Boolean).join(" · ")}</p>`;
   }
 
   function recommendations() {
@@ -476,6 +530,13 @@
       list.push({ title: `${c.label}一组 · ${n} ${c.unit}`, text: `今天建议学 ${newQuota(cat)} ${c.unit}，今天已学 ${learnedToday(cat)} ${c.unit}；还剩 ${fresh.length} ${c.unit}没学。`,
         items: () => shuffle(fresh.slice(0, n)), primary: !list.length });
     }
+    if (model.sentences.length) {
+      const fresh = unseenCards();
+      list.push(fresh.length
+        ? { title: `${CONFIG.sentenceLabel}卡片一组 · ${Math.min(CARD_BATCH, fresh.length)} 句`, text: `不用默写：看中文想英文，翻面听一遍，记住了就过。还剩 ${fresh.length} 句没看。`,
+            items: () => fresh.slice(0, CARD_BATCH), cards: true, primary: !list.length }
+        : { title: `${CONFIG.sentenceLabel}卡片再翻一遍 · ${model.sentences.length} 句`, text: "句子都看过了，考前再快速过一遍。", items: () => shuffle(model.sentences), cards: true });
+    }
     const wrong = wrongItems().filter(it => status(it) !== "mastered");
     if (wrong.length) {
       list.push({ title: "错词加练 · " + wrong.length + " 个", text: "不等到期，把还没掌握的错词再默写一遍。加练拼对不推进进度，拼错照样记下。", items: () => shuffle(wrong) });
@@ -493,7 +554,9 @@
     return `<section class="sp-lead">
         <p class="eyebrow">${escapeHtml(CONFIG.eyebrow)} ${model.items.length} 个</p>
         <h2 class="lead-title">看中文，写出英文</h2>
-        <p class="lead-text">考试时没有发音，所以默认<b>先写再听</b>：提交后不管对错都会读一遍。写之前点“听一下”或看首字母算提示，明天再考。写错的要照着抄一遍，过几个再考；之后隔 1、2、3 天各考一次，都对才算掌握。句子不看大小写和标点，I'm 和 I am 都算对。</p>
+        <p class="lead-text">考试时没有发音，所以默认<b>先写再听</b>：提交后不管对错都会读一遍。写之前点“听一下”或看首字母算提示，明天再考。写错的要照着抄一遍，过几个再考；之后隔 1、2、3 天各考一次，都对才算掌握。${CARD_MODE
+          ? `句子不用默写，做成卡片翻一遍记住就好。`
+          : `句子不看大小写和标点，I'm 和 I am 都算对。`}</p>
       </section>
       ${statsBar()}
       <div class="section-heading"><h2>今天</h2><p>先复习，再学新词</p></div>
@@ -584,6 +647,49 @@
       </section>`;
   }
 
+  function renderFlashcard() {
+    const it = current();
+    const entry = session.queue[session.index];
+    const total = session.queue.length;
+    const back = session.card.flipped
+      ? `<div class="sp-answer">
+          <p class="sp-correct long">${escapeHtml(it.text)}</p>
+          <p class="sp-phonetic"><button class="text-button button-small" data-action="speak">🔊 再听</button></p>
+        </div>
+        <div class="lead-actions sp-rate">
+          <button class="secondary-button" data-action="again">没记住，等下再看</button>
+          <button class="primary-button sp-next" data-action="remember">记住了 ⏎</button>
+        </div>`
+      : `<p class="sp-words">${it.answers[0].split(" ").length} 个词 · 先在心里说一遍英文</p>
+        <div class="lead-actions"><button class="primary-button sp-next" data-action="flip">翻面 ⏎</button></div>`;
+    return `<section class="sp-practice">
+        <div class="view-head">
+          <div class="view-head-main">
+            <p class="view-kicker">${escapeHtml(session.label)} · 第 ${session.index + 1} / ${total} 句${entry.retry ? " · 再看一次" : ""}</p>
+          </div>
+          <div class="view-tools"><button class="secondary-button button-small" data-action="end">结束</button></div>
+        </div>
+        <div class="sp-card">
+          <p class="sp-tag">句子卡片${it.teacher ? ' · <span class="sp-teacher">老师复习</span>' : ""}</p>
+          <p class="sp-meaning long">${escapeHtml(it.meaning)}</p>
+          ${back}
+        </div>
+        <div class="sp-progress"><i style="width:${session.index / total * 100}%"></i></div>
+      </section>`;
+  }
+
+  function renderCardsDone() {
+    const ids = Object.keys(session.results);
+    const again = ids.filter(id => session.results[id] === "again").map(id => model.itemMap.get(id));
+    return `<section class="sp-practice sp-done">
+        <p class="view-kicker">${escapeHtml(session.label)} · 完成</p>
+        <h2 class="view-title">${ids.length} 句都翻过一遍了</h2>
+        ${again.length ? `<p class="sp-sub">这几句第一次没记住，可以出声多读两遍：</p>
+          <ul class="sp-done-list">${again.map(it => `<li><b>${escapeHtml(it.text)}</b> <span>${escapeHtml(it.meaning)}</span></li>`).join("")}</ul>` : ""}
+        <div class="lead-actions"><button class="primary-button sp-next" data-action="end">返回 ⏎</button></div>
+      </section>`;
+  }
+
   function renderSessionDone() {
     const ids = Object.keys(session.results);
     const count = k => ids.filter(id => session.results[id] === k).length;
@@ -619,7 +725,6 @@
 
   function renderList() {
     const units = model.units.filter(u => !unitFilter || u.title === unitFilter);
-    const unitOptions = model.units.map(u => `<option value="${escapeHtml(u.title)}"${u.title === unitFilter ? " selected" : ""}>${escapeHtml(u.title)}</option>`).join("");
     const statusOptions = Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === statusFilter ? " selected" : ""}>${v.label}</option>`).join("");
     const groups = units.map(u => {
       const items = u.items.filter(it => !statusFilter || status(it) === statusFilter);
@@ -635,7 +740,24 @@
           </div>
           <ul class="sp-list">${items.map(it => itemRow(it)).join("")}</ul>
         </section>`;
-    }).join("");
+    }).join("") + (statusFilter ? "" : model.cardUnits.filter(u => !unitFilter || u.title === unitFilter).map(u => {
+      const seen = u.items.filter(it => state.cards[it.id]).length;
+      return `<section class="lesson-group">
+          <div class="group-head sp-group-head">
+            <span class="group-title">${escapeHtml(u.title)} · 卡片</span>
+            <span class="sp-group-tools">
+              <span class="group-count">${seen} / ${u.items.length} 看过</span>
+              <button class="secondary-button button-small" data-action="card-unit" data-unit="${escapeHtml(u.title)}">翻卡片</button>
+            </span>
+          </div>
+          <ul class="sp-list">${u.items.map(it => `<li class="sp-row">
+              <button class="sp-speak" data-action="speak-item" data-id="${it.id}" aria-label="朗读 ${escapeHtml(it.text)}">🔊</button>
+              <span class="sp-row-main"><span class="sp-row-en">${escapeHtml(it.text)}</span><span class="sp-row-cn">${escapeHtml(it.meaning)}</span></span>
+              <span class="sp-row-meta"><span class="status-chip ${state.cards[it.id] ? "status-mastered" : "status-new"}">${state.cards[it.id] ? "看过" : "未看"}</span></span>
+            </li>`).join("")}</ul>
+        </section>`;
+    }).join(""));
+    const unitOptions = model.units.concat(model.cardUnits).map(u => `<option value="${escapeHtml(u.title)}"${u.title === unitFilter ? " selected" : ""}>${escapeHtml(u.title)}</option>`).join("");
     return `${statsBar()}
       <div class="section-heading sp-filter">
         <h2>词表</h2>
@@ -669,7 +791,11 @@
 
   function handleAction(el) {
     const a = el.dataset.action;
-    if (a === "rec") { const r = recommendations()[+el.dataset.index]; return startSession(r.items(), r.title.split(" · ")[0]); }
+    if (a === "rec") { const r = recommendations()[+el.dataset.index]; return (r.cards ? startCards : startSession)(r.items(), r.title.split(" · ")[0]); }
+    if (a === "card-unit") { const u = model.cardUnits.find(x => x.title === el.dataset.unit); return startCards(shuffle(u.items), u.title); }
+    if (a === "flip") return flip();
+    if (a === "remember") return rateCard(true);
+    if (a === "again") return rateCard(false);
     if (a === "unit") {
       const u = model.units.find(x => x.title === el.dataset.unit);
       return startSession(shuffle(u.items.filter(it => status(it) !== "mastered")), u.title);
