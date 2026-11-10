@@ -50,9 +50,9 @@ IPAD_CSS = """  #frontContent,#backContent{width:100%}
   @media(hover:none){footer{display:none}}
 """
 # dir: 0 拼音→词语, 1 词语→拼音, 2 释义→词语（看释义说出词语）。
-RENDER_JS = r"""  // 释义里出现词本身时遮掉，免得直接看到答案
-  const clue=(w.exp||"").split(w.word).join("～".repeat(w.word.length));
-  if(pref.dir===2){
+RENDER_JS = r"""  if(pref.dir===2){
+    // 释义里出现词本身时遮掉，免得直接看到答案
+    const clue=(w.exp||"").split(w.word).join("～".repeat(w.word.length));
     // 标点直接显示，不占首字母
     const initials=w.py.replace(/[，,。；;]/g," ").split(/\s+/).filter(Boolean).map(s=>s.normalize("NFD")[0]);
     const punct=c=>/[，,。；;、]/.test(c);
@@ -63,8 +63,7 @@ RENDER_JS = r"""  // 释义里出现词本身时遮掉，免得直接看到答�
       f.querySelectorAll(".slots i:not(.p)").forEach((el,i)=>el.textContent=initials[i]||"");e.currentTarget.remove()};
     b.innerHTML=wordHTML+`<div class="back-py">${w.py}</div>`+(w.exp?`<div class="exp">${w.exp}</div>`:"");
   }else{
-    // 拼音→词语：正面拼音下方带释义，同音词也能区分
-    f.innerHTML=pref.dir===0 ? pinyinHTML+(clue?`<div class="exp">${clue}</div>`:"") : wordHTML;
+    f.innerHTML=pref.dir===0 ? pinyinHTML : wordHTML;
     b.innerHTML=(pref.dir===0 ? wordHTML : pinyinHTML)+(w.exp?`<div class="exp">${w.exp}</div>`:"");
   }"""
 DIR_JS = """const DIR_NAMES=["拼音→词语","词语→拼音","释义→词语"];
