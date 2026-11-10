@@ -172,6 +172,7 @@
     .controls{gap:6px}.btn,select{padding:7px 9px;font-size:12.5px}
     .nav .btn{width:42px}
   }
+  #frontContent,#backContent{width:100%}
   .exp{max-width:86%;margin:14px auto 0;color:#6f665b;font-size:16px;line-height:1.6;text-align:center}
   button,select,.card{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   /* 释义→词语：正面显示释义（词本身遮成～），格子提示字数，可点开首字母提示 */
@@ -1811,9 +1812,9 @@ function render(){
   const f=document.getElementById("frontContent"), b=document.getElementById("backContent");
   const wordHTML=`<div class="word ${lenClass(w.word.length)}">${w.word}</div>`;
   const pinyinHTML=`<div class="pinyin">${w.py}</div>`;
+  // 释义里出现词本身时遮掉，免得直接看到答案
+  const clue=(w.exp||"").split(w.word).join("～".repeat(w.word.length));
   if(pref.dir===2){
-    // 释义里出现词本身时遮掉，免得直接看到答案
-    const clue=(w.exp||"").split(w.word).join("～".repeat(w.word.length));
     // 标点直接显示，不占首字母
     const initials=w.py.replace(/[，,。；;]/g," ").split(/\s+/).filter(Boolean).map(s=>s.normalize("NFD")[0]);
     const punct=c=>/[，,。；;、]/.test(c);
@@ -1824,7 +1825,8 @@ function render(){
       f.querySelectorAll(".slots i:not(.p)").forEach((el,i)=>el.textContent=initials[i]||"");e.currentTarget.remove()};
     b.innerHTML=wordHTML+`<div class="back-py">${w.py}</div>`+(w.exp?`<div class="exp">${w.exp}</div>`:"");
   }else{
-    f.innerHTML=pref.dir===0 ? pinyinHTML : wordHTML;
+    // 拼音→词语：正面拼音下方带释义，同音词也能区分
+    f.innerHTML=pref.dir===0 ? pinyinHTML+(clue?`<div class="exp">${clue}</div>`:"") : wordHTML;
     b.innerHTML=(pref.dir===0 ? wordHTML : pinyinHTML)+(w.exp?`<div class="exp">${w.exp}</div>`:"");
   }
 

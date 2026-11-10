@@ -21,7 +21,8 @@ GRADES = {
            "sync": "人教语文八上字词", "deck": "八上语文字词"},
 }
 # 释义样式和 iPad 适配：放大卡片和按钮，连点卡片不触发双击缩放，触屏不显示键盘快捷键说明。
-IPAD_CSS = """  .exp{max-width:86%;margin:14px auto 0;color:#6f665b;font-size:16px;line-height:1.6;text-align:center}
+IPAD_CSS = """  #frontContent,#backContent{width:100%}
+  .exp{max-width:86%;margin:14px auto 0;color:#6f665b;font-size:16px;line-height:1.6;text-align:center}
   button,select,.card{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   /* 释义→词语：正面显示释义（词本身遮成～），格子提示字数，可点开首字母提示 */
   .clue{display:flex;flex-direction:column;align-items:center;gap:16px;padding:0 26px;text-align:center}
@@ -49,9 +50,9 @@ IPAD_CSS = """  .exp{max-width:86%;margin:14px auto 0;color:#6f665b;font-size:16
   @media(hover:none){footer{display:none}}
 """
 # dir: 0 拼音→词语, 1 词语→拼音, 2 释义→词语（看释义说出词语）。
-RENDER_JS = r"""  if(pref.dir===2){
-    // 释义里出现词本身时遮掉，免得直接看到答案
-    const clue=(w.exp||"").split(w.word).join("～".repeat(w.word.length));
+RENDER_JS = r"""  // 释义里出现词本身时遮掉，免得直接看到答案
+  const clue=(w.exp||"").split(w.word).join("～".repeat(w.word.length));
+  if(pref.dir===2){
     // 标点直接显示，不占首字母
     const initials=w.py.replace(/[，,。；;]/g," ").split(/\s+/).filter(Boolean).map(s=>s.normalize("NFD")[0]);
     const punct=c=>/[，,。；;、]/.test(c);
@@ -62,7 +63,8 @@ RENDER_JS = r"""  if(pref.dir===2){
       f.querySelectorAll(".slots i:not(.p)").forEach((el,i)=>el.textContent=initials[i]||"");e.currentTarget.remove()};
     b.innerHTML=wordHTML+`<div class="back-py">${w.py}</div>`+(w.exp?`<div class="exp">${w.exp}</div>`:"");
   }else{
-    f.innerHTML=pref.dir===0 ? pinyinHTML : wordHTML;
+    // 拼音→词语：正面拼音下方带释义，同音词也能区分
+    f.innerHTML=pref.dir===0 ? pinyinHTML+(clue?`<div class="exp">${clue}</div>`:"") : wordHTML;
     b.innerHTML=(pref.dir===0 ? wordHTML : pinyinHTML)+(w.exp?`<div class="exp">${w.exp}</div>`:"");
   }"""
 DIR_JS = """const DIR_NAMES=["拼音→词语","词语→拼音","释义→词语"];
