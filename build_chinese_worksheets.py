@@ -1,10 +1,11 @@
-"""Build the grade 8A Chinese midterm word worksheets (田字格) for GoodNotes.
+"""Build Chinese word worksheets (田字格) for GoodNotes, grade 8A midterm or grade 4A.
 
 Two PDFs from the same word list, same numbering:
   练习：一、看拼音写词语（拼音在格子上方）；二、看释义写词语（释义里的词本身用 □ 遮掉，格子数=字数）
   答案：同样版式，格子里填好楷体字，也可以当字帖描红。
 
-Usage: uv run --no-project --with reportlab python build_chinese_worksheets.py sources/pep-chinese-grade8a-words.json
+Usage: uv run --no-project --with reportlab python build_chinese_worksheets.py 8a sources/pep-chinese-grade8a-words.json
+       uv run --no-project --with reportlab python build_chinese_worksheets.py 4a sources/pep-chinese-grade4a-words.json
 """
 import json
 import random
@@ -22,7 +23,11 @@ from reportlab.pdfgen import canvas
 
 ROOT = Path(__file__).resolve().parent
 OUT_DIR = ROOT / "A4打印材料"
-TITLE = "八年级上册语文 · 期中字词"
+# 页眉标题、输出文件名前缀
+GRADES = {
+    "8a": ("八年级上册语文 · 期中字词", "八上语文期中字词"),
+    "4a": ("四年级上册语文 · 字词", "四上语文字词"),
+}
 
 FONT = "ArialUnicode"  # 拼音带声调，正文
 KAI = "Kaiti"          # 答案里的字
@@ -55,7 +60,7 @@ def syllables(word, pinyin):
 
 def mask(word, exp):
     """遮掉释义里的词本身，以及“逊，谦虚。”这种逐字注释开头的字。"""
-    exp = exp.replace(word, "□" * len(word))
+    exp = exp.replace("～", "□").replace(word, "□" * len(word))
     out = []
     for seg in re.split(r"(?<=。)", exp):
         m = re.match(r"^([^，。“”]{1,2})，", seg)
@@ -66,9 +71,10 @@ def mask(word, exp):
 
 
 class Sheet:
-    def __init__(self, path, subtitle):
+    def __init__(self, path, title, subtitle):
         self.c = canvas.Canvas(str(path), pagesize=A4)
-        self.c.setTitle(f"{TITLE} · {subtitle}")
+        self.c.setTitle(f"{title} · {subtitle}")
+        self.title = title
         self.subtitle = subtitle
         self.page = 0
         self.new_page()
@@ -80,7 +86,7 @@ class Sheet:
         c = self.c
         c.setFillColor(MUTED)
         c.setFont(FONT, 8)
-        c.drawCentredString(PAGE_W / 2, 0.9 * cm, f"{TITLE} · {self.subtitle} · 第 {self.page} 页")
+        c.drawCentredString(PAGE_W / 2, 0.9 * cm, f"{self.title} · {self.subtitle} · 第 {self.page} 页")
         self.y = PAGE_H - MARGIN
 
     def need(self, h):
@@ -233,14 +239,15 @@ def group(words):
     return units
 
 
-def main(src):
+def main(grade, src):
+    title, prefix = GRADES[grade]
     units = group(json.loads(Path(src).read_text(encoding="utf-8")))
     total = sum(len(ws) for _, ws in units)
     scope = "、".join(u.replace("第", "").replace("单元", "") for u, _ in units)
     OUT_DIR.mkdir(exist_ok=True)
     for answer, label in ((False, "练习"), (True, "答案")):
-        path = OUT_DIR / f"八上语文期中字词_{label}.pdf"
-        sheet = Sheet(path, f"{label}（第{scope}单元 {total} 词）")
+        path = OUT_DIR / f"{prefix}_{label}.pdf"
+        sheet = Sheet(path, title, f"{label}（第{scope}单元 {total} 词）")
         part_pinyin(sheet, units, answer)
         part_meaning(sheet, units, answer)
         sheet.c.save()
@@ -248,4 +255,4 @@ def main(src):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2])
