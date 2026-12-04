@@ -114,7 +114,8 @@ export function buildDailyQueue(
 ): { queue: LocalCard[]; doneToday: number; newLearnedToday: number; dueTotal: number } {
   const activeCards = cards.filter((c) => !c.archived);
   const enabledSet = new Set(settings.enabledTextbooks);
-  const allEnabled = enabledSet.size === 0;
+  const noneEnabled = enabledSet.has('__none__');
+  const allEnabled = !noneEnabled && enabledSet.size === 0;
 
   let doneToday = 0;
   let newLearnedToday = 0;

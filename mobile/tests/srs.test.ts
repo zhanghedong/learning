@@ -53,4 +53,8 @@ test('buildDailyQueue prioritizes earliest due cards and round-robins new cards 
   assert.deepEqual(res.queue.map((c) => c.id), ['p1', 'c1', 'e1']);
   assert.equal(res.dueTotal, 1);
   assert.equal(res.doneToday, 0);
+
+  // When all textbooks are explicitly disabled (__none__), 0 new cards are added but due learned card p1 remains
+  const noneRes = buildDailyQueue(cards, states, { ...settings, enabledTextbooks: ['__none__'] }, '2026-12-04');
+  assert.deepEqual(noneRes.queue.map((c) => c.id), ['p1']);
 });

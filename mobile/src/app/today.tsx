@@ -341,11 +341,12 @@ export default function TodayScreen() {
 
   const unlearnedAvailableCount = useMemo(() => {
     const enabledSet = new Set(settings.enabledTextbooks);
-    const allEnabled = enabledSet.size === 0;
+    const noneEnabled = enabledSet.has('__none__');
+    const allEnabled = !noneEnabled && enabledSet.size === 0;
     return activeCards.filter((c) => {
       const st = states[c.id];
       const isNew = !st || st.box === 0;
-      return isNew && (allEnabled || enabledSet.has(c.textbookId));
+      return isNew && !noneEnabled && (allEnabled || enabledSet.has(c.textbookId));
     }).length;
   }, [activeCards, states, settings.enabledTextbooks]);
 
@@ -453,10 +454,16 @@ export default function TodayScreen() {
   }, [studying, sessionDone, feedbackOpen, flipped, handleRate]);
 
   const toggleTextbookEnabled = async (bookId: string) => {
-    const cur = new Set(settings.enabledTextbooks);
+    const raw = settings.enabledTextbooks;
+    const noneEnabled = raw.includes('__none__');
+    // When raw is empty (initial "all enabled" state), materialize all active book IDs before toggling
+    const cur = new Set<string>(
+      noneEnabled ? [] : raw.length === 0 ? activeBooks.map((b) => b.id) : raw.filter((id) => id !== '__none__'),
+    );
     if (cur.has(bookId)) cur.delete(bookId);
     else cur.add(bookId);
-    const next: LearnerSettings = { ...settings, enabledTextbooks: Array.from(cur) };
+    const nextEnabled = cur.size === 0 ? ['__none__'] : Array.from(cur);
+    const next: LearnerSettings = { ...settings, enabledTextbooks: nextEnabled };
     setSettings(next);
     await learningStore.saveLocalSettings(next);
     if (auth.session && auth.base) {
@@ -1211,8 +1218,9 @@ export default function TodayScreen() {
                     </View>
                   ) : (
                     filteredBooks.map((b) => {
-                      const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId);
-                      const enabled = settings.enabledTextbooks.length === 0 || settings.enabledTextbooks.includes(b.id);
+                      const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId, theme);
+                      const noneEnabled = settings.enabledTextbooks.includes('__none__');
+                      const enabled = !noneEnabled && (settings.enabledTextbooks.length === 0 || settings.enabledTextbooks.includes(b.id));
                       const isSel = selectedBook?.id === b.id;
                       return (
                         <Pressable
