@@ -103,6 +103,7 @@ export default function TodayScreen() {
   const [sessionCards, setSessionCards] = useState<LocalCard[]>([]);
   const [sessionIndex, setSessionIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [revealedPoemLines, setRevealedPoemLines] = useState<Record<number, boolean>>({ 0: true });
   const [forgotCards, setForgotCards] = useState<LocalCard[]>([]);
   const [isReinforce, setIsReinforce] = useState(false);
   const [sessionDone, setSessionDone] = useState(false);
@@ -201,13 +202,14 @@ export default function TodayScreen() {
     setSessionCards(list);
     setSessionIndex(0);
     setFlipped(false);
+    setRevealedPoemLines({ 0: true });
     setIsReinforce(reinforce);
     if (!reinforce) setForgotCards([]);
     setSessionDone(false);
     setStudying(true);
   };
 
-  const handleRate = async (rating: ReviewRating) => {
+  const handleRate = useCallback(async (rating: ReviewRating) => {
     const card = sessionCards[sessionIndex];
     if (!card) return;
     if (!isReinforce) {
@@ -221,10 +223,30 @@ export default function TodayScreen() {
     if (sessionIndex + 1 < sessionCards.length) {
       setSessionIndex((i) => i + 1);
       setFlipped(false);
+      setRevealedPoemLines({ 0: true });
     } else {
       setSessionDone(true);
     }
-  };
+  }, [sessionCards, sessionIndex, isReinforce, today]);
+
+  // Phase 3: External keyboard shortcuts on Pad / Web (Space = flip, 1/2/3 = forgot/fuzzy/good)
+  useEffect(() => {
+    if (!studying || sessionDone || feedbackOpen) return;
+    const g = globalThis as unknown as { addEventListener?: Function; removeEventListener?: Function };
+    if (typeof g.addEventListener !== 'function' || typeof g.removeEventListener !== 'function') return;
+    const onKeyDown = (e: { code?: string; key?: string; preventDefault?: () => void }) => {
+      if (e.code === 'Space') {
+        e.preventDefault?.();
+        setFlipped(true);
+      } else if (flipped) {
+        if (e.key === '1') void handleRate('forgot');
+        else if (e.key === '2') void handleRate('fuzzy');
+        else if (e.key === '3') void handleRate('good');
+      }
+    };
+    g.addEventListener('keydown', onKeyDown);
+    return () => g.removeEventListener?.('keydown', onKeyDown);
+  }, [studying, sessionDone, feedbackOpen, flipped, handleRate]);
 
   const toggleTextbookEnabled = async (bookId: string) => {
     const cur = new Set(settings.enabledTextbooks);
@@ -479,11 +501,20 @@ export default function TodayScreen() {
                 <ScrollView style={styles.answerZone} contentContainerStyle={styles.answerZoneInner}>
                   {card.templateType === 'poem' ? (
                     <View style={{ width: '100%', maxWidth: 560, gap: 10 }}>
-                      {(Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]) : []).map((line, idx) => (
-                        <View key={idx} style={styles.poemLineBox}>
-                          <Text style={styles.poemLineText}>{line}</Text>
-                        </View>
-                      ))}
+                      {(Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]) : []).map((line, idx) => {
+                        const visible = flipped || Boolean(revealedPoemLines[idx]);
+                        return (
+                          <Pressable
+                            key={idx}
+                            style={[styles.poemLineBox, !visible && styles.poemLineMasked]}
+                            onPress={() => setRevealedPoemLines((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                          >
+                            <Text style={[styles.poemLineText, !visible && styles.poemLineMaskedText]}>
+                              {visible ? line : '点击揭晓本句'}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
                       {flipped && Boolean(card.answer.keywordNote) && (
                         <View style={styles.exampleBox}>
                           <Text style={styles.exampleText}>{String(card.answer.keywordNote)}</Text>
@@ -1030,7 +1061,9 @@ const styles = StyleSheet.create({
   },
   exampleText: { fontSize: 14, color: colors.textSecondary, lineHeight: 22 },
   poemLineBox: { paddingVertical: 10, paddingHorizontal: 14, backgroundColor: colors.bgPaper, borderRadius: radii.sm },
+  poemLineMasked: { backgroundColor: colors.bgSubtle, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },
   poemLineText: { fontSize: 21, color: colors.textPrimary, textAlign: 'center', lineHeight: 32 },
+  poemLineMaskedText: { fontSize: 13.5, color: colors.textMuted },
 
   studyActions: { width: '100%', maxWidth: 720, height: 64, alignSelf: 'center', marginTop: 16, flexDirection: 'row', gap: 12 },
   flipBtn: {

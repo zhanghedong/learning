@@ -52,6 +52,7 @@
     $('tabContent').classList.toggle('hidden', tab !== 'content');
     $('tabFeedback').classList.toggle('hidden', tab !== 'feedback');
     $('tabRewards').classList.toggle('hidden', tab !== 'rewards');
+    $('tabReport').classList.toggle('hidden', tab !== 'report');
     document.querySelectorAll('.admin-tab').forEach((btn) => {
       btn.classList.toggle('btn-primary', btn.dataset.tab === tab);
       btn.classList.toggle('btn-soft', btn.dataset.tab !== tab);
@@ -59,6 +60,7 @@
     if (tab === 'content') await loadBooks();
     if (tab === 'feedback') await loadFeedback();
     if (tab === 'rewards') await loadRewards();
+    if (tab === 'report') await loadWeeklyReport();
   }
 
   async function loadBooks() {
@@ -373,6 +375,62 @@
     `).join('');
   }
 
+  async function loadWeeklyReport() {
+    const rep = await apiFetch('/api/v1/admin/reports/weekly');
+    const daily = rep.daily || [];
+    const weak = rep.weakCards || [];
+    const dist = rep.boxDistribution || {};
+    $('reportContainer').innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h2 style="font-size:20px;">最近 7 天学情周报</h2>
+          <p style="font-size:13px;color:var(--text-secondary);margin-top:4px;">统计区间：${esc(rep.startDate || '-')} 至 ${esc(rep.endDate || '-')}</p>
+        </div>
+        <span class="badge badge-good">当前积分余额：${rep.pointsBalance ?? 0} 分</span>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px;">
+        <div style="padding:16px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
+          <div style="font-size:12.5px;color:var(--text-secondary);">本周有效复习天数</div>
+          <div style="font-size:30px;font-weight:700;margin-top:4px;">${rep.daysReviewed ?? 0} / 7 天</div>
+        </div>
+        <div style="padding:16px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
+          <div style="font-size:12.5px;color:var(--text-secondary);">7 天总完成卡片</div>
+          <div style="font-size:30px;font-weight:700;margin-top:4px;">${rep.totalReviews ?? 0} 张</div>
+        </div>
+        <div style="padding:16px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
+          <div style="font-size:12.5px;color:var(--text-secondary);">档位掌握分布（1~5 档）</div>
+          <div style="font-size:14px;font-weight:600;margin-top:10px;">
+            1档:${dist['1'] || 0} · 2档:${dist['2'] || 0} · 3档:${dist['3'] || 0} · 4档:${dist['4'] || 0} · 5档:${dist['5'] || 0}
+          </div>
+        </div>
+      </div>
+
+      <h3 style="font-size:15px;margin-bottom:10px;">每日复习明细</h3>
+      <div style="margin-bottom:20px;">
+        ${daily.map((d) => `
+          <div class="list-item">
+            <span style="font-weight:600;">${esc(d.date)}</span>
+            <span style="font-size:13px;color:var(--text-secondary);">共 ${d.total} 张（记得 ${d.good} · 模糊 ${d.fuzzy} · 忘了 ${d.forgot}）</span>
+          </div>
+        `).join('')}
+      </div>
+
+      <h3 style="font-size:15px;margin-bottom:10px;">近 30 天高频错词（需重点巩固）</h3>
+      <div>
+        ${weak.length === 0 ? '<p style="color:var(--text-secondary);font-size:13.5px;">近 30 天暂无高频错词记录。</p>' : weak.map((w) => `
+          <div class="list-item">
+            <div>
+              <div style="font-weight:600;font-size:14px;">${esc(JSON.stringify(w.prompt))}</div>
+              <div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px;">${esc(JSON.stringify(w.answer))}</div>
+            </div>
+            <span class="badge badge-neutral">忘了 ${w.forgotCount} 次</span>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
   document.querySelectorAll('.admin-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchAdminTab(btn.dataset.tab));
   });
@@ -407,6 +465,7 @@
     $('tabContent').classList.add('hidden');
     $('tabFeedback').classList.add('hidden');
     $('tabRewards').classList.add('hidden');
+    $('tabReport').classList.add('hidden');
     $('userBar').classList.add('hidden');
     $('loginView').classList.remove('hidden');
     $('password').value = '';

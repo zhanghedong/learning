@@ -11,12 +11,13 @@
     <div class="brand">
       <span class="brand-mark">R</span>
       <span>Review 家长内容与激励后台</span>
-      <span class="badge badge-neutral">Phase 2</span>
+      <span class="badge badge-neutral">Phase 3</span>
     </div>
     <div id="userBar" class="hidden" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <button class="btn btn-soft admin-tab" data-tab="content" type="button">教材管理</button>
       <button class="btn btn-soft admin-tab" data-tab="feedback" type="button">标疑反馈</button>
       <button class="btn btn-soft admin-tab" data-tab="rewards" type="button">积分与奖励</button>
+      <button class="btn btn-soft admin-tab" data-tab="report" type="button">学情周报</button>
       <span id="userLabel" style="font-size:13px;color:var(--text-secondary);margin-left:6px;"></span>
       <button class="btn btn-soft" id="seedBtn" type="button">初始化示例教材</button>
       <button class="btn btn-soft" id="logoutBtn" type="button">退出</button>
@@ -159,8 +160,14 @@
         </div>
       </div>
     </section>
+    <!-- Tab 4: Weekly Learning Report -->
+    <section id="tabReport" class="hidden">
+      <div id="reportContainer" class="card">
+        <p style="color:var(--text-secondary);">正在加载学情周报…</p>
+      </div>
+    </section>
   </main>
 
-  <script src="./app.js?v=2"></script>
+  <script src="./app.js?v=3"></script>
 </body>
 </html>
