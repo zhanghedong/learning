@@ -70,6 +70,32 @@ function getTimeGreeting(date = new Date()): string {
   return '夜深了，复习完早点休息';
 }
 
+function parseKeywordNotes(raw: string): {
+  notes: Array<{ term: string; desc: string }>;
+  translation: string;
+  fallback: string;
+} {
+  const text = (raw || '').trim();
+  if (!text) return { notes: [], translation: '', fallback: '' };
+  let notesPart = text;
+  let translation = '';
+  const transIdx = text.indexOf('译文：');
+  if (transIdx >= 0) {
+    notesPart = text.slice(0, transIdx).trim();
+    translation = text.slice(transIdx + 3).trim();
+  }
+  const notes: Array<{ term: string; desc: string }> = [];
+  const regex = /【([^】]+)】([^【]+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(notesPart)) !== null) {
+    const term = m[1].trim();
+    const desc = m[2].trim();
+    if (term && desc) notes.push({ term, desc });
+  }
+  const fallback = notes.length === 0 ? notesPart : '';
+  return { notes, translation, fallback };
+}
+
 const STARTER_SUBJECTS: RemoteSubject[] = [
   { id: 'chinese', name: '语文字词', colorKey: 'chinese', iconName: 'book', sortOrder: 1 },
   { id: 'poem', name: '古诗文', colorKey: 'poem', iconName: 'book', sortOrder: 2 },
@@ -177,6 +203,7 @@ export default function TodayScreen() {
   const [sessionIndex, setSessionIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [revealedPoemLines, setRevealedPoemLines] = useState<Record<number, boolean>>({ 0: true });
+  const [revealedPoemAuthor, setRevealedPoemAuthor] = useState(false);
   const [forgotCards, setForgotCards] = useState<LocalCard[]>([]);
   const [isReinforce, setIsReinforce] = useState(false);
   const [practiceLabel, setPracticeLabel] = useState('');
@@ -363,6 +390,7 @@ export default function TodayScreen() {
     setSessionIndex(0);
     setFlipped(false);
     setRevealedPoemLines({ 0: true });
+    setRevealedPoemAuthor(false);
     setIsReinforce(reinforce);
     setPracticeLabel(label);
     if (!reinforce) setForgotCards([]);
@@ -430,6 +458,7 @@ export default function TodayScreen() {
       setSessionIndex((i) => i + 1);
       setFlipped(false);
       setRevealedPoemLines({ 0: true });
+      setRevealedPoemAuthor(false);
     } else {
       setSessionDone(true);
     }
@@ -710,45 +739,146 @@ export default function TodayScreen() {
                   )}
                   {card.templateType === 'poem' && (
                     <>
-                      <Text style={styles.poemTitle}>{String(card.prompt.title ?? '')}</Text>
-                      <Text style={styles.promptHint}>{String(card.prompt.author ?? '')}</Text>
+                      <Text style={[styles.poemTitle, { color: theme.textPrimary }]}>{String(card.prompt.title ?? '')}</Text>
+                      {Boolean(card.prompt.author) && (
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation?.();
+                            setRevealedPoemAuthor((v) => !v);
+                          }}
+                          style={[
+                            styles.poemAuthorPill,
+                            flipped || revealedPoemAuthor
+                              ? { backgroundColor: theme.bgPaper, borderColor: theme.border }
+                              : { backgroundColor: theme.bgSubtle, borderColor: theme.borderStrong, borderStyle: 'dashed' },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.poemAuthorText,
+                              { color: flipped || revealedPoemAuthor ? theme.textSecondary : theme.textMuted },
+                            ]}
+                          >
+                            {flipped || revealedPoemAuthor ? String(card.prompt.author) : '点击揭晓朝代与作者'}
+                          </Text>
+                        </Pressable>
+                      )}
                     </>
                   )}
                   {card.templateType === 'qa' && (
                     <>
-                      <Text style={[styles.promptMain, { fontSize: 22 }]}>{String(card.prompt.question ?? '')}</Text>
-                      {Boolean(card.prompt.hint) && <Text style={styles.promptHint}>提示：{String(card.prompt.hint)}</Text>}
+                      <Text style={[styles.promptMain, { fontSize: 22, color: theme.textPrimary }]}>
+                        {String(card.prompt.question ?? '')}
+                      </Text>
+                      {Boolean(card.prompt.hint) && (
+                        <Text style={[styles.promptHint, { color: theme.textSecondary }]}>
+                          {String(card.prompt.hint)}
+                        </Text>
+                      )}
                     </>
                   )}
                 </View>
 
-                <View style={[styles.divider, !flipped && styles.dividerDashed]} />
+                <View style={[styles.divider, { backgroundColor: theme.border }, !flipped && { backgroundColor: 'transparent', borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: theme.border }]} />
 
                 {/* Flex-1 Scrollable Answer Zone */}
-                <ScrollView style={styles.answerZone} contentContainerStyle={styles.answerZoneInner}>
-                  {card.templateType === 'poem' ? (
-                    <View style={{ width: '100%', maxWidth: 560, gap: 10 }}>
-                      {(Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]) : []).map((line, idx) => {
-                        const visible = flipped || Boolean(revealedPoemLines[idx]);
-                        return (
-                          <Pressable
-                            key={idx}
-                            style={[styles.poemLineBox, !visible && styles.poemLineMasked]}
-                            onPress={() => setRevealedPoemLines((prev) => ({ ...prev, [idx]: !prev[idx] }))}
-                          >
-                            <Text style={[styles.poemLineText, !visible && styles.poemLineMaskedText]}>
-                              {visible ? line : '点击揭晓本句'}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                      {flipped && Boolean(card.answer.keywordNote) && (
-                        <View style={styles.exampleBox}>
-                          <Text style={styles.exampleText}>{String(card.answer.keywordNote)}</Text>
-                        </View>
-                      )}
-                    </View>
-                  ) : !flipped ? (
+                <ScrollView
+                  style={styles.answerZone}
+                  contentContainerStyle={styles.answerZoneInner}
+                  showsVerticalScrollIndicator
+                >
+                  {card.templateType === 'poem' ? (() => {
+                    const lines = Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]) : [];
+                    const maxLen = lines.reduce((m, s) => Math.max(m, s.length), 0);
+                    const isProse = maxLen > 16;
+                    const parsedNotes = flipped && card.answer.keywordNote
+                      ? parseKeywordNotes(String(card.answer.keywordNote))
+                      : null;
+
+                    return (
+                      <View style={{ width: '100%', maxWidth: 580, gap: 8 }}>
+                        {lines.map((line, idx) => {
+                          const visible = flipped || Boolean(revealedPoemLines[idx]);
+                          return (
+                            <Pressable
+                              key={idx}
+                              style={[
+                                styles.poemLineBox,
+                                visible
+                                  ? {
+                                      backgroundColor: theme.bgPaper,
+                                      borderColor: theme.border,
+                                      borderLeftWidth: isProse ? 3 : 1,
+                                      borderLeftColor: isProse ? palette.fg : theme.border,
+                                    }
+                                  : {
+                                      backgroundColor: theme.bgSubtle,
+                                      borderColor: theme.borderStrong,
+                                      borderStyle: 'dashed',
+                                    },
+                              ]}
+                              onPress={(e) => {
+                                e.stopPropagation?.();
+                                setRevealedPoemLines((prev) => ({ ...prev, [idx]: !prev[idx] }));
+                              }}
+                            >
+                              {visible ? (
+                                <Text
+                                  style={[
+                                    styles.poemLineText,
+                                    {
+                                      color: theme.textPrimary,
+                                      textAlign: isProse ? 'left' : 'center',
+                                      fontSize: isProse ? 18 : 20,
+                                      lineHeight: isProse ? 29 : 31,
+                                      letterSpacing: isProse ? 0.3 : 1,
+                                    },
+                                  ]}
+                                >
+                                  {line}
+                                </Text>
+                              ) : (
+                                <Text style={[styles.poemLineMaskedText, { color: theme.textMuted }]}>
+                                  第 {idx + 1} 句 · 点击揭晓
+                                </Text>
+                              )}
+                            </Pressable>
+                          );
+                        })}
+
+                        {parsedNotes && (parsedNotes.notes.length > 0 || parsedNotes.translation || parsedNotes.fallback) && (
+                          <View style={[styles.poemNotesSection, { borderTopColor: theme.border }]}>
+                            {parsedNotes.notes.length > 0 && (
+                              <View style={{ gap: 6 }}>
+                                <Text style={[styles.poemSectionLabel, { color: palette.fg }]}>重点释词</Text>
+                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderColor: theme.border }]}>
+                                  {parsedNotes.notes.map((n, i) => (
+                                    <Text key={i} style={[styles.poemNoteItem, { color: theme.textSecondary }]}>
+                                      <Text style={{ fontWeight: '700', color: theme.textPrimary }}>【{n.term}】</Text>
+                                      {n.desc}
+                                    </Text>
+                                  ))}
+                                </View>
+                              </View>
+                            )}
+                            {Boolean(parsedNotes.fallback) && (
+                              <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderColor: theme.border }]}>
+                                <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>{parsedNotes.fallback}</Text>
+                              </View>
+                            )}
+                            {Boolean(parsedNotes.translation) && (
+                              <View style={{ gap: 6, marginTop: 4 }}>
+                                <Text style={[styles.poemSectionLabel, { color: theme.textSecondary }]}>白话译文</Text>
+                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderColor: theme.border }]}>
+                                  <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>{parsedNotes.translation}</Text>
+                                </View>
+                              </View>
+                            )}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })() : !flipped ? (
                     <Text style={styles.placeholderText}>先在脑中回忆，点击卡片或下方按钮核对答案</Text>
                   ) : card.templateType === 'word' ? (
                     <View style={{ width: '100%', maxWidth: 560, alignItems: 'center' }}>
@@ -775,10 +905,17 @@ export default function TodayScreen() {
                       )}
                     </View>
                   ) : (
-                    <View style={styles.exampleBox}>
-                      <Text style={[styles.exampleText, { color: colors.textPrimary }]}>
+                    <View style={{ width: '100%', maxWidth: 560, alignItems: 'center', gap: 12 }}>
+                      <Text style={[styles.qaAnswerMain, { color: theme.textPrimary }]}>
                         {String(card.answer.answer ?? '')}
                       </Text>
+                      {Boolean(card.answer.detail) && (
+                        <View style={[styles.poemNotesCard, { width: '100%', backgroundColor: theme.bgPaper, borderColor: theme.border }]}>
+                          <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>
+                            {String(card.answer.detail)}
+                          </Text>
+                        </View>
+                      )}
                     </View>
                   )}
                 </ScrollView>
@@ -1564,22 +1701,31 @@ const styles = StyleSheet.create({
   metaText: { fontSize: 12.5, color: colors.textMuted, flexShrink: 1 },
 
   promptZone: { height: 132, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  promptZoneCompact: { height: 76 },
+  promptZoneCompact: { height: 84 },
   promptPinyin: { fontSize: 28, fontWeight: '500', color: colors.subjectChinese, letterSpacing: 2 },
   promptMain: { fontSize: 28, fontWeight: '700', color: colors.textPrimary, textAlign: 'center' },
   promptHint: { fontSize: 13.5, color: colors.textSecondary, marginTop: 6, textAlign: 'center' },
   poemTitle: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
+  poemAuthorPill: {
+    marginTop: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  poemAuthorText: { fontSize: 13, fontWeight: '500' },
 
   divider: { height: 1, backgroundColor: colors.border, width: '100%' },
   dividerDashed: { backgroundColor: 'transparent', borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: colors.border },
 
   answerZone: { flex: 1 },
-  answerZoneInner: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 20, paddingBottom: 12 },
+  answerZoneInner: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 16, paddingBottom: 24 },
   placeholderText: { marginTop: 'auto', marginBottom: 'auto', fontSize: 14, color: colors.textMuted, textAlign: 'center' },
   ansHanzi: { fontSize: 48, fontWeight: '700', color: colors.textPrimary, letterSpacing: 6, marginBottom: 10 },
   ansWord: { fontSize: 40, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 },
   ansPhonetic: { fontSize: 15, color: colors.textSecondary, marginBottom: 12 },
   ansMeaning: { fontSize: 16, color: colors.textPrimary, lineHeight: 26, textAlign: 'center' },
+  qaAnswerMain: { fontSize: 28, fontWeight: '700', color: colors.textPrimary, textAlign: 'center', lineHeight: 38 },
   exampleBox: {
     width: '100%',
     marginTop: 12,
@@ -1588,10 +1734,32 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
   },
   exampleText: { fontSize: 14, color: colors.textSecondary, lineHeight: 22 },
-  poemLineBox: { paddingVertical: 10, paddingHorizontal: 14, backgroundColor: colors.bgPaper, borderRadius: radii.sm },
+  poemLineBox: {
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    backgroundColor: colors.bgPaper,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   poemLineMasked: { backgroundColor: colors.bgSubtle, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },
-  poemLineText: { fontSize: 21, color: colors.textPrimary, textAlign: 'center', lineHeight: 32 },
-  poemLineMaskedText: { fontSize: 13.5, color: colors.textMuted },
+  poemLineText: { fontSize: 20, color: colors.textPrimary, textAlign: 'center', lineHeight: 31 },
+  poemLineMaskedText: { fontSize: 13, color: colors.textMuted, textAlign: 'center' },
+  poemNotesSection: {
+    width: '100%',
+    marginTop: 10,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    gap: 10,
+  },
+  poemSectionLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
+  poemNotesCard: {
+    padding: 14,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    gap: 6,
+  },
+  poemNoteItem: { fontSize: 13.5, lineHeight: 22 },
 
   studyActions: { width: '100%', maxWidth: 720, height: 64, alignSelf: 'center', marginTop: 16, flexDirection: 'row', gap: 12 },
   flipBtn: {
