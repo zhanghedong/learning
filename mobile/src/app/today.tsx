@@ -173,7 +173,9 @@ export default function TodayScreen() {
   const [revealedPoemLines, setRevealedPoemLines] = useState<Record<number, boolean>>({ 0: true });
   const [forgotCards, setForgotCards] = useState<LocalCard[]>([]);
   const [isReinforce, setIsReinforce] = useState(false);
+  const [practiceLabel, setPracticeLabel] = useState('');
   const [sessionDone, setSessionDone] = useState(false);
+  const [extraNewQuota, setExtraNewQuota] = useState(0);
 
   const reloadLocal = useCallback(async () => {
     const data = await learningStore.loadAllLocal();
@@ -319,17 +321,35 @@ export default function TodayScreen() {
   const isStarterMode = textbooks.length === 0;
 
   const today = todayInTimezone(settings.timezone);
-  const queueInfo = useMemo(
-    () => buildDailyQueue(activeCards, states, settings, today),
-    [activeCards, states, settings, today],
+  const effectiveSettings = useMemo<LearnerSettings>(
+    () => ({
+      ...settings,
+      newLimit: settings.newLimit + extraNewQuota,
+      dailyLimit: settings.dailyLimit + extraNewQuota,
+    }),
+    [settings, extraNewQuota],
   );
+  const queueInfo = useMemo(
+    () => buildDailyQueue(activeCards, states, effectiveSettings, today),
+    [activeCards, states, effectiveSettings, today],
+  );
+
+  const unlearnedAvailableCount = useMemo(() => {
+    const enabledSet = new Set(settings.enabledTextbooks);
+    const allEnabled = enabledSet.size === 0;
+    return activeCards.filter((c) => {
+      const st = states[c.id];
+      const isNew = !st || st.box === 0;
+      return isNew && (allEnabled || enabledSet.has(c.textbookId));
+    }).length;
+  }, [activeCards, states, settings.enabledTextbooks]);
 
   const subjectMap = useMemo(() => new Map(activeSubjects.map((s) => [s.id, s])), [activeSubjects]);
 
-  const startSession = (reinforce = false) => {
-    const list = reinforce ? [...forgotCards] : [...queueInfo.queue];
+  const startSession = (reinforce = false, customList?: LocalCard[], label = '') => {
+    const list = customList ?? (reinforce ? [...forgotCards] : [...queueInfo.queue]);
     if (list.length === 0) {
-      setStatusMsg('今日任务已完成，或请先同步并启用至少一本教材');
+      setTab('library');
       return;
     }
     setSessionCards(list);
@@ -337,9 +357,36 @@ export default function TodayScreen() {
     setFlipped(false);
     setRevealedPoemLines({ 0: true });
     setIsReinforce(reinforce);
+    setPracticeLabel(label);
     if (!reinforce) setForgotCards([]);
     setSessionDone(false);
     setStudying(true);
+  };
+
+  const handleAddExtraNewCards = () => {
+    const nextBonus = extraNewQuota + 5;
+    const nextSettings: LearnerSettings = {
+      ...settings,
+      newLimit: settings.newLimit + nextBonus,
+      dailyLimit: settings.dailyLimit + nextBonus,
+    };
+    const nextQueue = buildDailyQueue(activeCards, states, nextSettings, today).queue;
+    setExtraNewQuota(nextBonus);
+    if (nextQueue.length > 0) {
+      startSession(false, nextQueue, '加学新卡');
+    } else {
+      setStatusMsg('当前已选教材的新卡都学完啦，可尝试自由巩固一轮');
+    }
+  };
+
+  const handleFreePractice = () => {
+    // Prioritize learned cards, fallback to active cards; cap at 8 cards, never changes SRS schedule
+    const learned = activeCards.filter((c) => (states[c.id]?.box ?? 0) > 0);
+    const pool = learned.length > 0 ? learned : activeCards;
+    const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, Math.min(8, pool.length));
+    if (picked.length > 0) {
+      startSession(true, picked, '自由巩固（不改排程）');
+    }
   };
 
   const handleRate = useCallback(async (rating: ReviewRating) => {
@@ -513,7 +560,9 @@ export default function TodayScreen() {
                 <View style={[styles.doneIconCircle, { backgroundColor: theme.stateGoodBg }]}>
                   <FlatIcon name="check" size={26} color={theme.stateGood} />
                 </View>
-                <Text style={[styles.doneTitle, { color: theme.textPrimary }]}>{isReinforce ? '错卡巩固完成' : '本轮复习完成'}</Text>
+                <Text style={[styles.doneTitle, { color: theme.textPrimary }]}>
+                  {practiceLabel ? `${practiceLabel}完成` : isReinforce ? '错卡巩固完成' : '本轮复习完成'}
+                </Text>
                 <Text style={[styles.doneSub, { color: theme.textSecondary }]}>
                   本轮完成 {sessionCards.length} 张卡片。
                   {isStarterMode
@@ -905,14 +954,37 @@ export default function TodayScreen() {
                     })}
                   </View>
 
-                  <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
-                    <Pressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => startSession(false)}>
-                      <FlatIcon name="play" size={16} color="#FFFFFF" />
-                      <Text style={styles.btnPrimaryText}>开始今日复习</Text>
-                    </Pressable>
-                    <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setTab('library')}>
-                      <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>调整选课范围</Text>
-                    </Pressable>
+                  <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {queueInfo.queue.length > 0 ? (
+                      <>
+                        <Pressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => startSession(false)}>
+                          <FlatIcon name="play" size={16} color="#FFFFFF" />
+                          <Text style={styles.btnPrimaryText}>开始今日复习</Text>
+                        </Pressable>
+                        <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setTab('library')}>
+                          <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>调整选课范围</Text>
+                        </Pressable>
+                      </>
+                    ) : activeCards.length === 0 ? (
+                      <Pressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => setTab('library')}>
+                        <Text style={styles.btnPrimaryText}>去选择教材</Text>
+                      </Pressable>
+                    ) : (
+                      <>
+                        <View style={[styles.donePillBtn, { backgroundColor: theme.stateGoodBg, borderColor: theme.stateGoodBorder }]}>
+                          <FlatIcon name="check" size={16} color={theme.stateGood} />
+                          <Text style={{ color: theme.stateGood, fontSize: 15, fontWeight: '700' }}>今日目标已完成</Text>
+                        </View>
+                        {unlearnedAvailableCount > 0 && (
+                          <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={handleAddExtraNewCards}>
+                            <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>加学 5 张新卡</Text>
+                          </Pressable>
+                        )}
+                        <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={handleFreePractice}>
+                          <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>自由巩固一轮（不改排程）</Text>
+                        </Pressable>
+                      </>
+                    )}
                   </View>
                 </View>
 
@@ -1339,6 +1411,15 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   btnSoftText: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '500' },
+  donePillBtn: {
+    height: 48,
+    paddingHorizontal: 20,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   iconBtn: {
     width: 42,
     height: 42,
