@@ -2,23 +2,32 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  createRewardRedemption,
   fetchLearningCatalog,
   fetchLearningContent,
   fetchLearningState,
+  fetchPersonalCards,
+  fetchRewardsSummary,
   saveLearningSettings,
+  submitCardFeedback,
   submitLearningReviews,
+  upsertPersonalCard,
+  type PersonalCardItem,
   type RemoteNode,
   type RemoteSubject,
+  type RewardSummaryResponse,
 } from '../api/learningApi';
 import { useAuth } from '../auth/AuthProvider';
 import { FlatIcon } from '../components/FlatIcon';
@@ -33,10 +42,10 @@ import {
 } from '../domain/srs';
 import { learningStore } from '../storage/database';
 import type { LocalTextbookRow } from '../storage/learningDb';
-import { colors, getLayoutMode, getSubjectPalette, radii, spacing } from '../theme/tokens';
+import { colors, getLayoutMode, getSubjectPalette, getThemeColors, radii, spacing, type ThemeMode } from '../theme/tokens';
 import { speakSafe } from '../utils/tts';
 
-type MainTab = 'today' | 'library';
+type MainTab = 'today' | 'library' | 'notebook' | 'rewards';
 type StageFilter = 'all' | 'primary' | 'junior' | 'senior' | 'extra';
 
 const STAGE_LABELS: Record<StageFilter, string> = {
@@ -56,8 +65,19 @@ export default function TodayScreen() {
   const isPhone = layout === 'phone';
 
   const [tab, setTab] = useState<MainTab>('today');
+  const [themeMode, setThemeMode] = useState<ThemeMode>('light');
+  const theme = getThemeColors(themeMode);
   const [stageFilter, setStageFilter] = useState<StageFilter>('all');
   const [selectedBookId, setSelectedBookId] = useState<string>('');
+
+  // Phase 2 state: Notebook, Rewards, Feedback modal
+  const [personalCards, setPersonalCards] = useState<PersonalCardItem[]>([]);
+  const [newFront, setNewFront] = useState('');
+  const [newBack, setNewBack] = useState('');
+  const [newNote, setNewNote] = useState('');
+  const [rewardsData, setRewardsData] = useState<RewardSummaryResponse | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackNote, setFeedbackNote] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -150,6 +170,12 @@ export default function TodayScreen() {
       }
 
       await reloadLocal();
+      const [pcRes, rwRes] = await Promise.all([
+        fetchPersonalCards(base, token).catch(() => null),
+        fetchRewardsSummary(base, token).catch(() => null),
+      ]);
+      if (pcRes) setPersonalCards(pcRes.cards);
+      if (rwRes) setRewardsData(rwRes);
       setStatusMsg(downloaded > 0 ? `同步完成，已更新 ${downloaded} 本教材` : '同步完成，本地已是最新');
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : '同步失败，可继续离线复习');
@@ -209,6 +235,64 @@ export default function TodayScreen() {
     await learningStore.saveLocalSettings(next);
     if (auth.session && auth.base) {
       saveLearningSettings(auth.base, auth.session.token, next).catch(() => undefined);
+    }
+  };
+
+  const handleSavePersonalCard = async () => {
+    const front = newFront.trim();
+    const back = newBack.trim();
+    if (!front || !back) {
+      setStatusMsg('请填写正面和背面内容');
+      return;
+    }
+    const item: PersonalCardItem = { id: `pc_${Date.now()}`, front, back, note: newNote.trim() };
+    setPersonalCards((prev) => [item, ...prev]);
+    setNewFront('');
+    setNewBack('');
+    setNewNote('');
+    if (auth.session && auth.base) {
+      upsertPersonalCard(auth.base, auth.session.token, item)
+        .then(() => setStatusMsg('已保存个人卡片并同步'))
+        .catch(() => setStatusMsg('已保存在本地，联网后再试同步'));
+    } else {
+      setStatusMsg('已保存在本地词本');
+    }
+  };
+
+  const handleSubmitFeedback = async (card: LocalCard) => {
+    if (!auth.session || !auth.base) {
+      setStatusMsg('请先登录账号后再提交标疑反馈');
+      setFeedbackOpen(false);
+      return;
+    }
+    try {
+      await submitCardFeedback(auth.base, auth.session.token, {
+        id: `fb_${Date.now()}`,
+        cardId: card.id,
+        textbookId: card.textbookId,
+        category: '内容标疑',
+        note: feedbackNote.trim() || '请家长核对课本内容',
+      });
+      setFeedbackNote('');
+      setFeedbackOpen(false);
+      setStatusMsg('已提交标疑反馈到家长后台');
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : '提交反馈失败');
+    }
+  };
+
+  const handleRedeem = async (rewardId: string) => {
+    if (!auth.session || !auth.base) {
+      setStatusMsg('兑换奖励需要登录并联网校验余额');
+      return;
+    }
+    try {
+      const res = await createRewardRedemption(auth.base, auth.session.token, rewardId);
+      setStatusMsg(`兑换申请已提交（-${res.cost} 分），等待家长核销`);
+      const fresh = await fetchRewardsSummary(auth.base, auth.session.token);
+      setRewardsData(fresh);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : '兑换失败');
     }
   };
 
@@ -300,14 +384,48 @@ export default function TodayScreen() {
                 {sessionIndex + 1} / {sessionCards.length}
               </Text>
             </View>
-            <Pressable
-              style={styles.iconBtn}
-              accessibilityLabel="朗读"
-              onPress={() => card && void handleSpeakCard(card)}
-            >
-              <FlatIcon name="volume" size={18} color={colors.textSecondary} />
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable
+                style={styles.iconBtn}
+                accessibilityLabel="朗读"
+                onPress={() => card && void handleSpeakCard(card)}
+              >
+                <FlatIcon name="volume" size={18} color={colors.textSecondary} />
+              </Pressable>
+              <Pressable
+                style={styles.iconBtn}
+                accessibilityLabel="标疑反馈"
+                onPress={() => setFeedbackOpen(true)}
+              >
+                <FlatIcon name="flag" size={18} color={colors.textSecondary} />
+              </Pressable>
+            </View>
           </View>
+
+          <Modal visible={feedbackOpen} transparent animationType="fade" onRequestClose={() => setFeedbackOpen(false)}>
+            <View style={styles.modalMask}>
+              <View style={[styles.cardBox, { width: '90%', maxWidth: 440 }]}>
+                <Text style={styles.sectionTitle}>标疑 / 纠错反馈</Text>
+                <Text style={[styles.pageSub, { marginBottom: 12 }]}>提交后会推送到家长电脑后台集中核对，不影响当前复习。</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="补充说明（可选，例如：课本第 5 页注音不同）"
+                  placeholderTextColor={colors.textMuted}
+                  value={feedbackNote}
+                  onChangeText={setFeedbackNote}
+                  multiline
+                />
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
+                  <Pressable style={styles.btnSoft} onPress={() => setFeedbackOpen(false)}>
+                    <Text style={styles.btnSoftText}>取消</Text>
+                  </Pressable>
+                  <Pressable style={styles.btnPrimary} onPress={() => card && void handleSubmitFeedback(card)}>
+                    <Text style={styles.btnPrimaryText}>提交反馈</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </Modal>
 
           {/* Zero-Jump Fixed-Height Flashcard */}
           <View style={styles.studyCenter}>
@@ -461,18 +579,41 @@ export default function TodayScreen() {
         style={[styles.navItem, tab === 'library' && styles.navItemActive]}
         onPress={() => setTab('library')}
       >
-        <FlatIcon name="book" size={20} color={tab === 'library' ? colors.subjectChinese : colors.textSecondary} />
+        <FlatIcon name="book" size={20} color={tab === 'library' ? theme.subjectChinese : theme.textSecondary} />
         <Text style={[styles.navLabel, tab === 'library' && styles.navLabelActive]}>教材课外</Text>
       </Pressable>
+      <Pressable
+        style={[styles.navItem, tab === 'notebook' && styles.navItemActive]}
+        onPress={() => setTab('notebook')}
+      >
+        <FlatIcon name="notebook" size={20} color={tab === 'notebook' ? theme.subjectChinese : theme.textSecondary} />
+        <Text style={[styles.navLabel, tab === 'notebook' && styles.navLabelActive]}>我的词本</Text>
+      </Pressable>
+      <Pressable
+        style={[styles.navItem, tab === 'rewards' && styles.navItemActive]}
+        onPress={() => {
+          setTab('rewards');
+          if (auth.session && auth.base) {
+            fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined);
+          }
+        }}
+      >
+        <FlatIcon name="award" size={20} color={tab === 'rewards' ? theme.subjectChinese : theme.textSecondary} />
+        <Text style={[styles.navLabel, tab === 'rewards' && styles.navLabelActive]}>积分屋</Text>
+      </Pressable>
+      <Pressable style={styles.navItem} onPress={() => setThemeMode((m) => (m === 'light' ? 'dark' : 'light'))}>
+        <FlatIcon name={themeMode === 'light' ? 'moon' : 'sun'} size={20} color={theme.textSecondary} />
+        <Text style={styles.navLabel}>{themeMode === 'light' ? '深色' : '浅色'}</Text>
+      </Pressable>
       <Pressable style={styles.navItem} onPress={() => router.push('/account')}>
-        <FlatIcon name="user" size={20} color={colors.textSecondary} />
+        <FlatIcon name="user" size={20} color={theme.textSecondary} />
         <Text style={styles.navLabel}>账号</Text>
       </Pressable>
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
       <View style={[styles.shell, !isLandscapePad && { flexDirection: 'column-reverse' }]}>
         {NavContent}
         <ScrollView
@@ -540,6 +681,95 @@ export default function TodayScreen() {
                   </View>
                 </View>
               )}
+            </View>
+          ) : tab === 'notebook' ? (
+            <View style={{ gap: 16 }}>
+              <View style={styles.headerRow}>
+                <View>
+                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>我的词本</Text>
+                  <Text style={[styles.pageSub, { color: theme.textSecondary }]}>记录个人重点词卡与备注，仅影响当前账号</Text>
+                </View>
+              </View>
+              <View style={[styles.cardBox, { backgroundColor: theme.bgSurface, borderColor: theme.border, gap: 10 }]}>
+                <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>新建个人卡片</Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
+                  placeholder="正面（题面 / 拼音 / 单词）"
+                  placeholderTextColor={theme.textMuted}
+                  value={newFront}
+                  onChangeText={setNewFront}
+                />
+                <TextInput
+                  style={[styles.input, { backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
+                  placeholder="背面（答案 / 释义）"
+                  placeholderTextColor={theme.textMuted}
+                  value={newBack}
+                  onChangeText={setNewBack}
+                />
+                <TextInput
+                  style={[styles.input, { backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
+                  placeholder="个人备注（可选）"
+                  placeholderTextColor={theme.textMuted}
+                  value={newNote}
+                  onChangeText={setNewNote}
+                />
+                <Pressable style={[styles.btnPrimary, { alignSelf: 'flex-start' }]} onPress={() => void handleSavePersonalCard()}>
+                  <FlatIcon name="plus" size={16} color="#FFFFFF" />
+                  <Text style={styles.btnPrimaryText}>保存到词本</Text>
+                </Pressable>
+              </View>
+              <View style={[styles.cardBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                {personalCards.length === 0 ? (
+                  <Text style={[styles.bodyText, { color: theme.textSecondary }]}>还没有个人卡片，可在上方快速添加。</Text>
+                ) : (
+                  personalCards.map((pc) => (
+                    <View key={pc.id} style={[styles.nodeCardRow, { flexDirection: 'column', alignItems: 'flex-start', gap: 4 }]}>
+                      <Text style={[styles.bookTitle, { color: theme.textPrimary }]}>{pc.front}</Text>
+                      <Text style={[styles.bodyText, { color: theme.textSecondary }]}>{pc.back}</Text>
+                      {Boolean(pc.note) && <Text style={styles.metaText}>备注：{pc.note}</Text>}
+                    </View>
+                  ))
+                )}
+              </View>
+            </View>
+          ) : tab === 'rewards' ? (
+            <View style={{ gap: 16 }}>
+              <View style={styles.headerRow}>
+                <View>
+                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>家庭积分屋</Text>
+                  <Text style={[styles.pageSub, { color: theme.textSecondary }]}>诚实完成正式复习即可攒分；兑换由家长后台核销</Text>
+                </View>
+                <Pressable
+                  style={styles.btnSoft}
+                  onPress={() => auth.session && auth.base && fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined)}
+                >
+                  <FlatIcon name="refresh" size={16} color={colors.textPrimary} />
+                  <Text style={styles.btnSoftText}>刷新余额</Text>
+                </Pressable>
+              </View>
+              <View style={[styles.cardBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                <Text style={[styles.pageSub, { color: theme.textSecondary }]}>当前可用积分</Text>
+                <Text style={{ fontSize: 40, fontWeight: '800', color: theme.accentGold, marginVertical: 6 }}>
+                  {rewardsData?.balance ?? 0} 分
+                </Text>
+                <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
+                  本周已坚持 {rewardsData?.weekDaysDone ?? 0} / 5 天（达标 5 天自动奖 +20 分）
+                </Text>
+              </View>
+              <View style={[styles.cardBox, { backgroundColor: theme.bgSurface, borderColor: theme.border, gap: 12 }]}>
+                <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>家庭奖励清单</Text>
+                {(rewardsData?.rewards ?? []).map((rw) => (
+                  <View key={rw.id} style={styles.nodeCardRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.bookTitle, { color: theme.textPrimary }]}>{rw.title}</Text>
+                      <Text style={styles.metaText}>{rw.limitLabel}</Text>
+                    </View>
+                    <Pressable style={[styles.btnSoft, { backgroundColor: theme.accentGoldBg }]} onPress={() => void handleRedeem(rw.id)}>
+                      <Text style={{ color: theme.accentGold, fontWeight: '700' }}>{rw.cost} 分兑换</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
             </View>
           ) : (
             <View style={{ gap: 16 }}>
@@ -879,4 +1109,22 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   nodeCardText: { fontSize: 14.5, color: colors.textPrimary, fontWeight: '500' },
+  input: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bgPaper,
+    borderRadius: radii.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: colors.textPrimary,
+  },
+  modalMask: {
+    flex: 1,
+    backgroundColor: 'rgba(20, 22, 26, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
 });

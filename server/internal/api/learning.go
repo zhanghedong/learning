@@ -71,6 +71,7 @@ func (s *Server) learningRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/items", s.wrap(s.adminUpsertItem))
 	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/publish", s.wrap(s.adminPublishTextbook))
 	mux.HandleFunc("POST /api/v1/admin/content/seed-demo", s.wrap(s.adminSeedDemo))
+	s.phase2Routes(mux)
 }
 
 func (s *Server) learningPrincipal(r *http.Request) (principal, error) {
@@ -474,6 +475,7 @@ func (s *Server) postLearningReviews(w http.ResponseWriter, r *http.Request) err
 	}
 
 	results := make([]reviewEventResult, 0, len(in.Events))
+	totalPointsEarned := 0
 	for _, ev := range in.Events {
 		ev.EventID = strings.TrimSpace(ev.EventID)
 		ev.CardID = strings.TrimSpace(ev.CardID)
@@ -616,6 +618,11 @@ func (s *Server) postLearningReviews(w http.ResponseWriter, r *http.Request) err
 		`, p.user.ID, ev.EventID, ev.CardID, ev.Rating, ev.ReviewedOn, ev.BaseStateVersion, reqHash, string(stBytes), nowStr); err != nil {
 			return err
 		}
+		pts, err := awardReviewPointsTx(r.Context(), tx, p.user.ID, ev.EventID, ev.ReviewedOn, settings.DailyLimit, nowStr)
+		if err != nil {
+			return err
+		}
+		totalPointsEarned += pts
 		results = append(results, reviewEventResult{
 			EventID:   ev.EventID,
 			CardID:    ev.CardID,
@@ -628,8 +635,9 @@ func (s *Server) postLearningReviews(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	return send(w, 200, map[string]any{
-		"results":   results,
-		"latestSeq": maxSeq,
+		"results":      results,
+		"latestSeq":    maxSeq,
+		"pointsEarned": totalPointsEarned,
 	})
 }
 

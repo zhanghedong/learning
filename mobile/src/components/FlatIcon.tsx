@@ -1,7 +1,20 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
-export type FlatIconName = 'sun' | 'book' | 'play' | 'volume' | 'close' | 'check' | 'refresh' | 'user';
+export type FlatIconName =
+  | 'sun'
+  | 'moon'
+  | 'book'
+  | 'notebook'
+  | 'award'
+  | 'flag'
+  | 'plus'
+  | 'play'
+  | 'volume'
+  | 'close'
+  | 'check'
+  | 'refresh'
+  | 'user';
 
 interface FlatIconProps {
   name: FlatIconName;
@@ -123,6 +136,56 @@ export function FlatIcon({ name, size = 20, color = '#686E77' }: FlatIconProps) 
             borderTopColor: 'transparent',
           }}
         />
+      </View>
+    );
+  }
+
+  if (name === 'moon') {
+    const d = s * 0.68;
+    return (
+      <View style={[styles.box, { width: s, height: s }]}>
+        <View style={{ width: d, height: d, borderRadius: d / 2, borderWidth: stroke, borderColor: color, borderTopColor: 'transparent', borderRightColor: 'transparent', transform: [{ rotate: '35deg' }] }} />
+      </View>
+    );
+  }
+
+  if (name === 'notebook') {
+    return (
+      <View style={[styles.box, { width: s, height: s }]}>
+        <View style={{ width: s * 0.7, height: s * 0.84, borderWidth: stroke, borderColor: color, borderRadius: 3, justifyContent: 'space-evenly', paddingHorizontal: s * 0.14 }}>
+          <View style={{ height: stroke, backgroundColor: color, borderRadius: 1 }} />
+          <View style={{ height: stroke, backgroundColor: color, borderRadius: 1 }} />
+          <View style={{ height: stroke, width: '65%', backgroundColor: color, borderRadius: 1 }} />
+        </View>
+      </View>
+    );
+  }
+
+  if (name === 'award') {
+    const ring = s * 0.54;
+    return (
+      <View style={[styles.box, { width: s, height: s }]}>
+        <View style={{ width: ring, height: ring, borderRadius: ring / 2, borderWidth: stroke, borderColor: color }} />
+        <View style={{ width: s * 0.28, height: s * 0.24, borderLeftWidth: stroke, borderRightWidth: stroke, borderColor: color, marginTop: -1 }} />
+      </View>
+    );
+  }
+
+  if (name === 'flag') {
+    return (
+      <View style={[styles.box, { width: s, height: s, alignItems: 'flex-start', paddingLeft: s * 0.2 }]}>
+        <View style={{ width: s * 0.56, height: s * 0.4, borderWidth: stroke, borderColor: color, borderRadius: 2 }} />
+        <View style={{ width: stroke, height: s * 0.42, backgroundColor: color }} />
+      </View>
+    );
+  }
+
+  if (name === 'plus') {
+    const len = s * 0.64;
+    return (
+      <View style={[styles.box, { width: s, height: s }]}>
+        <View style={{ position: 'absolute', width: len, height: stroke, backgroundColor: color, borderRadius: 1 }} />
+        <View style={{ position: 'absolute', width: stroke, height: len, backgroundColor: color, borderRadius: 1 }} />
       </View>
     );
   }

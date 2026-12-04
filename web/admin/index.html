@@ -3,20 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Review 家长内容后台</title>
-  <link rel="stylesheet" href="./styles/tokens.css?v=1" />
+  <title>Review 家长内容与激励后台</title>
+  <link rel="stylesheet" href="./styles/tokens.css?v=2" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark">R</span>
-      <span>Review 家长内容后台</span>
-      <span class="badge badge-neutral">MVP</span>
+      <span>Review 家长内容与激励后台</span>
+      <span class="badge badge-neutral">Phase 2</span>
     </div>
-    <div id="userBar" class="hidden" style="display:flex;align-items:center;gap:12px;">
-      <span id="userLabel" style="font-size:13.5px;color:var(--text-secondary);"></span>
+    <div id="userBar" class="hidden" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <button class="btn btn-soft admin-tab" data-tab="content" type="button">教材管理</button>
+      <button class="btn btn-soft admin-tab" data-tab="feedback" type="button">标疑反馈</button>
+      <button class="btn btn-soft admin-tab" data-tab="rewards" type="button">积分与奖励</button>
+      <span id="userLabel" style="font-size:13px;color:var(--text-secondary);margin-left:6px;"></span>
       <button class="btn btn-soft" id="seedBtn" type="button">初始化示例教材</button>
-      <button class="btn btn-soft" id="logoutBtn" type="button">退出登录</button>
+      <button class="btn btn-soft" id="logoutBtn" type="button">退出</button>
     </div>
   </header>
 
@@ -46,10 +49,9 @@
       </form>
     </section>
 
-    <!-- Admin Workspace -->
-    <section id="adminView" class="hidden">
+    <!-- Tab 1: Content Management -->
+    <section id="tabContent" class="hidden">
       <div class="grid-2">
-        <!-- Left: Textbooks list + Create Textbook -->
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
             <h2 style="font-size:16px;">教材与课外专栏</h2>
@@ -89,14 +91,76 @@
           <div id="bookList"></div>
         </div>
 
-        <!-- Right: Draft Editor & Publish -->
         <div id="editorPane" class="card">
           <p style="color:var(--text-secondary);">请在左侧选择一本教材，或点击右上角「初始化示例教材」快速创建首版内容。</p>
         </div>
       </div>
     </section>
+
+    <!-- Tab 2: Feedback Management -->
+    <section id="tabFeedback" class="hidden">
+      <div class="card">
+        <h2 style="font-size:18px;margin-bottom:6px;">孩子端标疑 / 纠错反馈</h2>
+        <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;">
+          核对课本后可在「教材管理」修订错字（保留原稳定 ID 不丢进度）并重新发布，然后在此标记已解决。
+        </p>
+        <div id="feedbackList"></div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Points & Family Rewards -->
+    <section id="tabRewards" class="hidden">
+      <div class="grid-2">
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="card">
+            <h2 style="font-size:16px;margin-bottom:12px;">家长手动发放 / 调整积分</h2>
+            <form id="adjustPointsForm">
+              <div class="field">
+                <label>积分变动（正数加分，负数扣减）</label>
+                <input id="adjDelta" type="number" required value="10" />
+              </div>
+              <div class="field">
+                <label>原因说明</label>
+                <input id="adjReason" required placeholder="例如：学校听写全对 / 主动整理词本" />
+              </div>
+              <button class="btn btn-primary" type="submit" style="width:100%;">确认发放</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2 style="font-size:16px;margin-bottom:12px;">新增家庭奖励项</h2>
+            <form id="addRewardForm">
+              <div class="field">
+                <label>奖励名称</label>
+                <input id="rwTitle" required placeholder="如：周末公园骑行 1 小时" />
+              </div>
+              <div class="field">
+                <label>所需积分</label>
+                <input id="rwCost" type="number" min="1" required value="50" />
+              </div>
+              <div class="field">
+                <label>兑换频率说明</label>
+                <input id="rwLimit" value="每周限兑 1 次" />
+              </div>
+              <button class="btn btn-soft" type="submit" style="width:100%;">添加到奖励清单</button>
+            </form>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="card">
+            <h2 style="font-size:17px;margin-bottom:10px;">待核销与历史兑换申请</h2>
+            <div id="redemptionList"></div>
+          </div>
+          <div class="card">
+            <h2 style="font-size:17px;margin-bottom:10px;">当前家庭奖励清单</h2>
+            <div id="rewardCatalogList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <script src="./app.js?v=1"></script>
+  <script src="./app.js?v=2"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 // Review Design System Tokens — Single Source of Truth (Mobile: iPad / Android Pad / Phone)
 
-export const colors = {
+export const lightColors = {
   bgPaper: '#F7F4ED',
   bgSurface: '#FFFFFF',
   bgSubtle: '#F0ECE2',
@@ -32,7 +32,49 @@ export const colors = {
 
   accentGold: '#D98A2B',
   accentGoldBg: '#FDF3E2',
-} as const;
+};
+
+export const darkColors: typeof lightColors = {
+  bgPaper: '#17191C',
+  bgSurface: '#22252A',
+  bgSubtle: '#2A2E35',
+  border: '#32363E',
+  borderStrong: '#434852',
+
+  textPrimary: '#ECEAE4',
+  textSecondary: '#9BA1AA',
+  textMuted: '#707680',
+
+  subjectChinese: '#6BA3DA',
+  subjectChineseBg: '#1F2D3B',
+  subjectPoem: '#5FB396',
+  subjectPoemBg: '#1D302A',
+  subjectEnglish: '#E0A354',
+  subjectEnglishBg: '#33291C',
+  subjectExtra: '#A38FD1',
+  subjectExtraBg: '#2A2438',
+
+  stateGood: '#52B58A',
+  stateGoodBg: '#1C3128',
+  stateGoodBorder: 'rgba(82, 181, 138, 0.3)',
+  stateFuzzy: '#E3A946',
+  stateFuzzyBg: '#332A1B',
+  stateFuzzyBorder: 'rgba(227, 169, 70, 0.3)',
+  stateForgot: '#E07878',
+  stateForgotBg: '#362020',
+  stateForgotBorder: 'rgba(224, 120, 120, 0.3)',
+
+  accentGold: '#E6A44C',
+  accentGoldBg: '#33291B',
+};
+
+export const colors = lightColors;
+export type ThemeMode = 'light' | 'dark';
+export type ThemeColors = typeof lightColors;
+
+export function getThemeColors(mode: ThemeMode): ThemeColors {
+  return mode === 'dark' ? darkColors : lightColors;
+}
 
 export const spacing = {
   xs: 4,
@@ -54,16 +96,16 @@ export const radii = {
 
 export type SubjectColorKey = 'chinese' | 'poem' | 'english' | 'extra';
 
-export function getSubjectPalette(key: string): { fg: string; bg: string } {
+export function getSubjectPalette(key: string, palette: ThemeColors = lightColors): { fg: string; bg: string } {
   switch (key) {
     case 'chinese':
-      return { fg: colors.subjectChinese, bg: colors.subjectChineseBg };
+      return { fg: palette.subjectChinese, bg: palette.subjectChineseBg };
     case 'poem':
-      return { fg: colors.subjectPoem, bg: colors.subjectPoemBg };
+      return { fg: palette.subjectPoem, bg: palette.subjectPoemBg };
     case 'english':
-      return { fg: colors.subjectEnglish, bg: colors.subjectEnglishBg };
+      return { fg: palette.subjectEnglish, bg: palette.subjectEnglishBg };
     default:
-      return { fg: colors.subjectExtra, bg: colors.subjectExtraBg };
+      return { fg: palette.subjectExtra, bg: palette.subjectExtraBg };
   }
 }
 

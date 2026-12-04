@@ -108,10 +108,11 @@ export function saveLearningSettings(base: string, token: string, settings: Lear
 export async function submitLearningReviews(base: string, token: string, events: ReviewEventPayload[]) {
   const results: ReviewEventOutcome[] = [];
   let latestSeq = 0;
+  let pointsEarned = 0;
   // Chunk to <=100 events per request (respecting 256 KiB server limit)
   for (let i = 0; i < events.length; i += 100) {
     const chunk = events.slice(i, i + 100);
-    const res = await request<{ results: ReviewEventOutcome[]; latestSeq: number }>(
+    const res = await request<{ results: ReviewEventOutcome[]; latestSeq: number; pointsEarned?: number }>(
       base,
       '/learning/reviews',
       { events: chunk },
@@ -120,6 +121,62 @@ export async function submitLearningReviews(base: string, token: string, events:
     );
     results.push(...res.results);
     if (res.latestSeq > latestSeq) latestSeq = res.latestSeq;
+    pointsEarned += res.pointsEarned ?? 0;
   }
-  return { results, latestSeq };
+  return { results, latestSeq, pointsEarned };
+}
+
+export interface PersonalCardItem {
+  id: string;
+  front: string;
+  back: string;
+  note: string;
+  starredCardId?: string;
+  updatedAt?: string;
+}
+
+export interface RewardCatalogItem {
+  id: string;
+  title: string;
+  iconName: string;
+  cost: number;
+  limitLabel: string;
+}
+
+export interface RewardSummaryResponse {
+  balance: number;
+  weekDaysDone: number;
+  rewards: RewardCatalogItem[];
+  redemptions: Array<{ id: string; rewardTitle: string; cost: number; status: string; createdAt: string }>;
+  ledger: Array<{ id: string; delta: number; kind: string; reason: string; createdAt: string }>;
+}
+
+export function fetchPersonalCards(base: string, token: string) {
+  return request<{ cards: PersonalCardItem[] }>(base, '/learning/personal-cards', undefined, token, { method: 'GET' });
+}
+
+export function upsertPersonalCard(base: string, token: string, card: PersonalCardItem) {
+  return request<PersonalCardItem>(base, '/learning/personal-cards', card, token, { method: 'POST' });
+}
+
+export function submitCardFeedback(
+  base: string,
+  token: string,
+  payload: { id?: string; cardId: string; textbookId?: string; category: string; note: string },
+) {
+  return request<{ id: string; status: string }>(base, '/learning/feedback', payload, token, { method: 'POST' });
+}
+
+export function fetchRewardsSummary(base: string, token: string) {
+  return request<RewardSummaryResponse>(base, '/rewards/summary', undefined, token, { method: 'GET' });
+}
+
+export function createRewardRedemption(base: string, token: string, rewardId: string) {
+  return request<{ id: string; rewardTitle: string; cost: number; status: string; newBalance: number }>(
+    base,
+    '/rewards/redemptions',
+    { rewardId },
+    token,
+    { method: 'POST' },
+  );
 }

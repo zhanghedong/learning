@@ -4,9 +4,12 @@
     apiBase: '',
     token: '',
     user: null,
+    activeTab: 'content',
     books: [],
     selectedId: '',
     draft: null,
+    feedback: [],
+    rewardsOverview: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -44,12 +47,24 @@
     return String(str ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
 
+  async function switchAdminTab(tab) {
+    state.activeTab = tab;
+    $('tabContent').classList.toggle('hidden', tab !== 'content');
+    $('tabFeedback').classList.toggle('hidden', tab !== 'feedback');
+    $('tabRewards').classList.toggle('hidden', tab !== 'rewards');
+    document.querySelectorAll('.admin-tab').forEach((btn) => {
+      btn.classList.toggle('btn-primary', btn.dataset.tab === tab);
+      btn.classList.toggle('btn-soft', btn.dataset.tab !== tab);
+    });
+    if (tab === 'content') await loadBooks();
+    if (tab === 'feedback') await loadFeedback();
+    if (tab === 'rewards') await loadRewards();
+  }
+
   async function loadBooks() {
     const data = await apiFetch('/api/v1/admin/content/textbooks');
     state.books = data.textbooks || [];
-    if (!state.selectedId && state.books.length > 0) {
-      state.selectedId = state.books[0].id;
-    }
+    if (!state.selectedId && state.books.length > 0) state.selectedId = state.books[0].id;
     renderBookList();
     if (state.selectedId) {
       await loadDraft(state.selectedId);
@@ -94,7 +109,7 @@
     const cards = (d.cards || []).filter((c) => !c.archived);
 
     $('editorPane').innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px;flex-wrap:wrap;">
         <div>
           <span class="badge badge-${esc(tb.subjectId)}">${esc(stageName(tb.stage))} · ${esc(tb.gradeLabel || '通用')}</span>
           <h2 style="font-size:20px;margin-top:8px;">${esc(tb.title)}</h2>
@@ -102,10 +117,13 @@
             当前发布版本：v${tb.publishedVersion} · 有效卡片：${cards.length} 张
           </p>
         </div>
-        <button class="btn btn-good" id="publishBtn" type="button">发布新版本 (v${tb.publishedVersion + 1})</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-soft" id="exportTemplateBtn" type="button">导出稳定 ID 模板</button>
+          <button class="btn btn-good" id="publishBtn" type="button">发布新版本 (v${tb.publishedVersion + 1})</button>
+        </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px;">
         <form id="addNodeForm" style="padding:14px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
           <div style="font-weight:600;font-size:14px;margin-bottom:10px;">新增目录节点（单元/课次/分组）</div>
           <div class="field">
@@ -147,12 +165,25 @@
         </form>
       </div>
 
+      <div style="padding:14px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);margin-bottom:18px;">
+        <div style="font-weight:600;font-size:14px;margin-bottom:6px;">JSON 批量导入（带稳定 ID 预览与提交）</div>
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
+          带 <code>itemId</code> 的行按 ID 更新（改错字保留孩子进度）；不带 ID 按 <code>nodeId + businessKey</code> 识别新增或更新。
+        </p>
+        <textarea id="batchJsonInput" rows="3" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border-strong);font-family:monospace;font-size:12px;" placeholder='[{"nodeId":"...","templateType":"word","businessKey":"示例","prompt":{"pinyin":"shì lì"},"answer":{"hanzi":"示例","meaning":"例子"}}]'></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="btn btn-soft" id="importPreviewBtn" type="button">预览变更</button>
+          <button class="btn btn-primary" id="importCommitBtn" type="button">确认批量导入</button>
+        </div>
+        <div id="importPreviewBox" style="font-size:12.5px;color:var(--text-secondary);margin-top:8px;"></div>
+      </div>
+
       <h3 style="font-size:15px;margin-bottom:10px;">当前有效卡片（${cards.length}）</h3>
       <div>
-        ${cards.length === 0 ? '<p style="color:var(--text-secondary);font-size:13.5px;">暂无卡片，请先添加目录节点再录入卡片。</p>' : cards.map((c) => `
+        ${cards.length === 0 ? '<p style="color:var(--text-secondary);font-size:13.5px;">暂无卡片。</p>' : cards.map((c) => `
           <div class="list-item">
             <div>
-              <div style="font-weight:600;font-size:14.5px;">${esc(JSON.stringify(c.prompt))}</div>
+              <div style="font-weight:600;font-size:14px;">${esc(JSON.stringify(c.prompt))}</div>
               <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">${esc(JSON.stringify(c.answer))}</div>
             </div>
             <span class="badge badge-neutral">${esc(c.templateType)} · ${esc(c.id)}</span>
@@ -160,6 +191,40 @@
         `).join('')}
       </div>
     `;
+
+    $('exportTemplateBtn').addEventListener('click', () => {
+      const tpl = cards.map((c) => ({
+        itemId: c.itemId,
+        cardId: c.id,
+        nodeId: c.nodeId,
+        templateType: c.templateType,
+        businessKey: (d.items || []).find((i) => i.id === c.itemId)?.businessKey || '',
+        prompt: c.prompt,
+        answer: c.answer,
+      }));
+      $('batchJsonInput').value = JSON.stringify(tpl, null, 2);
+      showFlash('已将当前教材的稳定 ID 模板填充到批量导入框，修改后可预览导入');
+    });
+
+    async function runBatchImport(dryRun) {
+      try {
+        const items = JSON.parse($('batchJsonInput').value.trim());
+        const res = await apiFetch(`/api/v1/admin/content/textbooks/${encodeURIComponent(tb.id)}/import`, {
+          method: 'POST',
+          body: { dryRun, items },
+        });
+        if (dryRun) {
+          $('importPreviewBox').textContent = `预览结果：将新增 ${res.creates} 条，更新 ${res.updates} 条（保留原稳定卡片 ID）。`;
+        } else {
+          showFlash(`批量导入成功：新增 ${res.creates} 条，更新 ${res.updates} 条`);
+          await loadDraft(tb.id);
+        }
+      } catch (err) {
+        showFlash(err.message, true);
+      }
+    }
+    $('importPreviewBtn').addEventListener('click', () => runBatchImport(true));
+    $('importCommitBtn').addEventListener('click', () => runBatchImport(false));
 
     $('publishBtn').addEventListener('click', async () => {
       try {
@@ -221,6 +286,97 @@
     });
   }
 
+  async function loadFeedback() {
+    const data = await apiFetch('/api/v1/admin/content/feedback');
+    state.feedback = data.feedback || [];
+    const el = $('feedbackList');
+    if (state.feedback.length === 0) {
+      el.innerHTML = '<p style="color:var(--text-secondary);font-size:13.5px;">暂无孩子提交的标疑反馈。</p>';
+      return;
+    }
+    el.innerHTML = state.feedback.map((f) => `
+      <div class="list-item">
+        <div>
+          <div style="font-weight:600;">${esc(f.category)} <span class="badge badge-neutral">${esc(f.cardId)}</span></div>
+          <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">${esc(f.note || '无补充说明')}</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${esc(f.createdAt)} · 状态：${esc(f.status)}</div>
+        </div>
+        ${f.status === 'open' ? `
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-good" data-fb-resolve="${esc(f.id)}" data-status="resolved" type="button" style="min-height:34px;font-size:13px;">已解决</button>
+            <button class="btn btn-soft" data-fb-resolve="${esc(f.id)}" data-status="dismissed" type="button" style="min-height:34px;font-size:13px;">忽略</button>
+          </div>
+        ` : `<span class="badge badge-good">${esc(f.status)}</span>`}
+      </div>
+    `).join('');
+    el.querySelectorAll('[data-fb-resolve]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await apiFetch(`/api/v1/admin/content/feedback/${encodeURIComponent(btn.dataset.fbResolve)}/resolve`, {
+            method: 'POST',
+            body: { status: btn.dataset.status },
+          });
+          showFlash('已更新反馈状态');
+          await loadFeedback();
+        } catch (err) {
+          showFlash(err.message, true);
+        }
+      });
+    });
+  }
+
+  async function loadRewards() {
+    state.rewardsOverview = await apiFetch('/api/v1/admin/rewards/overview');
+    const reds = state.rewardsOverview.redemptions || [];
+    const rws = state.rewardsOverview.rewards || [];
+
+    $('redemptionList').innerHTML = reds.length === 0
+      ? '<p style="color:var(--text-secondary);font-size:13.5px;">暂无兑换申请。</p>'
+      : reds.map((r) => `
+        <div class="list-item">
+          <div>
+            <div style="font-weight:600;">${esc(r.rewardTitle)} <span class="badge badge-neutral">-${r.cost} 分</span></div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${esc(r.createdAt)} · 状态：${esc(r.status)}</div>
+          </div>
+          ${r.status === 'pending' ? `
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-good" data-rd-id="${esc(r.id)}" data-status="fulfilled" type="button" style="min-height:34px;font-size:13px;">确认核销</button>
+              <button class="btn btn-soft" data-rd-id="${esc(r.id)}" data-status="rejected" type="button" style="min-height:34px;font-size:13px;">退回返分</button>
+            </div>
+          ` : `<span class="badge ${r.status === 'fulfilled' ? 'badge-good' : 'badge-neutral'}">${esc(r.status)}</span>`}
+        </div>
+      `).join('');
+
+    $('redemptionList').querySelectorAll('[data-rd-id]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await apiFetch(`/api/v1/admin/rewards/redemptions/${encodeURIComponent(btn.dataset.rdId)}/decide`, {
+            method: 'POST',
+            body: { status: btn.dataset.status },
+          });
+          showFlash(btn.dataset.status === 'fulfilled' ? '已确认核销奖励' : '已退回申请并原路返还积分');
+          await loadRewards();
+        } catch (err) {
+          showFlash(err.message, true);
+        }
+      });
+    });
+
+    $('rewardCatalogList').innerHTML = rws.map((r) => `
+      <div class="list-item">
+        <div>
+          <div style="font-weight:600;">${esc(r.title)}</div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:3px;">${esc(r.limitLabel)} · ${r.active ? '已上架' : '已下架'}</div>
+        </div>
+        <span class="badge badge-neutral">${r.cost} 分</span>
+      </div>
+    `).join('');
+  }
+
+  document.querySelectorAll('.admin-tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchAdminTab(btn.dataset.tab));
+  });
+
   $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     clearFlash();
@@ -237,9 +393,8 @@
       state.user = res.user;
       $('userLabel').textContent = `${res.user.email || res.user.phone}（家长）`;
       $('loginView').classList.add('hidden');
-      $('adminView').classList.remove('hidden');
       $('userBar').classList.remove('hidden');
-      await loadBooks();
+      await switchAdminTab('content');
     } catch (err) {
       showFlash(err.message, true);
     }
@@ -249,7 +404,9 @@
     try { await apiFetch('/api/v1/auth/logout', { method: 'POST' }); } catch {}
     state.token = '';
     state.user = null;
-    $('adminView').classList.add('hidden');
+    $('tabContent').classList.add('hidden');
+    $('tabFeedback').classList.add('hidden');
+    $('tabRewards').classList.add('hidden');
     $('userBar').classList.add('hidden');
     $('loginView').classList.remove('hidden');
     $('password').value = '';
@@ -260,15 +417,13 @@
     try {
       const res = await apiFetch('/api/v1/admin/content/seed-demo', { method: 'POST' });
       showFlash(`示例教材已初始化并发布（${res.seeded.length} 本）`);
-      await loadBooks();
+      await switchAdminTab('content');
     } catch (err) {
       showFlash(err.message, true);
     }
   });
 
-  $('toggleCreateBookBtn').addEventListener('click', () => {
-    $('createBookForm').classList.toggle('hidden');
-  });
+  $('toggleCreateBookBtn').addEventListener('click', () => $('createBookForm').classList.toggle('hidden'));
 
   $('createBookForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -287,6 +442,41 @@
       showFlash('已创建教材草稿');
       state.selectedId = res.id;
       await loadBooks();
+    } catch (err) {
+      showFlash(err.message, true);
+    }
+  });
+
+  $('adjustPointsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiFetch('/api/v1/admin/rewards/adjust', {
+        method: 'POST',
+        body: { delta: Number($('adjDelta').value), reason: $('adjReason').value.trim() },
+      });
+      $('adjReason').value = '';
+      showFlash(`积分已更新（变动 ${res.delta > 0 ? '+' : ''}${res.delta}，当前余额 ${res.newBalance} 分）`);
+      await loadRewards();
+    } catch (err) {
+      showFlash(err.message, true);
+    }
+  });
+
+  $('addRewardForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await apiFetch('/api/v1/admin/rewards/catalog', {
+        method: 'POST',
+        body: {
+          title: $('rwTitle').value.trim(),
+          cost: Number($('rwCost').value),
+          limitLabel: $('rwLimit').value.trim() || '随时可兑',
+          active: true,
+        },
+      });
+      $('rwTitle').value = '';
+      showFlash('已添加家庭奖励项');
+      await loadRewards();
     } catch (err) {
       showFlash(err.message, true);
     }
