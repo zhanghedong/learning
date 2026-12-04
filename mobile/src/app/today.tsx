@@ -56,6 +56,50 @@ const STAGE_LABELS: Record<StageFilter, string> = {
   extra: '课外拓展',
 };
 
+const STARTER_SUBJECTS: RemoteSubject[] = [
+  { id: 'chinese', name: '语文字词', colorKey: 'chinese', iconName: 'book', sortOrder: 1 },
+  { id: 'poem', name: '古诗文', colorKey: 'poem', iconName: 'book', sortOrder: 2 },
+  { id: 'english', name: '英语单词', colorKey: 'english', iconName: 'book', sortOrder: 3 },
+  { id: 'extra', name: '课外拓展', colorKey: 'extra', iconName: 'book', sortOrder: 4 },
+];
+
+const STARTER_BOOKS: LocalTextbookRow[] = [
+  { id: 'demo_cn8a', subjectId: 'chinese', stage: 'junior', gradeLabel: '八年级上', publisher: '人教版', title: '人教版语文八年级上·读读写写', description: '', remoteVersion: 1, localVersion: 1, localSha256: '', cardCount: 1, updatedAt: '' },
+  { id: 'demo_poem8a', subjectId: 'poem', stage: 'junior', gradeLabel: '八年级上', publisher: '人教版', title: '八上必背古诗文（含课后释词）', description: '', remoteVersion: 1, localVersion: 1, localSha256: '', cardCount: 1, updatedAt: '' },
+  { id: 'demo_en8a', subjectId: 'english', stage: 'junior', gradeLabel: '八年级上', publisher: '仁爱版', title: '仁爱版英语八年级上核心词表', description: '', remoteVersion: 1, localVersion: 1, localSha256: '', cardCount: 1, updatedAt: '' },
+  { id: 'demo_extra', subjectId: 'extra', stage: 'extra', gradeLabel: '课外拓展', publisher: '外研/朗文', title: '新概念英语2 · 高频短语精选', description: '', remoteVersion: 1, localVersion: 1, localSha256: '', cardCount: 1, updatedAt: '' },
+];
+
+const STARTER_NODES: RemoteNode[] = [
+  { id: 'dn_1', textbookId: 'demo_cn8a', title: '第一单元 · 第1课 消息二则', sortOrder: 1 },
+  { id: 'dn_2', textbookId: 'demo_poem8a', title: '第三单元 · 三峡（郦道元）', sortOrder: 1 },
+  { id: 'dn_3', textbookId: 'demo_en8a', title: 'Unit 1 · Topic 1', sortOrder: 1 },
+  { id: 'dn_4', textbookId: 'demo_extra', title: '分组 A（L1 - L15）', sortOrder: 1 },
+];
+
+const STARTER_CARDS: LocalCard[] = [
+  {
+    id: 'demo_c1', itemId: 'di_1', textbookId: 'demo_cn8a', subjectId: 'chinese', nodeId: 'dn_1', templateType: 'word', cardType: 'default', sortOrder: 1, archived: false,
+    prompt: { pinyin: 'ruì bù kě dāng', hint: '想一想这个词怎么写、是什么意思', meta: '人教八上 · 第1课《消息二则》· P5' },
+    answer: { hanzi: '锐不可当', meaning: '形容勇往直前的气势，不可抵挡。', example: '我军所遇之抵抗，甚为微弱。此种情况，一方面由于人民解放军英勇善战，锐不可当。' },
+  },
+  {
+    id: 'demo_c2', itemId: 'di_2', textbookId: 'demo_poem8a', subjectId: 'poem', nodeId: 'dn_2', templateType: 'poem', cardType: 'default', sortOrder: 2, archived: false,
+    prompt: { title: '三峡（节选）', author: '【北魏】郦道元', lines: ['自三峡七百里中，两岸连山，略无阙处。', '重岩叠嶂，隐天蔽日，', '自非亭午夜分，不见曦月。'], meta: '人教八上 · 《三峡》· 课后重点' },
+    answer: { keywordNote: '【略无】完全没有。【阙】同“缺”，空隙、缺口。【曦】日光，这里指太阳。' },
+  },
+  {
+    id: 'demo_c3', itemId: 'di_3', textbookId: 'demo_en8a', subjectId: 'english', nodeId: 'dn_3', templateType: 'english', cardType: 'default', sortOrder: 3, archived: false,
+    prompt: { zh: '更喜欢，宁愿', meta: '仁爱八上 · Unit 1 Topic 1' },
+    answer: { word: 'prefer', phonetic: '/prɪˈfɜː(r)/', pos: 'v.', example: 'I prefer rowing to cycling. (prefer doing A to doing B)' },
+  },
+  {
+    id: 'demo_c4', itemId: 'di_4', textbookId: 'demo_extra', subjectId: 'extra', nodeId: 'dn_4', templateType: 'english', cardType: 'default', sortOrder: 4, archived: false,
+    prompt: { zh: '出发，启程（短语）', meta: '课外 · 新概念英语2 · Lesson 12' },
+    answer: { word: 'set out', phonetic: '/set aʊt/', pos: 'phr. v.', example: 'He will set out on a long journey across the Atlantic.' },
+  },
+];
+
 export default function TodayScreen() {
   const router = useRouter();
   const auth = useAuth();
@@ -199,13 +243,19 @@ export default function TodayScreen() {
     }
   }, [auth.session, auth.base, syncSeq, reloadLocal]);
 
+  const activeSubjects = subjects.length > 0 ? subjects : STARTER_SUBJECTS;
+  const activeBooks = textbooks.length > 0 ? textbooks : STARTER_BOOKS;
+  const activeNodes = nodes.length > 0 ? nodes : STARTER_NODES;
+  const activeCards = cards.length > 0 ? cards : STARTER_CARDS;
+  const isStarterMode = textbooks.length === 0;
+
   const today = todayInTimezone(settings.timezone);
   const queueInfo = useMemo(
-    () => buildDailyQueue(cards, states, settings, today),
-    [cards, states, settings, today],
+    () => buildDailyQueue(activeCards, states, settings, today),
+    [activeCards, states, settings, today],
   );
 
-  const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
+  const subjectMap = useMemo(() => new Map(activeSubjects.map((s) => [s.id, s])), [activeSubjects]);
 
   const startSession = (reinforce = false) => {
     const list = reinforce ? [...forgotCards] : [...queueInfo.queue];
@@ -607,12 +657,12 @@ export default function TodayScreen() {
   }
 
   // ================= MAIN SHELL (PAD RAIL / PORTRAIT & PHONE TAB) =================
-  const filteredBooks = textbooks.filter((b) => stageFilter === 'all' || b.stage === stageFilter);
+  const filteredBooks = activeBooks.filter((b) => stageFilter === 'all' || b.stage === stageFilter);
   const selectedBook = filteredBooks.find((b) => b.id === selectedBookId) ?? filteredBooks[0];
-  const selectedBookNodes = selectedBook ? nodes.filter((n) => n.textbookId === selectedBook.id) : [];
+  const selectedBookNodes = selectedBook ? activeNodes.filter((n) => n.textbookId === selectedBook.id) : [];
 
   const NavContent = (
-    <View style={isLandscapePad ? styles.navRail : styles.navBottom}>
+    <View style={[isLandscapePad ? styles.navRail : styles.navBottom, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
       {isLandscapePad && (
         <View style={styles.brandMark}>
           <Text style={styles.brandMarkText}>R</Text>
@@ -677,60 +727,157 @@ export default function TodayScreen() {
           )}
 
           {loading ? (
-            <ActivityIndicator size="large" color={colors.subjectChinese} style={{ marginTop: 60 }} />
+            <ActivityIndicator size="large" color={theme.subjectChinese} style={{ marginTop: 60 }} />
           ) : tab === 'today' ? (
             <View style={{ gap: 20 }}>
               <View style={styles.headerRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.pageTitle}>今日复习</Text>
-                  <Text style={styles.pageSub}>
-                    日期 {today} · 每日上限 {settings.dailyLimit} 张（新卡最多 {settings.newLimit} 张）
+                  <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+                    <View style={[styles.badge, { backgroundColor: theme.subjectChineseBg }]}>
+                      <Text style={[styles.badgeText, { color: theme.subjectChinese }]}>初中 · 八年级上</Text>
+                    </View>
+                    <View style={[styles.badge, { backgroundColor: theme.bgSubtle }]}>
+                      <Text style={[styles.badgeText, { color: theme.textSecondary }]}>
+                        每日上限 {settings.dailyLimit} 张 · 约 8 分钟
+                      </Text>
+                    </View>
+                    {isStarterMode && (
+                      <Pressable style={[styles.badge, { backgroundColor: theme.accentGoldBg }]} onPress={() => router.push('/account')}>
+                        <Text style={[styles.badgeText, { color: theme.accentGold }]}>本地演示中 · 点此登录同步全册</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>晚上好，准备开始 8 分钟复习</Text>
+                  <Text style={[styles.pageSub, { color: theme.textSecondary }]}>
+                    先复习到期卡片，有余量再按科目轮询加入新卡（最多 {settings.newLimit} 张）
                   </Text>
                 </View>
-                <Pressable style={styles.btnSoft} onPress={() => void handleSync()} disabled={syncing}>
-                  <FlatIcon name="refresh" size={16} color={colors.textPrimary} />
-                  <Text style={styles.btnSoftText}>{syncing ? '同步中…' : pendingOutbox > 0 ? `同步 (${pendingOutbox})` : '同步教材'}</Text>
-                </Pressable>
-              </View>
-
-              {!auth.session && textbooks.length === 0 ? (
-                <View style={styles.cardBox}>
-                  <Text style={styles.sectionTitle}>欢迎使用 Review（Pad 优先版）</Text>
-                  <Text style={styles.bodyText}>
-                    请先登录账号并点击「同步教材」，将家长后台发布的教材整包下载到本地后，即可完全离线复习。
-                  </Text>
-                  <Pressable style={[styles.btnPrimary, { marginTop: 16, alignSelf: 'flex-start' }]} onPress={() => router.push('/account')}>
-                    <Text style={styles.btnPrimaryText}>前往登录账号</Text>
+                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                  <Pressable
+                    style={[styles.badge, { backgroundColor: theme.accentGoldBg, paddingVertical: 8, paddingHorizontal: 14 }]}
+                    onPress={() => setTab('rewards')}
+                  >
+                    <Text style={{ color: theme.accentGold, fontSize: 13.5, fontWeight: '700' }}>
+                      可用积分 {rewardsData?.balance ?? queueInfo.doneToday}
+                    </Text>
+                  </Pressable>
+                  <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => void handleSync()} disabled={syncing}>
+                    <FlatIcon name="refresh" size={16} color={theme.textPrimary} />
+                    <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>
+                      {syncing ? '同步中…' : pendingOutbox > 0 ? `同步 (${pendingOutbox})` : '同步教材'}
+                    </Text>
                   </Pressable>
                 </View>
-              ) : (
-                <View style={styles.cardBox}>
-                  <View style={styles.metricsRow}>
+              </View>
+
+              {/* Two-column Pad Dashboard (Hero + Weekly Streak) */}
+              <View style={[styles.dashboardGrid, !isLandscapePad && { flexDirection: 'column' }]}>
+                <View style={[styles.cardBox, { flex: 1.4, backgroundColor: theme.bgSurface, borderColor: theme.border, justifyContent: 'space-between' }]}>
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: theme.textSecondary }}>今日正式复习队列</Text>
+                  <View style={[styles.metricsRow, { marginVertical: 20 }]}>
                     <View style={styles.metricItem}>
-                      <Text style={styles.metricNum}>{queueInfo.queue.length}</Text>
-                      <Text style={styles.metricLbl}>本轮待复习</Text>
+                      <Text style={[styles.metricNum, { color: theme.textPrimary }]}>{queueInfo.queue.length}</Text>
+                      <Text style={[styles.metricLbl, { color: theme.textSecondary }]}>本轮待复习</Text>
                     </View>
                     <View style={styles.metricItem}>
-                      <Text style={[styles.metricNum, { color: colors.stateGood }]}>{queueInfo.doneToday}</Text>
-                      <Text style={styles.metricLbl}>今日已完成</Text>
+                      <Text style={[styles.metricNum, { color: theme.stateGood }]}>{queueInfo.doneToday}</Text>
+                      <Text style={[styles.metricLbl, { color: theme.textSecondary }]}>今日已完成</Text>
                     </View>
                     <View style={styles.metricItem}>
-                      <Text style={styles.metricNum}>{queueInfo.dueTotal}</Text>
-                      <Text style={styles.metricLbl}>待复测到期卡</Text>
+                      <Text style={[styles.metricNum, { color: theme.accentGold }]}>+{queueInfo.doneToday}</Text>
+                      <Text style={[styles.metricLbl, { color: theme.textSecondary }]}>今日诚实积分</Text>
                     </View>
                   </View>
 
-                  <View style={{ flexDirection: 'row', gap: 12, marginTop: 22, flexWrap: 'wrap' }}>
-                    <Pressable style={styles.btnPrimary} onPress={() => startSession(false)}>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
+                    {activeSubjects.map((sub) => {
+                      const pal = getSubjectPalette(sub.colorKey, theme);
+                      return (
+                        <View key={sub.id} style={[styles.badge, { backgroundColor: pal.bg }]}>
+                          <Text style={[styles.badgeText, { color: pal.fg }]}>{sub.name}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
+                    <Pressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => startSession(false)}>
                       <FlatIcon name="play" size={16} color="#FFFFFF" />
                       <Text style={styles.btnPrimaryText}>开始今日复习</Text>
                     </Pressable>
-                    <Pressable style={styles.btnSoft} onPress={() => setTab('library')}>
-                      <Text style={styles.btnSoftText}>选择教材范围</Text>
+                    <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setTab('library')}>
+                      <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>调整选课范围</Text>
                     </Pressable>
                   </View>
                 </View>
-              )}
+
+                <View style={[styles.cardBox, { flex: 1, backgroundColor: theme.bgSurface, borderColor: theme.border, justifyContent: 'space-between' }]}>
+                  <View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>本周坚持进度</Text>
+                      <View style={[styles.badge, { backgroundColor: theme.accentGoldBg }]}>
+                        <Text style={[styles.badgeText, { color: theme.accentGold }]}>达标 5 天 +20 分</Text>
+                      </View>
+                    </View>
+                    <Text style={[styles.pageSub, { color: theme.textSecondary, marginTop: 8 }]}>
+                      弹性周目标：本周任意完成 5 天即得周坚持奖，生病或出游不断签焦虑。
+                    </Text>
+                    <View style={styles.streakRow}>
+                      {['一', '二', '三', '四', '五', '六', '日'].map((d, idx) => {
+                        const doneDays = rewardsData?.weekDaysDone ?? (queueInfo.doneToday > 0 ? 1 : 0);
+                        const isDone = idx < doneDays;
+                        return (
+                          <View key={d} style={{ alignItems: 'center', gap: 6 }}>
+                            <View
+                              style={[
+                                styles.streakDot,
+                                { backgroundColor: isDone ? theme.stateGoodBg : theme.bgSubtle, borderColor: isDone ? theme.stateGood : theme.borderStrong },
+                              ]}
+                            >
+                              {isDone ? <FlatIcon name="check" size={14} color={theme.stateGood} /> : null}
+                            </View>
+                            <Text style={{ fontSize: 11.5, color: theme.textSecondary }}>周{d}</Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                  <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper, marginTop: 12 }]}>
+                    <Text style={{ fontSize: 12.5, color: theme.textSecondary, lineHeight: 19 }}>
+                      诚实复习规则：无论选「记得」「模糊」还是「忘了」，每完成 1 张正式卡均得 +1 分，放心诚实评估。
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Bottom Textbooks Scope Grid */}
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>当前新卡来源（跨学段 / 课外）</Text>
+                <Pressable onPress={() => setTab('library')}>
+                  <Text style={{ fontSize: 13, color: theme.subjectChinese, fontWeight: '600' }}>管理全部教材 →</Text>
+                </Pressable>
+              </View>
+              <View style={styles.scopeGrid}>
+                {activeBooks.slice(0, 4).map((b) => {
+                  const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId, theme);
+                  return (
+                    <Pressable
+                      key={b.id}
+                      style={[styles.scopeTile, { backgroundColor: theme.bgSurface, borderColor: theme.border, width: isLandscapePad ? '31.5%' : isPhone ? '100%' : '48%' }]}
+                      onPress={() => { setSelectedBookId(b.id); setTab('library'); }}
+                    >
+                      <View style={styles.bookRow}>
+                        <View style={[styles.badge, { backgroundColor: pal.bg }]}>
+                          <Text style={[styles.badgeText, { color: pal.fg }]}>{subjectMap.get(b.subjectId)?.name ?? b.subjectId}</Text>
+                        </View>
+                        <Text style={styles.metaText}>{STAGE_LABELS[b.stage]} · {b.gradeLabel || '通用'}</Text>
+                      </View>
+                      <Text style={[styles.bookTitle, { color: theme.textPrimary }]} numberOfLines={1}>{b.title}</Text>
+                      <Text style={[styles.bookMeta, { color: theme.textSecondary }]}>本地 v{b.localVersion} · 共 {b.cardCount} 张卡</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           ) : tab === 'notebook' ? (
             <View style={{ gap: 16 }}>
@@ -894,7 +1041,7 @@ export default function TodayScreen() {
                       弹性目录浏览（临时翻看不改变正式复习日期）
                     </Text>
                     {selectedBookNodes.map((n) => {
-                      const nodeCards = cards.filter((c) => c.nodeId === n.id);
+                      const nodeCards = activeCards.filter((c) => c.nodeId === n.id);
                       return (
                         <View key={n.id} style={styles.nodeGroup}>
                           <View style={styles.nodeHeader}>
@@ -1179,4 +1326,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 20,
   },
+  dashboardGrid: { flexDirection: 'row', gap: 18, alignItems: 'stretch' },
+  streakRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18, marginBottom: 6 },
+  streakDot: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  scopeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
+  scopeTile: { borderWidth: 1, borderRadius: radii.lg, padding: 16, gap: 8 },
 });
