@@ -154,6 +154,17 @@ export function createLearningStore(getDb: () => Promise<SQLite.SQLiteDatabase>)
             b.id, b.subjectId, b.stage, b.gradeLabel, b.publisher, b.title, b.description, b.publishedVersion, b.cardCount, b.updatedAt,
           );
         }
+        // Prune local textbooks that have been archived or removed from the server's published catalog.
+        // Safe: learning_card_states & learning_review_outbox have NO foreign-key cascade, so history is preserved.
+        if (textbooks.length > 0) {
+          const placeholders = textbooks.map(() => '?').join(',');
+          await tx.runAsync(
+            `DELETE FROM learning_textbooks WHERE id NOT IN (${placeholders})`,
+            ...textbooks.map((b) => b.id),
+          );
+        } else {
+          await tx.runAsync(`DELETE FROM learning_textbooks`);
+        }
       });
     },
 
