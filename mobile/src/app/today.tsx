@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Modal,
   Pressable,
   ScrollView,
@@ -125,7 +126,11 @@ export default function TodayScreen() {
 
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [syncBadge, setSyncBadge] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
   const [statusMsg, setStatusMsg] = useState<string>('');
+  const [previewCard, setPreviewCard] = useState<LocalCard | null>(null);
+  const syncInFlightRef = useRef(false);
+  const syncSeqRef = useRef(0);
 
   const [subjects, setSubjects] = useState<RemoteSubject[]>([]);
   const [textbooks, setTextbooks] = useState<LocalTextbookRow[]>([]);
@@ -164,6 +169,7 @@ export default function TodayScreen() {
     setPersonalCards(localPC);
     setPendingOutbox(data.pendingOutboxCount);
     setSyncSeq(data.syncSeq);
+    syncSeqRef.current = data.syncSeq;
     if (!selectedBookId && data.textbooks.length > 0) {
       setSelectedBookId(data.textbooks[0].id);
     }
@@ -175,21 +181,25 @@ export default function TodayScreen() {
       .finally(() => setLoading(false));
   }, [reloadLocal]);
 
-  const handleSync = useCallback(async () => {
+  const handleSync = useCallback(async (silent = true) => {
     if (!auth.session || !auth.base) {
-      setStatusMsg('请先登录账号后再同步教材与复习进度');
+      if (!silent) setStatusMsg('请先登录账号，登录后将自动同步');
       return;
     }
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
     setSyncing(true);
-    setStatusMsg('正在同步教材与复习进度…');
+    setSyncBadge('syncing');
+    if (!silent) setStatusMsg('正在同步教材与复习进度…');
     try {
       const base = auth.base;
       const token = auth.session.token;
+      const currentSeq = syncSeqRef.current;
 
       // 1. Flush offline review outbox first
       const outbox = await learningStore.readOutbox();
       let outcomes: Awaited<ReturnType<typeof submitLearningReviews>>['results'] = [];
-      let newSeq = syncSeq;
+      let newSeq = currentSeq;
       if (outbox.length > 0) {
         const res = await submitLearningReviews(base, token, outbox);
         outcomes = res.results;
@@ -197,9 +207,10 @@ export default function TodayScreen() {
       }
 
       // 2. Pull incremental learner state
-      const remoteState = await fetchLearningState(base, token, syncSeq);
+      const remoteState = await fetchLearningState(base, token, currentSeq);
       if (remoteState.latestSeq > newSeq) newSeq = remoteState.latestSeq;
       await learningStore.applySyncOutcomes(outcomes, remoteState.states, newSeq, remoteState.settings);
+      syncSeqRef.current = newSeq;
 
       // 3. Fetch catalog and download updated textbooks whole-book atomically
       const catalog = await fetchLearningCatalog(base, token);
@@ -235,13 +246,53 @@ export default function TodayScreen() {
       if (pcRes) await learningStore.mergeRemotePersonalCards(pcRes.cards);
       if (rwRes) setRewardsData(rwRes);
       await reloadLocal();
-      setStatusMsg(downloaded > 0 ? `同步完成，已更新 ${downloaded} 本教材` : '同步完成，本地已是最新');
+      setSyncBadge('synced');
+      if (downloaded > 0) {
+        setStatusMsg(`已自动同步并更新 ${downloaded} 本教材`);
+      } else if (!silent) {
+        setStatusMsg('已是最新内容与进度');
+      }
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : '同步失败，可继续离线复习');
+      setSyncBadge('offline');
+      if (!silent) setStatusMsg(err instanceof Error ? err.message : '当前离线，恢复网络后自动同步');
     } finally {
+      syncInFlightRef.current = false;
       setSyncing(false);
     }
-  }, [auth.session, auth.base, syncSeq, reloadLocal]);
+  }, [auth.session, auth.base, reloadLocal]);
+
+  // Auto-sync 1: On login / app launch
+  useEffect(() => {
+    if (auth.ready && auth.session && auth.base) {
+      void handleSync(true);
+    }
+  }, [auth.ready, auth.session?.token, auth.base, handleSync]);
+
+  // Auto-sync 2: On returning to foreground
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && auth.session && auth.base) {
+        void handleSync(true);
+      }
+    });
+    return () => sub.remove();
+  }, [auth.session, auth.base, handleSync]);
+
+  // Auto-sync 3: Periodic background sync every 60s when idle
+  useEffect(() => {
+    if (!auth.session || !auth.base) return;
+    const timer = setInterval(() => {
+      if (!studying) void handleSync(true);
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [auth.session, auth.base, studying, handleSync]);
+
+  // Auto-sync 4: Immediately after completing a study round
+  useEffect(() => {
+    if (sessionDone && auth.session && auth.base && !isStarterMode) {
+      void handleSync(true);
+    }
+  }, [sessionDone, auth.session, auth.base, handleSync]);
 
   const activeSubjects = subjects.length > 0 ? subjects : STARTER_SUBJECTS;
   const activeBooks = textbooks.length > 0 ? textbooks : STARTER_BOOKS;
@@ -277,9 +328,28 @@ export default function TodayScreen() {
     const card = sessionCards[sessionIndex];
     if (!card) return;
     if (!isReinforce) {
-      const { updatedState } = await learningStore.recordOfflineReview(card.id, rating, today);
-      setStates((prev) => ({ ...prev, [card.id]: updatedState }));
-      setPendingOutbox((c) => c + 1);
+      if (card.id.startsWith('demo_')) {
+        // Starter demo cards stay local in-memory so they never pollute server sync outbox
+        const prev = states[card.id];
+        setStates((all) => ({
+          ...all,
+          [card.id]: {
+            cardId: card.id,
+            box: rating === 'forgot' ? 1 : Math.min((prev?.box ?? 0) + 1, 5),
+            dueOn: today,
+            lastReviewedOn: today,
+            firstLearnedOn: prev?.firstLearnedOn || today,
+            lastRating: rating,
+            stateVersion: (prev?.stateVersion ?? 0) + 1,
+            syncSeq: 0,
+            updatedAt: new Date().toISOString(),
+          },
+        }));
+      } else {
+        const { updatedState } = await learningStore.recordOfflineReview(card.id, rating, today);
+        setStates((prev) => ({ ...prev, [card.id]: updatedState }));
+        setPendingOutbox((c) => c + 1);
+      }
       if (rating === 'forgot') {
         setForgotCards((prev) => [...prev, card]);
       }
@@ -291,7 +361,7 @@ export default function TodayScreen() {
     } else {
       setSessionDone(true);
     }
-  }, [sessionCards, sessionIndex, isReinforce, today]);
+  }, [sessionCards, sessionIndex, isReinforce, today, states]);
 
   // Phase 3: External keyboard shortcuts on Pad / Web (Space = flip, 1/2/3 = forgot/fuzzy/good)
   useEffect(() => {
@@ -412,36 +482,38 @@ export default function TodayScreen() {
 
     if (sessionDone) {
       return (
-        <SafeAreaView style={styles.safe}>
+        <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
           <View style={styles.studyWrap}>
             <View style={styles.studyTopBar}>
-              <Pressable style={styles.btnSoft} onPress={() => setStudying(false)}>
-                <FlatIcon name="close" size={16} color={colors.textPrimary} />
-                <Text style={styles.btnSoftText}>返回首页</Text>
+              <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setStudying(false)}>
+                <FlatIcon name="close" size={16} color={theme.textPrimary} />
+                <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>返回首页</Text>
               </Pressable>
             </View>
             <View style={styles.studyCenter}>
-              <View style={[styles.cardBox, { maxWidth: 540, width: '100%', alignItems: 'center', padding: 32 }]}>
-                <View style={styles.doneIconCircle}>
-                  <FlatIcon name="check" size={26} color={colors.stateGood} />
+              <View style={[styles.cardBox, { maxWidth: 540, width: '100%', alignItems: 'center', padding: 32, backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                <View style={[styles.doneIconCircle, { backgroundColor: theme.stateGoodBg }]}>
+                  <FlatIcon name="check" size={26} color={theme.stateGood} />
                 </View>
-                <Text style={styles.doneTitle}>{isReinforce ? '错卡巩固完成' : '本轮复习完成'}</Text>
-                <Text style={styles.doneSub}>
-                  本轮完成 {sessionCards.length} 张卡片。{pendingOutbox > 0 ? `本地已保存，待同步 ${pendingOutbox} 条。` : ''}
+                <Text style={[styles.doneTitle, { color: theme.textPrimary }]}>{isReinforce ? '错卡巩固完成' : '本轮复习完成'}</Text>
+                <Text style={[styles.doneSub, { color: theme.textSecondary }]}>
+                  本轮完成 {sessionCards.length} 张卡片。
+                  {isStarterMode
+                    ? '登录后可自动同步八上全部教材与积分。'
+                    : syncing
+                      ? '正在后台自动同步进度…'
+                      : pendingOutbox > 0
+                        ? `本地已保存，联网后自动补传 ${pendingOutbox} 条。`
+                        : '进度已自动同步到账号。'}
                 </Text>
                 <View style={{ width: '100%', gap: 12, marginTop: 24 }}>
                   {!isReinforce && forgotCards.length > 0 && (
-                    <Pressable style={[styles.btnPrimary, { backgroundColor: colors.subjectPoem }]} onPress={() => startSession(true)}>
+                    <Pressable style={[styles.btnPrimary, { backgroundColor: theme.subjectPoem }]} onPress={() => startSession(true)}>
                       <Text style={styles.btnPrimaryText}>轻量巩固刚才「忘了」的 {forgotCards.length} 张卡</Text>
                     </Pressable>
                   )}
-                  {pendingOutbox > 0 && auth.session && (
-                    <Pressable style={styles.btnPrimary} onPress={() => { setStudying(false); void handleSync(); }}>
-                      <Text style={styles.btnPrimaryText}>立即联网同步进度</Text>
-                    </Pressable>
-                  )}
-                  <Pressable style={[styles.btnSoft, { justifyContent: 'center', height: 48 }]} onPress={() => setStudying(false)}>
-                    <Text style={styles.btnSoftText}>回到今日首页</Text>
+                  <Pressable style={[styles.btnSoft, { justifyContent: 'center', height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setStudying(false)}>
+                    <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>回到今日首页</Text>
                   </Pressable>
                 </View>
               </View>
@@ -455,62 +527,68 @@ export default function TodayScreen() {
     const curBox = curState?.box ?? 0;
     const ratingSubs = previewRatingSubtitles(curBox);
     const subInfo = card ? subjectMap.get(card.subjectId) : undefined;
-    const palette = getSubjectPalette(subInfo?.colorKey ?? card?.subjectId ?? 'extra');
+    const palette = getSubjectPalette(subInfo?.colorKey ?? card?.subjectId ?? 'extra', theme);
     const pct = sessionCards.length > 0 ? Math.round((sessionIndex / sessionCards.length) * 100) : 0;
 
     return (
-      <SafeAreaView style={styles.safe}>
+      <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
         <View style={[styles.studyWrap, isPhone && { paddingHorizontal: 16 }]}>
           {/* Top Progress Bar */}
           <View style={styles.studyTopBar}>
-            <Pressable style={styles.btnSoft} onPress={() => setStudying(false)}>
-              <FlatIcon name="close" size={16} color={colors.textPrimary} />
-              <Text style={styles.btnSoftText}>结束</Text>
+            <Pressable
+              style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
+              onPress={() => {
+                setStudying(false);
+                if (auth.session && auth.base && pendingOutbox > 0) void handleSync(true);
+              }}
+            >
+              <FlatIcon name="close" size={16} color={theme.textPrimary} />
+              <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>结束</Text>
             </Pressable>
             <View style={styles.progressWrap}>
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${pct}%` }]} />
+              <View style={[styles.progressTrack, { backgroundColor: theme.bgSubtle }]}>
+                <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: theme.stateGood }]} />
               </View>
-              <Text style={styles.progressText}>
+              <Text style={[styles.progressText, { color: theme.textSecondary }]}>
                 {sessionIndex + 1} / {sessionCards.length}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable
-                style={styles.iconBtn}
+                style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
                 accessibilityLabel="朗读"
                 onPress={() => card && void handleSpeakCard(card)}
               >
-                <FlatIcon name="volume" size={18} color={colors.textSecondary} />
+                <FlatIcon name="volume" size={18} color={theme.textSecondary} />
               </Pressable>
               <Pressable
-                style={styles.iconBtn}
+                style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
                 accessibilityLabel="标疑反馈"
                 onPress={() => setFeedbackOpen(true)}
               >
-                <FlatIcon name="flag" size={18} color={colors.textSecondary} />
+                <FlatIcon name="flag" size={18} color={theme.textSecondary} />
               </Pressable>
             </View>
           </View>
 
           <Modal visible={feedbackOpen} transparent animationType="fade" onRequestClose={() => setFeedbackOpen(false)}>
             <View style={styles.modalMask}>
-              <View style={[styles.cardBox, { width: '90%', maxWidth: 440 }]}>
-                <Text style={styles.sectionTitle}>标疑 / 纠错反馈</Text>
-                <Text style={[styles.pageSub, { marginBottom: 12 }]}>提交后会推送到家长电脑后台集中核对，不影响当前复习。</Text>
+              <View style={[styles.cardBox, { width: '90%', maxWidth: 440, backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>标疑 / 纠错反馈</Text>
+                <Text style={[styles.pageSub, { marginBottom: 12, color: theme.textSecondary }]}>提交后会推送到家长电脑后台集中核对，不影响当前复习。</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
                   placeholder="补充说明（可选，例如：课本第 5 页注音不同）"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={theme.textMuted}
                   value={feedbackNote}
                   onChangeText={setFeedbackNote}
                   multiline
                 />
                 <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-                  <Pressable style={styles.btnSoft} onPress={() => setFeedbackOpen(false)}>
-                    <Text style={styles.btnSoftText}>取消</Text>
+                  <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setFeedbackOpen(false)}>
+                    <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>取消</Text>
                   </Pressable>
-                  <Pressable style={styles.btnPrimary} onPress={() => card && void handleSubmitFeedback(card)}>
+                  <Pressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => card && void handleSubmitFeedback(card)}>
                     <Text style={styles.btnPrimaryText}>提交反馈</Text>
                   </Pressable>
                 </View>
@@ -522,7 +600,7 @@ export default function TodayScreen() {
           <View style={styles.studyCenter}>
             {card && (
               <Pressable
-                style={[styles.flashcard, { height: fixedCardHeight, padding: isPhone ? 20 : 32 }]}
+                style={[styles.flashcard, { height: fixedCardHeight, padding: isPhone ? 20 : 32, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
                 onPress={() => !flipped && setFlipped(true)}
               >
                 <View style={styles.cardMetaRow}>
@@ -734,20 +812,22 @@ export default function TodayScreen() {
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
                     <View style={[styles.badge, { backgroundColor: theme.subjectChineseBg }]}>
-                      <Text style={[styles.badgeText, { color: theme.subjectChinese }]}>初中 · 八年级上</Text>
+                      <Text style={[styles.badgeText, { color: theme.subjectChinese }]}>
+                        {settings.stagePreset === 'primary' ? '小学低中段' : settings.stagePreset === 'senior' ? '高中 · 课外冲刺' : '初中 · 八年级上'}
+                      </Text>
                     </View>
                     <View style={[styles.badge, { backgroundColor: theme.bgSubtle }]}>
                       <Text style={[styles.badgeText, { color: theme.textSecondary }]}>
-                        每日上限 {settings.dailyLimit} 张 · 约 8 分钟
+                        每日上限 {settings.dailyLimit} 张 · 约 {Math.max(4, Math.round(settings.dailyLimit / 3))} 分钟
                       </Text>
                     </View>
                     {isStarterMode && (
                       <Pressable style={[styles.badge, { backgroundColor: theme.accentGoldBg }]} onPress={() => router.push('/account')}>
-                        <Text style={[styles.badgeText, { color: theme.accentGold }]}>本地演示中 · 点此登录同步全册</Text>
+                        <Text style={[styles.badgeText, { color: theme.accentGold }]}>本地演示中 · 点此登录自动同步全册</Text>
                       </Pressable>
                     )}
                   </View>
-                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>晚上好，准备开始 8 分钟复习</Text>
+                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>晚上好，准备开始今日复习</Text>
                   <Text style={[styles.pageSub, { color: theme.textSecondary }]}>
                     先复习到期卡片，有余量再按科目轮询加入新卡（最多 {settings.newLimit} 张）
                   </Text>
@@ -761,12 +841,32 @@ export default function TodayScreen() {
                       可用积分 {rewardsData?.balance ?? queueInfo.doneToday}
                     </Text>
                   </Pressable>
-                  <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => void handleSync()} disabled={syncing}>
-                    <FlatIcon name="refresh" size={16} color={theme.textPrimary} />
-                    <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>
-                      {syncing ? '同步中…' : pendingOutbox > 0 ? `同步 (${pendingOutbox})` : '同步教材'}
-                    </Text>
-                  </Pressable>
+                  {auth.session && (
+                    <View
+                      style={[
+                        styles.badge,
+                        {
+                          backgroundColor: syncBadge === 'offline' ? theme.stateFuzzyBg : theme.stateGoodBg,
+                          paddingVertical: 8,
+                          paddingHorizontal: 12,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: syncBadge === 'offline' ? theme.stateFuzzy : theme.stateGood,
+                          fontSize: 12.5,
+                          fontWeight: '600',
+                        }}
+                      >
+                        {syncing
+                          ? '自动同步中…'
+                          : syncBadge === 'offline'
+                            ? `离线模式${pendingOutbox > 0 ? ` · 待传 ${pendingOutbox}` : ''}`
+                            : '已自动同步'}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               </View>
 
@@ -970,15 +1070,11 @@ export default function TodayScreen() {
             </View>
           ) : (
             <View style={{ gap: 16 }}>
-              <View style={styles.headerRow}>
+                <View style={styles.headerRow}>
                 <View>
-                  <Text style={styles.pageTitle}>教材与课外专栏</Text>
-                  <Text style={styles.pageSub}>开关控制新卡来源；已学卡片默认持续到期复习</Text>
+                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>教材与课外专栏</Text>
+                  <Text style={[styles.pageSub, { color: theme.textSecondary }]}>开关控制新卡来源；点击任意卡片可临时翻看（不改复习日期）</Text>
                 </View>
-                <Pressable style={styles.btnSoft} onPress={() => void handleSync()} disabled={syncing}>
-                  <FlatIcon name="refresh" size={16} color={colors.textPrimary} />
-                  <Text style={styles.btnSoftText}>{syncing ? '更新中…' : '检查更新'}</Text>
-                </Pressable>
               </View>
 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -1048,12 +1144,12 @@ export default function TodayScreen() {
                             <Text style={styles.nodeTitle}>{n.title}</Text>
                           </View>
                           {nodeCards.map((c) => (
-                            <View key={c.id} style={styles.nodeCardRow}>
-                              <Text style={styles.nodeCardText}>
+                            <Pressable key={c.id} style={[styles.nodeCardRow, { borderTopColor: theme.border }]} onPress={() => setPreviewCard(c)}>
+                              <Text style={[styles.nodeCardText, { color: theme.textPrimary }]}>
                                 {String(c.answer.hanzi ?? c.answer.word ?? c.prompt.title ?? c.prompt.question ?? c.id)}
                               </Text>
-                              <Text style={styles.metaText}>{states[c.id]?.box ? `档位 ${states[c.id].box}` : '未学'}</Text>
-                            </View>
+                              <Text style={styles.metaText}>{states[c.id]?.box ? `档位 ${states[c.id].box}` : '点击翻看'}</Text>
+                            </Pressable>
                           ))}
                         </View>
                       );
@@ -1065,6 +1161,38 @@ export default function TodayScreen() {
           )}
         </ScrollView>
       </View>
+
+      {/* Read-only Temporary Card Preview Modal (does NOT change SRS schedule) */}
+      <Modal visible={Boolean(previewCard)} transparent animationType="fade" onRequestClose={() => setPreviewCard(null)}>
+        <View style={styles.modalMask}>
+          {previewCard && (
+            <View style={[styles.cardBox, { width: '90%', maxWidth: 520, backgroundColor: theme.bgSurface, borderColor: theme.border, gap: 12 }]}>
+              <View style={styles.bookRow}>
+                <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>临时翻看（不改变复习日期）</Text>
+                <Pressable style={[styles.iconBtn, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => void handleSpeakCard(previewCard)}>
+                  <FlatIcon name="volume" size={18} color={theme.textPrimary} />
+                </Pressable>
+              </View>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: theme.textPrimary }}>
+                {String(previewCard.answer.hanzi ?? previewCard.answer.word ?? previewCard.prompt.title ?? previewCard.prompt.question ?? '')}
+              </Text>
+              {previewCard.templateType === 'poem' && Array.isArray(previewCard.prompt.lines) && (
+                <Text style={{ fontSize: 16, lineHeight: 26, color: theme.textPrimary }}>
+                  {(previewCard.prompt.lines as string[]).join('\n')}
+                </Text>
+              )}
+              <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper, marginTop: 4 }]}>
+                <Text style={{ fontSize: 14, lineHeight: 22, color: theme.textSecondary }}>
+                  {String(previewCard.answer.meaning ?? previewCard.answer.keywordNote ?? previewCard.answer.example ?? previewCard.answer.answer ?? '')}
+                </Text>
+              </View>
+              <Pressable style={[styles.btnSoft, { justifyContent: 'center', backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setPreviewCard(null)}>
+                <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>关闭</Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
