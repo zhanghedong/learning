@@ -10,6 +10,9 @@ import (
 func (s *Server) phase3Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/reports/weekly", s.wrap(s.adminWeeklyReport))
 	mux.HandleFunc("POST /api/v1/learning/migrate-legacy", s.wrap(s.migrateLegacyProgress))
+	mux.HandleFunc("GET /api/v1/admin/users", s.wrap(s.adminListUsers))
+	mux.HandleFunc("POST /api/v1/admin/users", s.wrap(s.withPasswordSlot(s.adminCreateUser)))
+	mux.HandleFunc("POST /api/v1/admin/users/{id}/role", s.wrap(s.adminUpdateUserRole))
 }
 
 type WeeklyDayStat struct {
@@ -228,4 +231,118 @@ func (s *Server) migrateLegacyProgress(w http.ResponseWriter, r *http.Request) e
 		"skipped":   skipped,
 		"latestSeq": maxSeq,
 	})
+}
+
+// ================= ADMIN USER & ROLE MANAGEMENT =================
+
+type AdminUserItem struct {
+	ID                 string `json:"id"`
+	Email              string `json:"email,omitempty"`
+	Phone              string `json:"phone,omitempty"`
+	Role               string `json:"role"`
+	Status             string `json:"status"`
+	MustChangePassword bool   `json:"mustChangePassword"`
+	CreatedAt          string `json:"createdAt"`
+}
+
+func (s *Server) adminListUsers(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.parentPrincipal(r); err != nil {
+		return err
+	}
+	rows, err := s.db.QueryContext(r.Context(), `
+		SELECT id, role, status, must_change_password, created_at
+		FROM users
+		ORDER BY created_at ASC
+	`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	users := []AdminUserItem{}
+	for rows.Next() {
+		var u AdminUserItem
+		var createdUnix int64
+		if err := rows.Scan(&u.ID, &u.Role, &u.Status, &u.MustChangePassword, &createdUnix); err != nil {
+			return err
+		}
+		u.CreatedAt = time.Unix(createdUnix, 0).UTC().Format(time.RFC3339)
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range users {
+		tmp := User{ID: users[i].ID}
+		if err := s.identities(r.Context(), &tmp); err != nil {
+			return err
+		}
+		users[i].Email = tmp.Email
+		users[i].Phone = tmp.Phone
+	}
+	return send(w, 200, map[string]any{"users": users})
+}
+
+func (s *Server) adminCreateUser(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.parentPrincipal(r); err != nil {
+		return err
+	}
+	var in struct {
+		Identifier         string `json:"identifier"`
+		Password           string `json:"password"`
+		Role               string `json:"role"`
+		MustChangePassword bool   `json:"mustChangePassword"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.Role == "" {
+		in.Role = "student"
+	}
+	kind, normalized, err := normalize(in.Identifier)
+	if err != nil {
+		return bad(err.Error())
+	}
+	if !validPassword(in.Password) {
+		return bad("密码至少 6 个字符，最多 256 字节")
+	}
+	if err := CreateUserWithRole(r.Context(), s.db, in.Identifier, in.Password, in.MustChangePassword, in.Role); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return &apiError{409, "already_exists", "该手机号或邮箱已注册"}
+		}
+		return bad(err.Error())
+	}
+	return send(w, 201, map[string]any{
+		"ok":         true,
+		"kind":       kind,
+		"identifier": normalized,
+		"role":       in.Role,
+	})
+}
+
+func (s *Server) adminUpdateUserRole(w http.ResponseWriter, r *http.Request) error {
+	p, err := s.parentPrincipal(r)
+	if err != nil {
+		return err
+	}
+	targetID := r.PathValue("id")
+	var in struct {
+		Role string `json:"role"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.Role != "parent" && in.Role != "student" {
+		return bad("role 必须为 parent 或 student")
+	}
+	if targetID == p.user.ID && in.Role != "parent" {
+		return bad("不能将当前登录的家长账号降级为学生")
+	}
+	res, err := s.db.ExecContext(r.Context(), `UPDATE users SET role=? WHERE id=?`, in.Role, targetID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return &apiError{404, "not_found", "账号不存在"}
+	}
+	return send(w, 200, map[string]any{"id": targetID, "role": in.Role})
 }

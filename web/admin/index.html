@@ -18,6 +18,7 @@
       <button class="btn btn-soft admin-tab" data-tab="feedback" type="button">标疑反馈</button>
       <button class="btn btn-soft admin-tab" data-tab="rewards" type="button">积分与奖励</button>
       <button class="btn btn-soft admin-tab" data-tab="report" type="button">学情周报</button>
+      <button class="btn btn-soft admin-tab" data-tab="users" type="button">账号管理</button>
       <span id="userLabel" style="font-size:13px;color:var(--text-secondary);margin-left:6px;"></span>
       <button class="btn btn-soft" id="seedBtn" type="button">初始化示例教材</button>
       <button class="btn btn-soft" id="logoutBtn" type="button">退出</button>
@@ -166,8 +167,47 @@
         <p style="color:var(--text-secondary);">正在加载学情周报…</p>
       </div>
     </section>
+
+    <!-- Tab 5: Accounts & Roles -->
+    <section id="tabUsers" class="hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h2 style="font-size:17px;margin-bottom:6px;">创建新账号</h2>
+          <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:14px;">
+            默认支持 11 位中国大陆手机号（自动补 +86）、国际区号手机号或邮箱。
+          </p>
+          <form id="createUserForm">
+            <div class="field">
+              <label for="newUserIdentifier">手机号或邮箱</label>
+              <input id="newUserIdentifier" required placeholder="如：13800138000 或 child@example.com" />
+            </div>
+            <div class="field">
+              <label for="newUserPassword">初始密码（至少 6 位）</label>
+              <input id="newUserPassword" type="password" required minlength="6" placeholder="至少 6 位字符" />
+            </div>
+            <div class="field">
+              <label for="newUserRole">账号角色</label>
+              <select id="newUserRole">
+                <option value="student" selected>学生（student · iPad / 手机学习端）</option>
+                <option value="parent">家长（parent · 内容与奖励后台权限）</option>
+              </select>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;font-size:13px;color:var(--text-secondary);">
+              <input id="newUserMustChange" type="checkbox" style="width:16px;height:16px;" />
+              <label for="newUserMustChange">要求首次登录时修改密码</label>
+            </div>
+            <button class="btn btn-primary" type="submit" style="width:100%;">创建账号</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2 style="font-size:17px;margin-bottom:10px;">已有账号与角色</h2>
+          <div id="userList"></div>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <script src="./app.js?v=3"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

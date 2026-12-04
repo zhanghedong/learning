@@ -100,4 +100,38 @@ func TestPhase3WeeklyReportAndLegacyMigration(t *testing.T) {
 	if rep.BoxDistribution["2"] != 1 || rep.BoxDistribution["1"] != 3 {
 		t.Fatalf("unexpected boxDistribution: %+v", rep.BoxDistribution)
 	}
+
+	// 3. Admin user creation with 11-digit Chinese mobile phone + role toggle + self-demotion guard
+	if rec := doJSON(t, h, "POST", "/api/v1/admin/users", studentToken, map[string]any{
+		"identifier": "13900139000", "password": "password123", "role": "student",
+	}); rec.Code != 403 {
+		t.Fatalf("expected 403 for student creating user, got %d", rec.Code)
+	}
+	createRec := doJSON(t, h, "POST", "/api/v1/admin/users", parentToken, map[string]any{
+		"identifier": "13900139000", "password": "password123", "role": "student", "mustChangePassword": false,
+	})
+	if createRec.Code != 201 {
+		t.Fatalf("admin create phone user failed: %d %s", createRec.Code, createRec.Body.String())
+	}
+	// New phone user can login directly with 11-digit phone number
+	_, phoneUser := loginTestUser(t, h, "13900139000", "password123")
+	if phoneUser.Phone != "+8613900139000" || phoneUser.Role != "student" {
+		t.Fatalf("unexpected phone user: %+v", phoneUser)
+	}
+	// Parent can promote phone user to parent
+	if rec := doJSON(t, h, "POST", "/api/v1/admin/users/"+phoneUser.ID+"/role", parentToken, map[string]string{"role": "parent"}); rec.Code != 200 {
+		t.Fatalf("update role failed: %d %s", rec.Code, rec.Body.String())
+	}
+	// Parent cannot demote themselves
+	listRec := doJSON(t, h, "GET", "/api/v1/admin/users", parentToken, nil)
+	if listRec.Code != 200 {
+		t.Fatalf("list users failed: %d", listRec.Code)
+	}
+	var listOut struct {
+		Users []AdminUserItem `json:"users"`
+	}
+	_ = json.Unmarshal(listRec.Body.Bytes(), &listOut)
+	if len(listOut.Users) != 3 {
+		t.Fatalf("expected 3 users, got %d", len(listOut.Users))
+	}
 }

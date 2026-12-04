@@ -53,6 +53,7 @@
     $('tabFeedback').classList.toggle('hidden', tab !== 'feedback');
     $('tabRewards').classList.toggle('hidden', tab !== 'rewards');
     $('tabReport').classList.toggle('hidden', tab !== 'report');
+    $('tabUsers').classList.toggle('hidden', tab !== 'users');
     document.querySelectorAll('.admin-tab').forEach((btn) => {
       btn.classList.toggle('btn-primary', btn.dataset.tab === tab);
       btn.classList.toggle('btn-soft', btn.dataset.tab !== tab);
@@ -61,6 +62,7 @@
     if (tab === 'feedback') await loadFeedback();
     if (tab === 'rewards') await loadRewards();
     if (tab === 'report') await loadWeeklyReport();
+    if (tab === 'users') await loadUsers();
   }
 
   async function loadBooks() {
@@ -465,6 +467,57 @@
     `;
   }
 
+  async function loadUsers() {
+    const data = await apiFetch('/api/v1/admin/users');
+    const users = data.users || [];
+    const el = $('userList');
+    if (users.length === 0) {
+      el.innerHTML = '<p style="color:var(--text-secondary);font-size:13.5px;">暂无账号。</p>';
+      return;
+    }
+    el.innerHTML = users.map((u) => {
+      const ident = [u.phone, u.email].filter(Boolean).join(' / ') || u.id;
+      const isSelf = state.user && u.id === state.user.id;
+      const nextRole = u.role === 'parent' ? 'student' : 'parent';
+      return `
+        <div class="list-item">
+          <div>
+            <div style="font-weight:600;font-size:14.5px;">
+              ${esc(ident)}
+              <span class="badge ${u.role === 'parent' ? 'badge-chinese' : 'badge-good'}" style="margin-left:6px;">
+                ${u.role === 'parent' ? '家长 (parent)' : '学生 (student)'}
+              </span>
+              ${isSelf ? '<span class="badge badge-neutral" style="margin-left:4px;">当前登录</span>' : ''}
+            </div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">
+              ID: ${esc(u.id)} · 创建于 ${esc(u.createdAt)}
+            </div>
+          </div>
+          ${isSelf ? '' : `
+            <button class="btn btn-soft" data-role-user="${esc(u.id)}" data-next-role="${nextRole}" type="button" style="min-height:34px;font-size:13px;">
+              切换为${nextRole === 'parent' ? '家长' : '学生'}
+            </button>
+          `}
+        </div>
+      `;
+    }).join('');
+
+    el.querySelectorAll('[data-role-user]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await apiFetch(`/api/v1/admin/users/${encodeURIComponent(btn.dataset.roleUser)}/role`, {
+            method: 'POST',
+            body: { role: btn.dataset.nextRole },
+          });
+          showFlash(`已将角色更新为 ${btn.dataset.nextRole}`);
+          await loadUsers();
+        } catch (err) {
+          showFlash(err.message, true);
+        }
+      });
+    });
+  }
+
   document.querySelectorAll('.admin-tab').forEach((btn) => {
     btn.addEventListener('click', () => switchAdminTab(btn.dataset.tab));
   });
@@ -500,6 +553,7 @@
     $('tabFeedback').classList.add('hidden');
     $('tabRewards').classList.add('hidden');
     $('tabReport').classList.add('hidden');
+    $('tabUsers').classList.add('hidden');
     $('userBar').classList.add('hidden');
     $('loginView').classList.remove('hidden');
     $('password').value = '';
@@ -570,6 +624,28 @@
       $('rwTitle').value = '';
       showFlash('已添加家庭奖励项');
       await loadRewards();
+    } catch (err) {
+      showFlash(err.message, true);
+    }
+  });
+
+  $('createUserForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiFetch('/api/v1/admin/users', {
+        method: 'POST',
+        body: {
+          identifier: $('newUserIdentifier').value.trim(),
+          password: $('newUserPassword').value,
+          role: $('newUserRole').value,
+          mustChangePassword: $('newUserMustChange').checked,
+        },
+      });
+      $('newUserIdentifier').value = '';
+      $('newUserPassword').value = '';
+      $('newUserMustChange').checked = false;
+      showFlash(`账号创建成功：${res.identifier}（角色：${res.role}）`);
+      await loadUsers();
     } catch (err) {
       showFlash(err.message, true);
     }
