@@ -1,5 +1,5 @@
 import type * as SQLite from 'expo-sqlite';
-import type { RemoteNode, RemoteSubject, RemoteTextbookSummary, ReviewEventOutcome, ReviewEventPayload, TextbookSnapshotResponse } from '../api/learningApi';
+import type { PersonalCardItem, RemoteNode, RemoteSubject, RemoteTextbookSummary, ReviewEventOutcome, ReviewEventPayload, TextbookSnapshotResponse } from '../api/learningApi';
 import { advanceSchedule, type CardState, type LearnerSettings, type LocalCard, type ReviewRating } from '../domain/srs';
 
 /**
@@ -79,6 +79,27 @@ CREATE TABLE IF NOT EXISTS learning_review_outbox (
 CREATE TABLE IF NOT EXISTS learning_meta (
   key TEXT PRIMARY KEY NOT NULL,
   value_json TEXT NOT NULL
+);
+`;
+
+export const LEARNING_PHASE2_LOCAL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS learning_personal_cards_local (
+  id TEXT PRIMARY KEY NOT NULL,
+  front TEXT NOT NULL,
+  back TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  starred_card_id TEXT NOT NULL DEFAULT '',
+  dirty INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS learning_feedback_outbox (
+  id TEXT PRIMARY KEY NOT NULL,
+  card_id TEXT NOT NULL,
+  textbook_id TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
 );
 `;
 
@@ -346,6 +367,72 @@ export function createLearningStore(getDb: () => Promise<SQLite.SQLiteDatabase>)
           );
         }
       });
+    },
+
+    async loadPersonalCardsLocal(): Promise<PersonalCardItem[]> {
+      const db = await getDb();
+      const rows = await db.getAllAsync<any>(`SELECT id, front, back, note, starred_card_id, updated_at FROM learning_personal_cards_local ORDER BY updated_at DESC`);
+      return rows.map((r) => ({
+        id: r.id, front: r.front, back: r.back, note: r.note, starredCardId: r.starred_card_id || undefined, updatedAt: r.updated_at,
+      }));
+    },
+
+    async savePersonalCardLocal(card: PersonalCardItem, dirty = true): Promise<void> {
+      const db = await getDb();
+      const now = card.updatedAt || new Date().toISOString();
+      await db.runAsync(
+        `INSERT INTO learning_personal_cards_local (id, front, back, note, starred_card_id, dirty, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET front=excluded.front, back=excluded.back, note=excluded.note, dirty=excluded.dirty, updated_at=excluded.updated_at`,
+        card.id, card.front, card.back, card.note || '', card.starredCardId || '', dirty ? 1 : 0, now,
+      );
+    },
+
+    async readDirtyPersonalCards(): Promise<PersonalCardItem[]> {
+      const db = await getDb();
+      const rows = await db.getAllAsync<any>(`SELECT id, front, back, note, starred_card_id, updated_at FROM learning_personal_cards_local WHERE dirty = 1`);
+      return rows.map((r) => ({
+        id: r.id, front: r.front, back: r.back, note: r.note, starredCardId: r.starred_card_id || undefined, updatedAt: r.updated_at,
+      }));
+    },
+
+    async markPersonalCardSynced(id: string): Promise<void> {
+      const db = await getDb();
+      await db.runAsync(`UPDATE learning_personal_cards_local SET dirty = 0 WHERE id = ?`, id);
+    },
+
+    async mergeRemotePersonalCards(remote: PersonalCardItem[]): Promise<void> {
+      const db = await getDb();
+      await db.withExclusiveTransactionAsync(async (tx) => {
+        for (const c of remote) {
+          await tx.runAsync(
+            `INSERT INTO learning_personal_cards_local (id, front, back, note, starred_card_id, dirty, updated_at)
+             VALUES (?, ?, ?, ?, ?, 0, ?)
+             ON CONFLICT(id) DO UPDATE SET front=excluded.front, back=excluded.back, note=excluded.note, updated_at=excluded.updated_at
+             WHERE learning_personal_cards_local.dirty = 0`,
+            c.id, c.front, c.back, c.note || '', c.starredCardId || '', c.updatedAt || new Date().toISOString(),
+          );
+        }
+      });
+    },
+
+    async queueFeedbackOffline(item: { id: string; cardId: string; textbookId: string; category: string; note: string }): Promise<void> {
+      const db = await getDb();
+      await db.runAsync(
+        `INSERT OR IGNORE INTO learning_feedback_outbox (id, card_id, textbook_id, category, note, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+        item.id, item.cardId, item.textbookId, item.category, item.note, new Date().toISOString(),
+      );
+    },
+
+    async readFeedbackOutbox(): Promise<Array<{ id: string; cardId: string; textbookId: string; category: string; note: string }>> {
+      const db = await getDb();
+      const rows = await db.getAllAsync<any>(`SELECT id, card_id, textbook_id, category, note FROM learning_feedback_outbox ORDER BY created_at ASC`);
+      return rows.map((r) => ({ id: r.id, cardId: r.card_id, textbookId: r.textbook_id, category: r.category, note: r.note }));
+    },
+
+    async deleteFeedbackOutbox(id: string): Promise<void> {
+      const db = await getDb();
+      await db.runAsync(`DELETE FROM learning_feedback_outbox WHERE id = ?`, id);
     },
   };
 }

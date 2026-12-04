@@ -208,9 +208,43 @@
       showFlash('已将当前教材的稳定 ID 模板填充到批量导入框，修改后可预览导入');
     });
 
+    function parseBatchInput(rawText) {
+      const trimmed = rawText.trim();
+      if (trimmed.startsWith('[')) return JSON.parse(trimmed);
+      // CSV support: header row itemId,cardId,nodeId,templateType,businessKey,front,back,extra
+      const lines = trimmed.split(/\r?\n/).filter((l) => l.trim());
+      if (lines.length < 2) throw new Error('请输入 JSON 数组或带表头的 CSV 内容');
+      const headers = lines[0].split(',').map((h) => h.trim());
+      const defaultNodeId = nodes[0]?.id || '';
+      return lines.slice(1).map((line) => {
+        const cols = line.split(',').map((c) => c.trim());
+        const row = Object.fromEntries(headers.map((h, i) => [h, cols[i] || '']));
+        const tmpl = row.templateType || 'word';
+        const prompt = tmpl === 'english'
+          ? { zh: row.front, meta: tb.title }
+          : tmpl === 'qa'
+            ? { question: row.front, hint: '', meta: tb.title }
+            : { pinyin: row.front, hint: '想一想这个词怎么写、是什么意思', meta: tb.title };
+        const answer = tmpl === 'english'
+          ? { word: row.back, phonetic: '', pos: '', example: row.extra || '' }
+          : tmpl === 'qa'
+            ? { answer: row.extra ? `${row.back}\n${row.extra}` : row.back }
+            : { hanzi: row.back, meaning: row.extra || row.back, example: '' };
+        return {
+          itemId: row.itemId || '',
+          cardId: row.cardId || '',
+          nodeId: row.nodeId || defaultNodeId,
+          templateType: tmpl,
+          businessKey: row.businessKey || row.back,
+          prompt,
+          answer,
+        };
+      });
+    }
+
     async function runBatchImport(dryRun) {
       try {
-        const items = JSON.parse($('batchJsonInput').value.trim());
+        const items = parseBatchInput($('batchJsonInput').value);
         const res = await apiFetch(`/api/v1/admin/content/textbooks/${encodeURIComponent(tb.id)}/import`, {
           method: 'POST',
           body: { dryRun, items },

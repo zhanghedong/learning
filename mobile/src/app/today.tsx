@@ -110,12 +110,14 @@ export default function TodayScreen() {
 
   const reloadLocal = useCallback(async () => {
     const data = await learningStore.loadAllLocal();
+    const localPC = await learningStore.loadPersonalCardsLocal();
     setSubjects(data.subjects);
     setTextbooks(data.textbooks);
     setNodes(data.nodes);
     setCards(data.cards);
     setStates(data.states);
     setSettings(data.settings);
+    setPersonalCards(localPC);
     setPendingOutbox(data.pendingOutboxCount);
     setSyncSeq(data.syncSeq);
     if (!selectedBookId && data.textbooks.length > 0) {
@@ -170,13 +172,25 @@ export default function TodayScreen() {
         }
       }
 
-      await reloadLocal();
+      // 4. Flush offline dirty personal cards & feedback outbox
+      const dirtyPC = await learningStore.readDirtyPersonalCards();
+      for (const pc of dirtyPC) {
+        await upsertPersonalCard(base, token, pc);
+        await learningStore.markPersonalCardSynced(pc.id);
+      }
+      const pendingFb = await learningStore.readFeedbackOutbox();
+      for (const fb of pendingFb) {
+        await submitCardFeedback(base, token, fb);
+        await learningStore.deleteFeedbackOutbox(fb.id);
+      }
+
       const [pcRes, rwRes] = await Promise.all([
         fetchPersonalCards(base, token).catch(() => null),
         fetchRewardsSummary(base, token).catch(() => null),
       ]);
-      if (pcRes) setPersonalCards(pcRes.cards);
+      if (pcRes) await learningStore.mergeRemotePersonalCards(pcRes.cards);
       if (rwRes) setRewardsData(rwRes);
+      await reloadLocal();
       setStatusMsg(downloaded > 0 ? `同步完成，已更新 ${downloaded} 本教材` : '同步完成，本地已是最新');
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : '同步失败，可继续离线复习');
@@ -267,39 +281,44 @@ export default function TodayScreen() {
       setStatusMsg('请填写正面和背面内容');
       return;
     }
-    const item: PersonalCardItem = { id: `pc_${Date.now()}`, front, back, note: newNote.trim() };
+    const item: PersonalCardItem = { id: `pc_${Date.now()}`, front, back, note: newNote.trim(), updatedAt: new Date().toISOString() };
+    await learningStore.savePersonalCardLocal(item, true);
     setPersonalCards((prev) => [item, ...prev]);
     setNewFront('');
     setNewBack('');
     setNewNote('');
     if (auth.session && auth.base) {
       upsertPersonalCard(auth.base, auth.session.token, item)
-        .then(() => setStatusMsg('已保存个人卡片并同步'))
-        .catch(() => setStatusMsg('已保存在本地，联网后再试同步'));
+        .then(async () => {
+          await learningStore.markPersonalCardSynced(item.id);
+          setStatusMsg('已保存个人卡片并同步');
+        })
+        .catch(() => setStatusMsg('已保存在本地 SQLite，联网后自动同步'));
     } else {
-      setStatusMsg('已保存在本地词本');
+      setStatusMsg('已保存在本地词本（离线可用）');
     }
   };
 
   const handleSubmitFeedback = async (card: LocalCard) => {
-    if (!auth.session || !auth.base) {
-      setStatusMsg('请先登录账号后再提交标疑反馈');
-      setFeedbackOpen(false);
-      return;
-    }
-    try {
-      await submitCardFeedback(auth.base, auth.session.token, {
-        id: `fb_${Date.now()}`,
-        cardId: card.id,
-        textbookId: card.textbookId,
-        category: '内容标疑',
-        note: feedbackNote.trim() || '请家长核对课本内容',
-      });
-      setFeedbackNote('');
-      setFeedbackOpen(false);
-      setStatusMsg('已提交标疑反馈到家长后台');
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : '提交反馈失败');
+    const payload = {
+      id: `fb_${Date.now()}`,
+      cardId: card.id,
+      textbookId: card.textbookId,
+      category: '内容标疑',
+      note: feedbackNote.trim() || '请家长核对课本内容',
+    };
+    await learningStore.queueFeedbackOffline(payload);
+    setFeedbackNote('');
+    setFeedbackOpen(false);
+    if (auth.session && auth.base) {
+      submitCardFeedback(auth.base, auth.session.token, payload)
+        .then(async () => {
+          await learningStore.deleteFeedbackOutbox(payload.id);
+          setStatusMsg('已提交标疑反馈到家长后台');
+        })
+        .catch(() => setStatusMsg('已离线登记标疑反馈，联网后自动同步'));
+    } else {
+      setStatusMsg('已离线登记标疑反馈，登录同步后推送给家长');
     }
   };
 
