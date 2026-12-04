@@ -22,6 +22,7 @@ import (
 type Config struct {
 	Sender     Sender
 	CodeSecret string
+	Alibaba    *AlibabaConfig
 }
 type Server struct {
 	db      *sql.DB
@@ -50,6 +51,7 @@ type User struct {
 	ID                 string `json:"id"`
 	Email              string `json:"email,omitempty"`
 	Phone              string `json:"phone,omitempty"`
+	Role               string `json:"role"`
 	MustChangePassword bool   `json:"mustChangePassword"`
 }
 type principal struct {
@@ -62,10 +64,17 @@ func New(db *sql.DB, c Config) (*Server, error) {
 	if len(c.CodeSecret) < 32 {
 		return nil, errors.New("REVIEW_CODE_SECRET must contain at least 32 bytes")
 	}
+	if c.Alibaba != nil {
+		if err := c.Alibaba.validate(); err != nil {
+			return nil, err
+		}
+	}
 	return &Server{db: db, config: c, dummy: hashPassword(randomToken()), buckets: map[string]bucket{}, work: make(chan struct{}, 4)}, nil
 }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	s.alibabaRoutes(mux)
+	s.learningRoutes(mux)
 	mux.HandleFunc("GET /healthz", s.wrap(func(w http.ResponseWriter, r *http.Request) error {
 		if e := s.db.PingContext(r.Context()); e != nil {
 			return e
@@ -79,8 +88,8 @@ func (s *Server) Handler() http.Handler {
 		return &apiError{404, "not_found", "接口不存在"}
 	}))
 	mux.HandleFunc("POST /api/v1/auth/challenges", s.wrap(s.challenge))
-	mux.HandleFunc("POST /api/v1/auth/register", s.wrap(s.register))
-	mux.HandleFunc("POST /api/v1/auth/login", s.wrap(s.login))
+	mux.HandleFunc("POST /api/v1/auth/register", s.wrap(s.withPasswordSlot(s.register)))
+	mux.HandleFunc("POST /api/v1/auth/login", s.wrap(s.withPasswordSlot(s.login)))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.wrap(s.logout))
 	mux.HandleFunc("GET /api/v1/progress", s.wrap(s.getProgress))
 	mux.HandleFunc("PUT /api/v1/progress", s.wrap(s.putProgress))
@@ -88,8 +97,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/progress/backups/{id}", s.wrap(s.getBackup))
 	mux.HandleFunc("GET /api/v1/me", s.wrap(s.me))
 	mux.HandleFunc("POST /api/v1/me/identities", s.wrap(s.bind))
-	mux.HandleFunc("POST /api/v1/auth/change-password", s.wrap(s.changePassword))
-	mux.HandleFunc("POST /api/v1/auth/reset-password", s.wrap(s.resetPassword))
+	mux.HandleFunc("POST /api/v1/auth/change-password", s.wrap(s.withPasswordSlot(s.changePassword)))
+	mux.HandleFunc("POST /api/v1/auth/reset-password", s.wrap(s.withPasswordSlot(s.resetPassword)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestID := randomToken()
 		start := time.Now()
@@ -101,15 +110,19 @@ func (s *Server) Handler() http.Handler {
 		}()
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		mux.ServeHTTP(w, r)
+	})
+}
+func (s *Server) withPasswordSlot(fn action) action {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		select {
 		case s.work <- struct{}{}:
 			defer func() { <-s.work }()
 		default:
-			writeError(w, &apiError{429, "busy", "请求较多，请稍后再试"})
-			return
+			return &apiError{429, "busy", "请求较多，请稍后再试"}
 		}
-		mux.ServeHTTP(w, r)
-	})
+		return fn(w, r)
+	}
 }
 func send(w http.ResponseWriter, status int, value any) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -135,7 +148,10 @@ func (s *Server) wrap(fn action) http.HandlerFunc {
 	}
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 256*1024)
+	return decodeWithLimit(w, r, v, 256*1024)
+}
+func decodeWithLimit(w http.ResponseWriter, r *http.Request, v any, maxBytes int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
@@ -188,7 +204,7 @@ func (s *Server) principal(r *http.Request) (principal, error) {
 		return principal{}, unauthorized()
 	}
 	p := principal{token: tokenHash(token)}
-	err := s.db.QueryRowContext(r.Context(), `SELECT u.id,u.password_hash,u.must_change_password FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND u.status='active'`, p.token, time.Now().Unix()).Scan(&p.user.ID, &p.hash, &p.user.MustChangePassword)
+	err := s.db.QueryRowContext(r.Context(), `SELECT u.id,u.password_hash,u.must_change_password,u.role FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND u.status='active'`, p.token, time.Now().Unix()).Scan(&p.user.ID, &p.hash, &p.user.MustChangePassword, &p.user.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, unauthorized()
 	}
@@ -243,7 +259,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	var u User
 	var hash string
-	err = s.db.QueryRowContext(r.Context(), `SELECT u.id,u.password_hash,u.must_change_password FROM users u JOIN user_identities i ON i.user_id=u.id WHERE i.normalized_value=? AND u.status='active'`, value).Scan(&u.ID, &hash, &u.MustChangePassword)
+	err = s.db.QueryRowContext(r.Context(), `SELECT u.id,u.password_hash,u.must_change_password,u.role FROM users u JOIN user_identities i ON i.user_id=u.id WHERE i.normalized_value=? AND u.status='active'`, value).Scan(&u.ID, &hash, &u.MustChangePassword, &u.Role)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -389,7 +405,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) error {
 		return bad("无法注册，请尝试登录或找回密码")
 	}
 	id := randomToken()
-	if _, err = tx.Exec(`INSERT INTO users(id,password_hash,created_at) VALUES(?,?,?)`, id, hash, time.Now().Unix()); err != nil {
+	if _, err = tx.Exec(`INSERT INTO users(id,password_hash,created_at,role) VALUES(?,?,?,'student')`, id, hash, time.Now().Unix()); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(`INSERT INTO user_identities(user_id,kind,normalized_value,verified_at) VALUES(?,?,?,?)`, id, kind, value, time.Now().Unix()); err != nil {
@@ -531,6 +547,9 @@ func (s *Server) bind(w http.ResponseWriter, r *http.Request) error {
 	return send(w, 200, map[string]bool{"ok": true})
 }
 func (s *Server) Cleanup(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM alibaba_oauth_states WHERE expires_at<?`, time.Now().Unix()); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at<?`, time.Now().Unix())
 	if err != nil {
 		return err

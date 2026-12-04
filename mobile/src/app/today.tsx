@@ -1,0 +1,882 @@
+import { useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  fetchLearningCatalog,
+  fetchLearningContent,
+  fetchLearningState,
+  saveLearningSettings,
+  submitLearningReviews,
+  type RemoteNode,
+  type RemoteSubject,
+} from '../api/learningApi';
+import { useAuth } from '../auth/AuthProvider';
+import { FlatIcon } from '../components/FlatIcon';
+import {
+  buildDailyQueue,
+  previewRatingSubtitles,
+  todayInTimezone,
+  type CardState,
+  type LearnerSettings,
+  type LocalCard,
+  type ReviewRating,
+} from '../domain/srs';
+import { learningStore } from '../storage/database';
+import type { LocalTextbookRow } from '../storage/learningDb';
+import { colors, getLayoutMode, getSubjectPalette, radii, spacing } from '../theme/tokens';
+import { speakSafe } from '../utils/tts';
+
+type MainTab = 'today' | 'library';
+type StageFilter = 'all' | 'primary' | 'junior' | 'senior' | 'extra';
+
+const STAGE_LABELS: Record<StageFilter, string> = {
+  all: '全部',
+  primary: '小学',
+  junior: '初中',
+  senior: '高中',
+  extra: '课外拓展',
+};
+
+export default function TodayScreen() {
+  const router = useRouter();
+  const auth = useAuth();
+  const { width, height } = useWindowDimensions();
+  const layout = getLayoutMode(width, height);
+  const isLandscapePad = layout === 'pad-landscape';
+  const isPhone = layout === 'phone';
+
+  const [tab, setTab] = useState<MainTab>('today');
+  const [stageFilter, setStageFilter] = useState<StageFilter>('all');
+  const [selectedBookId, setSelectedBookId] = useState<string>('');
+
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string>('');
+
+  const [subjects, setSubjects] = useState<RemoteSubject[]>([]);
+  const [textbooks, setTextbooks] = useState<LocalTextbookRow[]>([]);
+  const [nodes, setNodes] = useState<RemoteNode[]>([]);
+  const [cards, setCards] = useState<LocalCard[]>([]);
+  const [states, setStates] = useState<Record<string, CardState>>({});
+  const [settings, setSettings] = useState<LearnerSettings>({
+    stagePreset: 'junior',
+    dailyLimit: 25,
+    newLimit: 5,
+    timezone: 'Asia/Shanghai',
+    enabledTextbooks: [],
+  });
+  const [pendingOutbox, setPendingOutbox] = useState(0);
+  const [syncSeq, setSyncSeq] = useState(0);
+
+  // Study session state
+  const [studying, setStudying] = useState(false);
+  const [sessionCards, setSessionCards] = useState<LocalCard[]>([]);
+  const [sessionIndex, setSessionIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [forgotCards, setForgotCards] = useState<LocalCard[]>([]);
+  const [isReinforce, setIsReinforce] = useState(false);
+  const [sessionDone, setSessionDone] = useState(false);
+
+  const reloadLocal = useCallback(async () => {
+    const data = await learningStore.loadAllLocal();
+    setSubjects(data.subjects);
+    setTextbooks(data.textbooks);
+    setNodes(data.nodes);
+    setCards(data.cards);
+    setStates(data.states);
+    setSettings(data.settings);
+    setPendingOutbox(data.pendingOutboxCount);
+    setSyncSeq(data.syncSeq);
+    if (!selectedBookId && data.textbooks.length > 0) {
+      setSelectedBookId(data.textbooks[0].id);
+    }
+  }, [selectedBookId]);
+
+  useEffect(() => {
+    reloadLocal()
+      .catch(() => setStatusMsg('本地数据读取失败'))
+      .finally(() => setLoading(false));
+  }, [reloadLocal]);
+
+  const handleSync = useCallback(async () => {
+    if (!auth.session || !auth.base) {
+      setStatusMsg('请先登录账号后再同步教材与复习进度');
+      return;
+    }
+    setSyncing(true);
+    setStatusMsg('正在同步教材与复习进度…');
+    try {
+      const base = auth.base;
+      const token = auth.session.token;
+
+      // 1. Flush offline review outbox first
+      const outbox = await learningStore.readOutbox();
+      let outcomes: Awaited<ReturnType<typeof submitLearningReviews>>['results'] = [];
+      let newSeq = syncSeq;
+      if (outbox.length > 0) {
+        const res = await submitLearningReviews(base, token, outbox);
+        outcomes = res.results;
+        if (res.latestSeq > newSeq) newSeq = res.latestSeq;
+      }
+
+      // 2. Pull incremental learner state
+      const remoteState = await fetchLearningState(base, token, syncSeq);
+      if (remoteState.latestSeq > newSeq) newSeq = remoteState.latestSeq;
+      await learningStore.applySyncOutcomes(outcomes, remoteState.states, newSeq, remoteState.settings);
+
+      // 3. Fetch catalog and download updated textbooks whole-book atomically
+      const catalog = await fetchLearningCatalog(base, token);
+      await learningStore.saveCatalog(catalog.subjects, catalog.textbooks);
+      const localAfter = await learningStore.loadAllLocal();
+      const localMap = new Map(localAfter.textbooks.map((b) => [b.id, b]));
+      let downloaded = 0;
+      for (const remoteBook of catalog.textbooks) {
+        const loc = localMap.get(remoteBook.id);
+        if (!loc || loc.localVersion < remoteBook.publishedVersion) {
+          const snap = await fetchLearningContent(base, token, remoteBook.id, remoteBook.publishedVersion);
+          await learningStore.applyTextbookSnapshot(snap);
+          downloaded += 1;
+        }
+      }
+
+      await reloadLocal();
+      setStatusMsg(downloaded > 0 ? `同步完成，已更新 ${downloaded} 本教材` : '同步完成，本地已是最新');
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : '同步失败，可继续离线复习');
+    } finally {
+      setSyncing(false);
+    }
+  }, [auth.session, auth.base, syncSeq, reloadLocal]);
+
+  const today = todayInTimezone(settings.timezone);
+  const queueInfo = useMemo(
+    () => buildDailyQueue(cards, states, settings, today),
+    [cards, states, settings, today],
+  );
+
+  const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
+
+  const startSession = (reinforce = false) => {
+    const list = reinforce ? [...forgotCards] : [...queueInfo.queue];
+    if (list.length === 0) {
+      setStatusMsg('今日任务已完成，或请先同步并启用至少一本教材');
+      return;
+    }
+    setSessionCards(list);
+    setSessionIndex(0);
+    setFlipped(false);
+    setIsReinforce(reinforce);
+    if (!reinforce) setForgotCards([]);
+    setSessionDone(false);
+    setStudying(true);
+  };
+
+  const handleRate = async (rating: ReviewRating) => {
+    const card = sessionCards[sessionIndex];
+    if (!card) return;
+    if (!isReinforce) {
+      const { updatedState } = await learningStore.recordOfflineReview(card.id, rating, today);
+      setStates((prev) => ({ ...prev, [card.id]: updatedState }));
+      setPendingOutbox((c) => c + 1);
+      if (rating === 'forgot') {
+        setForgotCards((prev) => [...prev, card]);
+      }
+    }
+    if (sessionIndex + 1 < sessionCards.length) {
+      setSessionIndex((i) => i + 1);
+      setFlipped(false);
+    } else {
+      setSessionDone(true);
+    }
+  };
+
+  const toggleTextbookEnabled = async (bookId: string) => {
+    const cur = new Set(settings.enabledTextbooks);
+    if (cur.has(bookId)) cur.delete(bookId);
+    else cur.add(bookId);
+    const next: LearnerSettings = { ...settings, enabledTextbooks: Array.from(cur) };
+    setSettings(next);
+    await learningStore.saveLocalSettings(next);
+    if (auth.session && auth.base) {
+      saveLearningSettings(auth.base, auth.session.token, next).catch(() => undefined);
+    }
+  };
+
+  const handleSpeakCard = async (card: LocalCard) => {
+    let text = '';
+    let lang: 'zh' | 'en' = 'zh';
+    if (card.templateType === 'english') {
+      text = String(card.answer.word ?? '');
+      lang = 'en';
+    } else if (card.templateType === 'poem') {
+      const lines = Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]).join('\n') : '';
+      text = lines;
+    } else if (card.templateType === 'word') {
+      text = String(card.answer.hanzi ?? '');
+    } else {
+      text = String(card.prompt.question ?? '');
+    }
+    const res = await speakSafe(text, lang);
+    if (res.warning) setStatusMsg(res.warning);
+  };
+
+  // ================= IMMERSIVE ZERO-JUMP STUDY MODE =================
+  if (studying) {
+    const card = sessionCards[sessionIndex];
+    const fixedCardHeight = Math.min(layout === 'pad-portrait' ? 600 : 500, Math.max(360, height - 210));
+
+    if (sessionDone) {
+      return (
+        <SafeAreaView style={styles.safe}>
+          <View style={styles.studyWrap}>
+            <View style={styles.studyTopBar}>
+              <Pressable style={styles.btnSoft} onPress={() => setStudying(false)}>
+                <FlatIcon name="close" size={16} color={colors.textPrimary} />
+                <Text style={styles.btnSoftText}>返回首页</Text>
+              </Pressable>
+            </View>
+            <View style={styles.studyCenter}>
+              <View style={[styles.cardBox, { maxWidth: 540, width: '100%', alignItems: 'center', padding: 32 }]}>
+                <View style={styles.doneIconCircle}>
+                  <FlatIcon name="check" size={26} color={colors.stateGood} />
+                </View>
+                <Text style={styles.doneTitle}>{isReinforce ? '错卡巩固完成' : '本轮复习完成'}</Text>
+                <Text style={styles.doneSub}>
+                  本轮完成 {sessionCards.length} 张卡片。{pendingOutbox > 0 ? `本地已保存，待同步 ${pendingOutbox} 条。` : ''}
+                </Text>
+                <View style={{ width: '100%', gap: 12, marginTop: 24 }}>
+                  {!isReinforce && forgotCards.length > 0 && (
+                    <Pressable style={[styles.btnPrimary, { backgroundColor: colors.subjectPoem }]} onPress={() => startSession(true)}>
+                      <Text style={styles.btnPrimaryText}>轻量巩固刚才「忘了」的 {forgotCards.length} 张卡</Text>
+                    </Pressable>
+                  )}
+                  {pendingOutbox > 0 && auth.session && (
+                    <Pressable style={styles.btnPrimary} onPress={() => { setStudying(false); void handleSync(); }}>
+                      <Text style={styles.btnPrimaryText}>立即联网同步进度</Text>
+                    </Pressable>
+                  )}
+                  <Pressable style={[styles.btnSoft, { justifyContent: 'center', height: 48 }]} onPress={() => setStudying(false)}>
+                    <Text style={styles.btnSoftText}>回到今日首页</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </View>
+        </SafeAreaView>
+      );
+    }
+
+    const curState = card ? states[card.id] : undefined;
+    const curBox = curState?.box ?? 0;
+    const ratingSubs = previewRatingSubtitles(curBox);
+    const subInfo = card ? subjectMap.get(card.subjectId) : undefined;
+    const palette = getSubjectPalette(subInfo?.colorKey ?? card?.subjectId ?? 'extra');
+    const pct = sessionCards.length > 0 ? Math.round((sessionIndex / sessionCards.length) * 100) : 0;
+
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={[styles.studyWrap, isPhone && { paddingHorizontal: 16 }]}>
+          {/* Top Progress Bar */}
+          <View style={styles.studyTopBar}>
+            <Pressable style={styles.btnSoft} onPress={() => setStudying(false)}>
+              <FlatIcon name="close" size={16} color={colors.textPrimary} />
+              <Text style={styles.btnSoftText}>结束</Text>
+            </Pressable>
+            <View style={styles.progressWrap}>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${pct}%` }]} />
+              </View>
+              <Text style={styles.progressText}>
+                {sessionIndex + 1} / {sessionCards.length}
+              </Text>
+            </View>
+            <Pressable
+              style={styles.iconBtn}
+              accessibilityLabel="朗读"
+              onPress={() => card && void handleSpeakCard(card)}
+            >
+              <FlatIcon name="volume" size={18} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+
+          {/* Zero-Jump Fixed-Height Flashcard */}
+          <View style={styles.studyCenter}>
+            {card && (
+              <Pressable
+                style={[styles.flashcard, { height: fixedCardHeight, padding: isPhone ? 20 : 32 }]}
+                onPress={() => !flipped && setFlipped(true)}
+              >
+                <View style={styles.cardMetaRow}>
+                  <View style={[styles.badge, { backgroundColor: palette.bg }]}>
+                    <Text style={[styles.badgeText, { color: palette.fg }]}>{subInfo?.name ?? card.subjectId}</Text>
+                  </View>
+                  <Text style={styles.metaText} numberOfLines={1}>
+                    {String(card.prompt.meta ?? '')}
+                  </Text>
+                </View>
+
+                {/* Fixed-Height Prompt Zone (never shifts vertically on flip) */}
+                <View style={[styles.promptZone, card.templateType === 'poem' && styles.promptZoneCompact]}>
+                  {card.templateType === 'word' && (
+                    <>
+                      <Text style={styles.promptPinyin}>{String(card.prompt.pinyin ?? '')}</Text>
+                      <Text style={styles.promptHint}>
+                        {flipped ? '核对汉字写法与释义' : String(card.prompt.hint ?? '想一想这个词怎么写')}
+                      </Text>
+                    </>
+                  )}
+                  {card.templateType === 'english' && (
+                    <>
+                      <Text style={styles.promptMain}>{String(card.prompt.zh ?? '')}</Text>
+                      <Text style={styles.promptHint}>{flipped ? '核对拼写并点听发音' : '先在脑中拼读英文单词'}</Text>
+                    </>
+                  )}
+                  {card.templateType === 'poem' && (
+                    <>
+                      <Text style={styles.poemTitle}>{String(card.prompt.title ?? '')}</Text>
+                      <Text style={styles.promptHint}>{String(card.prompt.author ?? '')}</Text>
+                    </>
+                  )}
+                  {card.templateType === 'qa' && (
+                    <>
+                      <Text style={[styles.promptMain, { fontSize: 22 }]}>{String(card.prompt.question ?? '')}</Text>
+                      {Boolean(card.prompt.hint) && <Text style={styles.promptHint}>提示：{String(card.prompt.hint)}</Text>}
+                    </>
+                  )}
+                </View>
+
+                <View style={[styles.divider, !flipped && styles.dividerDashed]} />
+
+                {/* Flex-1 Scrollable Answer Zone */}
+                <ScrollView style={styles.answerZone} contentContainerStyle={styles.answerZoneInner}>
+                  {card.templateType === 'poem' ? (
+                    <View style={{ width: '100%', maxWidth: 560, gap: 10 }}>
+                      {(Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]) : []).map((line, idx) => (
+                        <View key={idx} style={styles.poemLineBox}>
+                          <Text style={styles.poemLineText}>{line}</Text>
+                        </View>
+                      ))}
+                      {flipped && Boolean(card.answer.keywordNote) && (
+                        <View style={styles.exampleBox}>
+                          <Text style={styles.exampleText}>{String(card.answer.keywordNote)}</Text>
+                        </View>
+                      )}
+                    </View>
+                  ) : !flipped ? (
+                    <Text style={styles.placeholderText}>先在脑中回忆，点击卡片或下方按钮核对答案</Text>
+                  ) : card.templateType === 'word' ? (
+                    <View style={{ width: '100%', maxWidth: 560, alignItems: 'center' }}>
+                      <Text style={[styles.ansHanzi, settings.stagePreset === 'primary' && { fontSize: 58 }]}>
+                        {String(card.answer.hanzi ?? '')}
+                      </Text>
+                      <Text style={styles.ansMeaning}>{String(card.answer.meaning ?? '')}</Text>
+                      {Boolean(card.answer.example) && (
+                        <View style={styles.exampleBox}>
+                          <Text style={styles.exampleText}>{String(card.answer.example)}</Text>
+                        </View>
+                      )}
+                    </View>
+                  ) : card.templateType === 'english' ? (
+                    <View style={{ width: '100%', maxWidth: 560, alignItems: 'center' }}>
+                      <Text style={styles.ansWord}>{String(card.answer.word ?? '')}</Text>
+                      <Text style={styles.ansPhonetic}>
+                        {String(card.answer.pos ?? '')} {String(card.answer.phonetic ?? '')}
+                      </Text>
+                      {Boolean(card.answer.example) && (
+                        <View style={styles.exampleBox}>
+                          <Text style={styles.exampleText}>{String(card.answer.example)}</Text>
+                        </View>
+                      )}
+                    </View>
+                  ) : (
+                    <View style={styles.exampleBox}>
+                      <Text style={[styles.exampleText, { color: colors.textPrimary }]}>
+                        {String(card.answer.answer ?? '')}
+                      </Text>
+                    </View>
+                  )}
+                </ScrollView>
+              </Pressable>
+            )}
+          </View>
+
+          {/* Fixed 64px Bottom Action Bar (Zero Jump) */}
+          <View style={styles.studyActions}>
+            {!flipped ? (
+              <Pressable style={styles.flipBtn} onPress={() => setFlipped(true)}>
+                <Text style={styles.flipBtnText}>点击翻面 / 查看答案</Text>
+              </Pressable>
+            ) : (
+              <>
+                <Pressable style={[styles.rateBtn, styles.rateForgot]} onPress={() => void handleRate('forgot')}>
+                  <Text style={[styles.rateMain, { color: colors.stateForgot }]}>忘了</Text>
+                  <Text style={[styles.rateSub, { color: colors.stateForgot }]}>{ratingSubs.forgot}</Text>
+                </Pressable>
+                <Pressable style={[styles.rateBtn, styles.rateFuzzy]} onPress={() => void handleRate('fuzzy')}>
+                  <Text style={[styles.rateMain, { color: colors.stateFuzzy }]}>模糊</Text>
+                  <Text style={[styles.rateSub, { color: colors.stateFuzzy }]}>{ratingSubs.fuzzy}</Text>
+                </Pressable>
+                <Pressable style={[styles.rateBtn, styles.rateGood]} onPress={() => void handleRate('good')}>
+                  <Text style={[styles.rateMain, { color: colors.stateGood }]}>记得</Text>
+                  <Text style={[styles.rateSub, { color: colors.stateGood }]}>{ratingSubs.good}</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // ================= MAIN SHELL (PAD RAIL / PORTRAIT & PHONE TAB) =================
+  const filteredBooks = textbooks.filter((b) => stageFilter === 'all' || b.stage === stageFilter);
+  const selectedBook = filteredBooks.find((b) => b.id === selectedBookId) ?? filteredBooks[0];
+  const selectedBookNodes = selectedBook ? nodes.filter((n) => n.textbookId === selectedBook.id) : [];
+
+  const NavContent = (
+    <View style={isLandscapePad ? styles.navRail : styles.navBottom}>
+      {isLandscapePad && (
+        <View style={styles.brandMark}>
+          <Text style={styles.brandMarkText}>R</Text>
+        </View>
+      )}
+      <Pressable
+        style={[styles.navItem, tab === 'today' && styles.navItemActive]}
+        onPress={() => setTab('today')}
+      >
+        <FlatIcon name="sun" size={20} color={tab === 'today' ? colors.subjectChinese : colors.textSecondary} />
+        <Text style={[styles.navLabel, tab === 'today' && styles.navLabelActive]}>今日复习</Text>
+      </Pressable>
+      <Pressable
+        style={[styles.navItem, tab === 'library' && styles.navItemActive]}
+        onPress={() => setTab('library')}
+      >
+        <FlatIcon name="book" size={20} color={tab === 'library' ? colors.subjectChinese : colors.textSecondary} />
+        <Text style={[styles.navLabel, tab === 'library' && styles.navLabelActive]}>教材课外</Text>
+      </Pressable>
+      <Pressable style={styles.navItem} onPress={() => router.push('/account')}>
+        <FlatIcon name="user" size={20} color={colors.textSecondary} />
+        <Text style={styles.navLabel}>账号</Text>
+      </Pressable>
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <View style={[styles.shell, !isLandscapePad && { flexDirection: 'column-reverse' }]}>
+        {NavContent}
+        <ScrollView
+          style={styles.main}
+          contentContainerStyle={[styles.mainInner, isPhone && { padding: 16 }]}
+        >
+          {Boolean(statusMsg) && (
+            <View style={styles.statusBanner}>
+              <Text style={styles.statusBannerText}>{statusMsg}</Text>
+            </View>
+          )}
+
+          {loading ? (
+            <ActivityIndicator size="large" color={colors.subjectChinese} style={{ marginTop: 60 }} />
+          ) : tab === 'today' ? (
+            <View style={{ gap: 20 }}>
+              <View style={styles.headerRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.pageTitle}>今日复习</Text>
+                  <Text style={styles.pageSub}>
+                    日期 {today} · 每日上限 {settings.dailyLimit} 张（新卡最多 {settings.newLimit} 张）
+                  </Text>
+                </View>
+                <Pressable style={styles.btnSoft} onPress={() => void handleSync()} disabled={syncing}>
+                  <FlatIcon name="refresh" size={16} color={colors.textPrimary} />
+                  <Text style={styles.btnSoftText}>{syncing ? '同步中…' : pendingOutbox > 0 ? `同步 (${pendingOutbox})` : '同步教材'}</Text>
+                </Pressable>
+              </View>
+
+              {!auth.session && textbooks.length === 0 ? (
+                <View style={styles.cardBox}>
+                  <Text style={styles.sectionTitle}>欢迎使用 Review（Pad 优先版）</Text>
+                  <Text style={styles.bodyText}>
+                    请先登录账号并点击「同步教材」，将家长后台发布的教材整包下载到本地后，即可完全离线复习。
+                  </Text>
+                  <Pressable style={[styles.btnPrimary, { marginTop: 16, alignSelf: 'flex-start' }]} onPress={() => router.push('/account')}>
+                    <Text style={styles.btnPrimaryText}>前往登录账号</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <View style={styles.cardBox}>
+                  <View style={styles.metricsRow}>
+                    <View style={styles.metricItem}>
+                      <Text style={styles.metricNum}>{queueInfo.queue.length}</Text>
+                      <Text style={styles.metricLbl}>本轮待复习</Text>
+                    </View>
+                    <View style={styles.metricItem}>
+                      <Text style={[styles.metricNum, { color: colors.stateGood }]}>{queueInfo.doneToday}</Text>
+                      <Text style={styles.metricLbl}>今日已完成</Text>
+                    </View>
+                    <View style={styles.metricItem}>
+                      <Text style={styles.metricNum}>{queueInfo.dueTotal}</Text>
+                      <Text style={styles.metricLbl}>待复测到期卡</Text>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 12, marginTop: 22, flexWrap: 'wrap' }}>
+                    <Pressable style={styles.btnPrimary} onPress={() => startSession(false)}>
+                      <FlatIcon name="play" size={16} color="#FFFFFF" />
+                      <Text style={styles.btnPrimaryText}>开始今日复习</Text>
+                    </Pressable>
+                    <Pressable style={styles.btnSoft} onPress={() => setTab('library')}>
+                      <Text style={styles.btnSoftText}>选择教材范围</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+            </View>
+          ) : (
+            <View style={{ gap: 16 }}>
+              <View style={styles.headerRow}>
+                <View>
+                  <Text style={styles.pageTitle}>教材与课外专栏</Text>
+                  <Text style={styles.pageSub}>开关控制新卡来源；已学卡片默认持续到期复习</Text>
+                </View>
+                <Pressable style={styles.btnSoft} onPress={() => void handleSync()} disabled={syncing}>
+                  <FlatIcon name="refresh" size={16} color={colors.textPrimary} />
+                  <Text style={styles.btnSoftText}>{syncing ? '更新中…' : '检查更新'}</Text>
+                </Pressable>
+              </View>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {(Object.keys(STAGE_LABELS) as StageFilter[]).map((st) => (
+                  <Pressable
+                    key={st}
+                    style={[styles.stagePill, stageFilter === st && styles.stagePillActive]}
+                    onPress={() => setStageFilter(st)}
+                  >
+                    <Text style={[styles.stagePillText, stageFilter === st && styles.stagePillTextActive]}>
+                      {STAGE_LABELS[st]}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              <View style={[styles.libSplit, !isLandscapePad && { flexDirection: 'column' }]}>
+                <View style={isLandscapePad ? { width: 320, gap: 12 } : { width: '100%', gap: 12 }}>
+                  {filteredBooks.length === 0 ? (
+                    <View style={styles.cardBox}>
+                      <Text style={styles.bodyText}>当前学段暂无已下载教材，请点击右上角「检查更新」。</Text>
+                    </View>
+                  ) : (
+                    filteredBooks.map((b) => {
+                      const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId);
+                      const enabled = settings.enabledTextbooks.length === 0 || settings.enabledTextbooks.includes(b.id);
+                      const isSel = selectedBook?.id === b.id;
+                      return (
+                        <Pressable
+                          key={b.id}
+                          style={[styles.bookCard, isSel && styles.bookCardSelected]}
+                          onPress={() => setSelectedBookId(b.id)}
+                        >
+                          <View style={styles.bookRow}>
+                            <View style={[styles.badge, { backgroundColor: pal.bg }]}>
+                              <Text style={[styles.badgeText, { color: pal.fg }]}>
+                                {STAGE_LABELS[b.stage]} · {b.gradeLabel || '通用'}
+                              </Text>
+                            </View>
+                            <Switch
+                              value={enabled}
+                              onValueChange={() => void toggleTextbookEnabled(b.id)}
+                              trackColor={{ false: colors.borderStrong, true: colors.stateGood }}
+                            />
+                          </View>
+                          <Text style={styles.bookTitle}>{b.title}</Text>
+                          <Text style={styles.bookMeta}>
+                            本地 v{b.localVersion} · 共 {b.cardCount} 张卡
+                          </Text>
+                        </Pressable>
+                      );
+                    })
+                  )}
+                </View>
+
+                {selectedBook && (
+                  <View style={[styles.cardBox, { flex: 1 }]}>
+                    <Text style={styles.sectionTitle}>{selectedBook.title}</Text>
+                    <Text style={[styles.pageSub, { marginBottom: 14 }]}>
+                      弹性目录浏览（临时翻看不改变正式复习日期）
+                    </Text>
+                    {selectedBookNodes.map((n) => {
+                      const nodeCards = cards.filter((c) => c.nodeId === n.id);
+                      return (
+                        <View key={n.id} style={styles.nodeGroup}>
+                          <View style={styles.nodeHeader}>
+                            <Text style={styles.nodeTitle}>{n.title}</Text>
+                          </View>
+                          {nodeCards.map((c) => (
+                            <View key={c.id} style={styles.nodeCardRow}>
+                              <Text style={styles.nodeCardText}>
+                                {String(c.answer.hanzi ?? c.answer.word ?? c.prompt.title ?? c.prompt.question ?? c.id)}
+                              </Text>
+                              <Text style={styles.metaText}>{states[c.id]?.box ? `档位 ${states[c.id].box}` : '未学'}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.bgPaper },
+  shell: { flex: 1, flexDirection: 'row' },
+  navRail: {
+    width: 88,
+    backgroundColor: colors.bgSurface,
+    borderRightWidth: 1,
+    borderRightColor: colors.border,
+    alignItems: 'center',
+    paddingVertical: 18,
+    gap: 10,
+  },
+  navBottom: {
+    height: 64,
+    backgroundColor: colors.bgSurface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+  },
+  brandMark: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: colors.subjectChinese,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  brandMarkText: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
+  navItem: {
+    minWidth: 68,
+    minHeight: 48,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    gap: 4,
+  },
+  navItemActive: { backgroundColor: colors.subjectChineseBg },
+  navLabel: { fontSize: 11.5, color: colors.textSecondary, fontWeight: '500' },
+  navLabelActive: { color: colors.subjectChinese, fontWeight: '600' },
+
+  main: { flex: 1 },
+  mainInner: { padding: 28, maxWidth: 1080, width: '100%', alignSelf: 'center' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
+  pageTitle: { fontSize: 26, fontWeight: '700', color: colors.textPrimary },
+  pageSub: { fontSize: 13.5, color: colors.textSecondary, marginTop: 4 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginBottom: 6 },
+  bodyText: { fontSize: 14.5, color: colors.textSecondary, lineHeight: 22 },
+
+  statusBanner: {
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 16,
+  },
+  statusBannerText: { fontSize: 13, color: colors.textSecondary },
+
+  cardBox: {
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.xl,
+    padding: spacing.xxl,
+  },
+  metricsRow: { flexDirection: 'row', gap: 28, flexWrap: 'wrap' },
+  metricItem: { minWidth: 88 },
+  metricNum: { fontSize: 34, fontWeight: '700', color: colors.textPrimary },
+  metricLbl: { fontSize: 12.5, color: colors.textSecondary, marginTop: 4 },
+
+  btnPrimary: {
+    backgroundColor: colors.subjectChinese,
+    borderRadius: radii.md,
+    height: 48,
+    paddingHorizontal: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  btnPrimaryText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '600' },
+  btnSoft: {
+    backgroundColor: colors.bgSubtle,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    height: 42,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  btnSoftText: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '500' },
+  iconBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 11,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Study Mode (Zero-Jump Fixed Frame)
+  studyWrap: { flex: 1, paddingHorizontal: 32, paddingVertical: 16 },
+  studyTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 14 },
+  progressWrap: { flex: 1, maxWidth: 420, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  progressTrack: { flex: 1, height: 8, borderRadius: radii.pill, backgroundColor: colors.bgSubtle, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: colors.stateGood, borderRadius: radii.pill },
+  progressText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  studyCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+
+  flashcard: {
+    width: '100%',
+    maxWidth: 720,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.xl,
+    overflow: 'hidden',
+  },
+  cardMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill },
+  badgeText: { fontSize: 12, fontWeight: '600' },
+  metaText: { fontSize: 12.5, color: colors.textMuted, flexShrink: 1 },
+
+  promptZone: { height: 132, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  promptZoneCompact: { height: 76 },
+  promptPinyin: { fontSize: 28, fontWeight: '500', color: colors.subjectChinese, letterSpacing: 2 },
+  promptMain: { fontSize: 28, fontWeight: '700', color: colors.textPrimary, textAlign: 'center' },
+  promptHint: { fontSize: 13.5, color: colors.textSecondary, marginTop: 6, textAlign: 'center' },
+  poemTitle: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
+
+  divider: { height: 1, backgroundColor: colors.border, width: '100%' },
+  dividerDashed: { backgroundColor: 'transparent', borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: colors.border },
+
+  answerZone: { flex: 1 },
+  answerZoneInner: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 20, paddingBottom: 12 },
+  placeholderText: { marginTop: 'auto', marginBottom: 'auto', fontSize: 14, color: colors.textMuted, textAlign: 'center' },
+  ansHanzi: { fontSize: 48, fontWeight: '700', color: colors.textPrimary, letterSpacing: 6, marginBottom: 10 },
+  ansWord: { fontSize: 40, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 },
+  ansPhonetic: { fontSize: 15, color: colors.textSecondary, marginBottom: 12 },
+  ansMeaning: { fontSize: 16, color: colors.textPrimary, lineHeight: 26, textAlign: 'center' },
+  exampleBox: {
+    width: '100%',
+    marginTop: 12,
+    padding: 14,
+    backgroundColor: colors.bgPaper,
+    borderRadius: radii.sm,
+  },
+  exampleText: { fontSize: 14, color: colors.textSecondary, lineHeight: 22 },
+  poemLineBox: { paddingVertical: 10, paddingHorizontal: 14, backgroundColor: colors.bgPaper, borderRadius: radii.sm },
+  poemLineText: { fontSize: 21, color: colors.textPrimary, textAlign: 'center', lineHeight: 32 },
+
+  studyActions: { width: '100%', maxWidth: 720, height: 64, alignSelf: 'center', marginTop: 16, flexDirection: 'row', gap: 12 },
+  flipBtn: {
+    flex: 1,
+    height: 64,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.bgSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flipBtnText: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
+  rateBtn: {
+    flex: 1,
+    height: 64,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  rateForgot: { backgroundColor: colors.stateForgotBg, borderColor: colors.stateForgotBorder },
+  rateFuzzy: { backgroundColor: colors.stateFuzzyBg, borderColor: colors.stateFuzzyBorder },
+  rateGood: { backgroundColor: colors.stateGoodBg, borderColor: colors.stateGoodBorder },
+  rateMain: { fontSize: 16, fontWeight: '700' },
+  rateSub: { fontSize: 12 },
+
+  doneIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.stateGoodBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  doneTitle: { fontSize: 24, fontWeight: '700', color: colors.textPrimary },
+  doneSub: { fontSize: 14, color: colors.textSecondary, marginTop: 8, textAlign: 'center' },
+
+  // Library
+  stagePill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  stagePillActive: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
+  stagePillText: { fontSize: 13, color: colors.textSecondary, fontWeight: '500' },
+  stagePillTextActive: { color: colors.bgSurface, fontWeight: '600' },
+  libSplit: { flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
+  bookCard: {
+    backgroundColor: colors.bgSurface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    padding: 16,
+    gap: 8,
+  },
+  bookCardSelected: { borderColor: colors.subjectChinese },
+  bookRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  bookTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+  bookMeta: { fontSize: 12, color: colors.textSecondary },
+  nodeGroup: { borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, overflow: 'hidden', marginBottom: 12 },
+  nodeHeader: { backgroundColor: colors.bgSubtle, paddingHorizontal: 14, paddingVertical: 10 },
+  nodeTitle: { fontSize: 13.5, fontWeight: '600', color: colors.textPrimary },
+  nodeCardRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  nodeCardText: { fontSize: 14.5, color: colors.textPrimary, fontWeight: '500' },
+});

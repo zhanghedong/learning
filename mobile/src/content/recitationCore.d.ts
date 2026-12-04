@@ -1,0 +1,22 @@
+export type RecitationState = { version: 1; items: Record<string, ItemRecord>; pieces: Record<string, PieceRecord>; pref: { view: string; pieceId: string | null }; roundCounter: number };
+export type ItemRecord = { stage: number; correct: number; wrong: number; lastCorrectRound: number; lastSelf: string };
+export type PieceRecord = { started: boolean; learned: boolean; step: number };
+export type Vocab = { id: string; pieceId: string; type: 'vocab'; word: string; explanation: string; localIndex: number; context: string; contextStart: number };
+export type Chunk = { id: string; pieceId: string; type: 'chunk'; content: string; start: number; end: number; number: number };
+export type Item = Vocab | Chunk;
+export type Piece = { id: string; title: string; author: string; content: string; lessonId: string; groupTitle: string; isPoem: boolean; vocabs: Vocab[]; chunks: Chunk[] };
+export type Question = { type?: string; kind?: string; itemId?: string; item?: Item; label?: string; prompt: string; answer: string; options?: string[]; context?: string; explanation?: string };
+export type Quiz = { pieceId: string; questions: Question[]; index: number; feedback: { correct: boolean; answer: string } | null; results: { itemId: string; correct: boolean }[] };
+export type Round = { id: number; queue: { itemId: string; retry: boolean }[]; index: number; initialCount: number; attempts: Record<string, number>; results: { itemId: string; correct: boolean; usedHint: boolean; oldStage: number; newStage: number; mastered: boolean }[]; complete: boolean; revealed?: boolean };
+export type CoreUI = { quiz: Quiz | null; round: Round | null; reviewFilter: string; reviewFeedback: { correct: boolean; usedHint: boolean; answer: string; newStage: number } | null };
+export type Model = { pieces: Piece[]; lessons: { id: string; title: string; pieces: Piece[] }[]; itemMap: Map<string, Item>; pieceMap: Map<string, Piece>; vocabItems: Vocab[] };
+export const recitationData: { lesson: string; texts: { title: string; author: string; content: string }[]; vocabulary: { word: string; explanation: string; index: number }[] }[];
+export function createCore(initial?: RecitationState, initialUI?: Partial<CoreUI>): {
+ state: RecitationState; ui: CoreUI; model: Model; defaultState(): RecitationState; hashString(value: string): number; normalizeAnswer(value: string): string;
+ getPieceState(id: string): PieceRecord; peekPieceState(id: string): PieceRecord; getItemRecord(id: string): ItemRecord; peekItemRecord(id: string): ItemRecord;
+ exposePiece(piece: Piece): void; pieceStatus(piece: Piece): {label:string; className:string};
+ progressStats(): {learnedPieces:number;totalPieces:number;vocabMastered:number;totalVocab:number;chunksMastered:number;totalChunks:number};
+ guideFor(piece: Piece): { background: string; overview: string; thread: string; memory: string };
+ makeQuiz(piece: Piece): Quiz; answerQuiz(value: string): void; eligibleReviewItems(filter: string): Item[]; startRound(): void;
+ reviewQuestion(entry: {itemId:string; retry:boolean}): Question; answerReview(value: string, usedHint: boolean, forcedCorrect?: boolean): void; nextReviewQuestion(): void;
+};

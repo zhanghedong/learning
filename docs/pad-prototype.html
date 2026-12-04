@@ -1,0 +1,1839 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Review Pad 端交互原型（护眼纸质书桌）</title>
+<style>
+  :root {
+    --bg-stage: #EAE6DC;
+    --bg-paper: #F7F4ED;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F0ECE2;
+    --border: #E6E0D3;
+    --border-strong: #D5CEC0;
+    --text-primary: #23262B;
+    --text-secondary: #686E77;
+    --text-muted: #9398A1;
+
+    --c-chinese: #3D6B99;
+    --c-chinese-bg: #EAF1F8;
+    --c-poem: #3F7D68;
+    --c-poem-bg: #E8F4EF;
+    --c-english: #B87B32;
+    --c-english-bg: #F9F0E3;
+    --c-extra: #6D5B97;
+    --c-extra-bg: #F1EDF8;
+
+    --c-good: #3A8F6B;
+    --c-good-bg: #E7F5EE;
+    --c-fuzzy: #C78D28;
+    --c-fuzzy-bg: #FBF2E1;
+    --c-forgot: #C95B5B;
+    --c-forgot-bg: #FBEAEA;
+    --c-gold: #D98A2B;
+    --c-gold-bg: #FDF3E2;
+
+    --shadow-card: 0 10px 30px rgba(35, 38, 43, 0.06), 0 2px 6px rgba(35, 38, 43, 0.04);
+    --shadow-device: 0 24px 60px rgba(25, 28, 34, 0.18), 0 0 0 10px #1F2227, 0 0 0 12px #363A42;
+    --radius-lg: 22px;
+    --radius-md: 14px;
+    --radius-sm: 10px;
+  }
+
+  [data-theme="dark"] {
+    --bg-stage: #111316;
+    --bg-paper: #17191C;
+    --bg-surface: #22252A;
+    --bg-subtle: #2A2E35;
+    --border: #32363E;
+    --border-strong: #434852;
+    --text-primary: #ECEAE4;
+    --text-secondary: #9BA1AA;
+    --text-muted: #707680;
+
+    --c-chinese: #6BA3DA;
+    --c-chinese-bg: #1F2D3B;
+    --c-poem: #5FB396;
+    --c-poem-bg: #1D302A;
+    --c-english: #E0A354;
+    --c-english-bg: #33291C;
+    --c-extra: #A38FD1;
+    --c-extra-bg: #2A2438;
+
+    --c-good: #52B58A;
+    --c-good-bg: #1C3128;
+    --c-fuzzy: #E3A946;
+    --c-fuzzy-bg: #332A1B;
+    --c-forgot: #E07878;
+    --c-forgot-bg: #362020;
+    --c-gold: #E6A44C;
+    --c-gold-bg: #33291B;
+
+    --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.35);
+    --shadow-device: 0 28px 70px rgba(0, 0, 0, 0.55), 0 0 0 10px #0D0E10, 0 0 0 12px #2B2F36;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: var(--bg-stage);
+    color: var(--text-primary);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 20px 36px;
+    transition: background 0.25s ease;
+  }
+
+  /* Simulator Top Bar */
+  .sim-bar {
+    width: 100%;
+    max-width: 1180px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding: 10px 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .sim-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sim-title { font-weight: 600; color: var(--text-primary); margin-right: 4px; }
+  .sim-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-paper);
+    color: var(--text-secondary);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .sim-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .sim-btn.active {
+    background: var(--text-primary);
+    color: var(--bg-surface);
+    border-color: var(--text-primary);
+    font-weight: 500;
+  }
+
+  /* Device Shell */
+  .device-frame {
+    width: 1120px;
+    height: 760px;
+    background: var(--bg-paper);
+    border-radius: 26px;
+    box-shadow: var(--shadow-device);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    transition: width 0.3s ease, height 0.3s ease, background 0.25s ease;
+  }
+  .device-frame.mode-portrait { width: 760px; height: 960px; }
+  .device-frame.mode-phone { width: 390px; height: 780px; border-radius: 36px; }
+
+  /* Status bar inside Pad */
+  .status-bar {
+    height: 30px;
+    padding: 0 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+    user-select: none;
+  }
+  .status-right { display: flex; align-items: center; gap: 10px; }
+  .offline-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: var(--c-good-bg);
+    color: var(--c-good);
+    cursor: pointer;
+  }
+  .offline-pill.is-offline { background: var(--c-fuzzy-bg); color: var(--c-fuzzy); }
+
+  /* App Shell */
+  .app-shell {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+  .device-frame.mode-portrait .app-shell,
+  .device-frame.mode-phone .app-shell {
+    flex-direction: column-reverse;
+  }
+
+  /* Navigation Rail (Landscape) / Bottom Tab (Portrait & Phone) */
+  .nav-rail {
+    width: 92px;
+    background: var(--bg-surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 8px;
+    gap: 8px;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+  .nav-brand {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: var(--c-chinese);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: -0.5px;
+    margin-bottom: 14px;
+  }
+  .nav-item {
+    width: 72px;
+    padding: 10px 4px;
+    border-radius: 14px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    font-size: 11.5px;
+    transition: all 0.15s;
+  }
+  .nav-item:hover { background: var(--bg-subtle); color: var(--text-primary); }
+  .nav-item.active {
+    background: var(--c-chinese-bg);
+    color: var(--c-chinese);
+    font-weight: 600;
+  }
+  .icon-svg {
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+  }
+  .nav-icon { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; }
+  .nav-spacer { flex: 1; }
+  .nav-points-chip {
+    padding: 6px 10px;
+    border-radius: 99px;
+    background: var(--c-gold-bg);
+    color: var(--c-gold);
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+
+  /* Portrait & Phone Nav Adaptation */
+  .device-frame.mode-portrait .nav-rail,
+  .device-frame.mode-phone .nav-rail {
+    width: 100%;
+    height: 68px;
+    flex-direction: row;
+    justify-content: space-around;
+    border-right: none;
+    border-top: 1px solid var(--border);
+    padding: 6px 12px;
+  }
+  .device-frame.mode-portrait .nav-brand,
+  .device-frame.mode-portrait .nav-spacer,
+  .device-frame.mode-portrait .nav-points-chip,
+  .device-frame.mode-phone .nav-brand,
+  .device-frame.mode-phone .nav-spacer,
+  .device-frame.mode-phone .nav-points-chip { display: none; }
+
+  .device-frame.study-active .nav-rail { display: none; }
+
+  /* Main Viewport */
+  .main-view {
+    flex: 1;
+    overflow-y: auto;
+    padding: 28px 36px;
+    position: relative;
+  }
+  .device-frame.mode-phone .main-view { padding: 16px 16px 24px; }
+  .device-frame.study-active .main-view {
+    padding: 18px 36px 28px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .device-frame.mode-phone.study-active .main-view { padding: 10px 16px 20px; }
+
+  /* Common Components */
+  .page-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 24px;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .page-title { font-size: 26px; font-weight: 700; letter-spacing: -0.3px; }
+  .device-frame.mode-phone .page-title { font-size: 22px; }
+  .page-sub { font-size: 13.5px; color: var(--text-secondary); margin-top: 4px; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .badge-chinese { background: var(--c-chinese-bg); color: var(--c-chinese); }
+  .badge-poem { background: var(--c-poem-bg); color: var(--c-poem); }
+  .badge-english { background: var(--c-english-bg); color: var(--c-english); }
+  .badge-extra { background: var(--c-extra-bg); color: var(--c-extra); }
+  .badge-gold { background: var(--c-gold-bg); color: var(--c-gold); }
+  .badge-neutral { background: var(--bg-subtle); color: var(--text-secondary); }
+
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    box-shadow: var(--shadow-card);
+  }
+  .device-frame.mode-phone .card { padding: 18px; border-radius: 18px; }
+
+  .btn-primary {
+    background: var(--c-chinese);
+    color: #fff;
+    border: none;
+    border-radius: 14px;
+    padding: 14px 28px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 0.12s, opacity 0.15s;
+  }
+  .btn-primary:hover { opacity: 0.92; }
+  .btn-primary:active { transform: scale(0.98); }
+
+  .btn-soft {
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 16px;
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s;
+  }
+  .btn-soft:hover { border-color: var(--border-strong); }
+
+  /* ================= TODAY DASHBOARD ================= */
+  .today-grid {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 20px;
+  }
+  .device-frame.mode-portrait .today-grid,
+  .device-frame.mode-phone .today-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 270px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .hero-metrics {
+    display: flex;
+    gap: 24px;
+    margin: 22px 0;
+  }
+  .metric-box .num { font-size: 34px; font-weight: 700; line-height: 1.1; }
+  .metric-box .lbl { font-size: 12.5px; color: var(--text-secondary); margin-top: 4px; }
+
+  .ring-wrap { position: relative; width: 92px; height: 92px; flex-shrink: 0; }
+  .ring-wrap svg { transform: rotate(-90deg); }
+  .ring-label {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 700;
+  }
+  .ring-label span { font-size: 10.5px; font-weight: 500; color: var(--text-secondary); }
+
+  .subject-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+
+  .streak-row { display: flex; justify-content: space-between; gap: 8px; margin: 16px 0 12px; }
+  .streak-day {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .streak-dot {
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    background: var(--bg-subtle);
+    border: 1px dashed var(--border-strong);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; color: var(--text-muted);
+  }
+  .streak-dot.done {
+    background: var(--c-good-bg);
+    border: 1.5px solid var(--c-good);
+    color: var(--c-good);
+  }
+  .streak-dot.today {
+    border: 1.5px solid var(--c-gold);
+    background: var(--c-gold-bg);
+    color: var(--c-gold);
+  }
+
+  .scope-list { margin-top: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .device-frame.mode-portrait .scope-list { grid-template-columns: repeat(2, 1fr); }
+  .device-frame.mode-phone .scope-list { grid-template-columns: 1fr; }
+  .scope-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .scope-card:hover { border-color: var(--border-strong); }
+  .scope-card-top { display: flex; justify-content: space-between; align-items: center; }
+  .scope-title { font-weight: 600; font-size: 15px; }
+  .scope-meta { font-size: 12px; color: var(--text-secondary); }
+
+  /* ================= IMMERSIVE STUDY MODE ================= */
+  .study-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+    flex-shrink: 0;
+  }
+  .study-progress-wrap { flex: 1; max-width: 420px; display: flex; align-items: center; gap: 12px; }
+  .progress-track {
+    flex: 1; height: 8px; border-radius: 99px; background: var(--bg-subtle); overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; background: var(--c-good); border-radius: 99px; transition: width 0.3s ease;
+  }
+  .study-tools { display: flex; align-items: center; gap: 8px; }
+  .icon-btn {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    transition: all 0.15s;
+  }
+  .icon-btn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .icon-btn.starred { color: var(--c-gold); background: var(--c-gold-bg); border-color: var(--c-gold); }
+
+  .study-stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+  }
+  .flashcard {
+    width: 100%;
+    max-width: 720px;
+    height: 100%;
+    max-height: 520px;
+    overflow: hidden;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 26px;
+    box-shadow: var(--shadow-card);
+    padding: 28px 40px 24px;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+  }
+  .device-frame.mode-portrait .flashcard { max-height: 620px; }
+  .device-frame.mode-phone .flashcard { padding: 20px 18px 18px; max-height: 100%; }
+
+  .card-meta-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+  }
+  .card-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+  }
+  .prompt-zone {
+    flex: 0 0 132px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 0;
+  }
+  .prompt-zone.compact { flex: 0 0 76px; }
+  .device-frame.mode-phone .prompt-zone { flex: 0 0 112px; }
+  .device-frame.mode-phone .prompt-zone.compact { flex: 0 0 64px; }
+
+  .prompt-pinyin { font-size: 28px; font-weight: 500; color: var(--c-chinese); letter-spacing: 2px; margin-bottom: 8px; }
+  .prompt-main { font-size: 30px; font-weight: 700; line-height: 1.35; }
+  .device-frame.mode-phone .prompt-main { font-size: 24px; }
+  .prompt-hint { font-size: 13.5px; color: var(--text-secondary); margin-top: 6px; }
+
+  .answer-divider {
+    width: 100%;
+    height: 1px;
+    background: var(--border);
+    flex-shrink: 0;
+    transition: opacity 0.2s;
+  }
+  .answer-divider.unflipped {
+    background: transparent;
+    border-top: 1px dashed var(--border);
+  }
+  .answer-zone {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 20px 4px 6px;
+  }
+  .answer-placeholder {
+    margin: auto 0;
+    color: var(--text-muted);
+    font-size: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .answer-reveal {
+    width: 100%;
+    animation: fadeInOnly 0.18s ease;
+  }
+  @keyframes fadeInOnly {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .ans-hanzi { font-size: 52px; font-weight: 700; letter-spacing: 6px; margin-bottom: 12px; }
+  .stage-primary .ans-hanzi { font-size: 62px; }
+  .device-frame.mode-phone .ans-hanzi { font-size: 40px; }
+  .ans-word { font-size: 44px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 6px; }
+  .ans-phonetic { font-size: 16px; color: var(--text-secondary); margin-bottom: 14px; display: inline-flex; align-items: center; gap: 8px; }
+  .ans-meaning { font-size: 16px; line-height: 1.7; color: var(--text-primary); max-width: 560px; margin: 0 auto; }
+  .ans-example {
+    margin: 14px auto 0;
+    padding: 12px 16px;
+    background: var(--bg-paper);
+    border-radius: 12px;
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    max-width: 560px;
+    text-align: left;
+  }
+
+  /* Poem line-by-line mask */
+  .poem-lines { width: 100%; max-width: 540px; display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+  .poem-line {
+    font-size: 24px;
+    line-height: 1.6;
+    padding: 10px 18px;
+    border-radius: 12px;
+    background: var(--bg-paper);
+    transition: all 0.2s;
+  }
+  .poem-line.masked {
+    color: transparent;
+    text-shadow: 0 0 12px rgba(104, 110, 119, 0.35);
+    user-select: none;
+    position: relative;
+  }
+  .poem-line.masked::after {
+    content: "点击揭晓本句";
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    text-shadow: none;
+    font-size: 13px;
+  }
+  .poem-kw {
+    background: var(--c-poem-bg);
+    color: var(--c-poem);
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-weight: 600;
+  }
+
+  /* Bottom Action Bar in Study Mode (Fixed height = zero jump) */
+  .study-actions {
+    width: 100%;
+    max-width: 720px;
+    height: 64px;
+    margin: 16px auto 0;
+    display: flex;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  .flip-btn {
+    width: 100%;
+    height: 64px;
+    border-radius: 16px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .flip-btn:hover { background: var(--bg-subtle); }
+
+  .rate-btn {
+    flex: 1;
+    height: 64px;
+    padding: 0 12px;
+    border-radius: 16px;
+    border: 1.5px solid transparent;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    transition: transform 0.1s, opacity 0.15s;
+  }
+  .rate-btn:active { transform: scale(0.97); }
+  .rate-btn .r-main { font-size: 16px; font-weight: 700; }
+  .rate-btn .r-sub { font-size: 12px; opacity: 0.85; }
+  .rate-forgot { background: var(--c-forgot-bg); color: var(--c-forgot); border-color: rgba(201, 91, 91, 0.25); }
+  .rate-fuzzy { background: var(--c-fuzzy-bg); color: var(--c-fuzzy); border-color: rgba(199, 141, 40, 0.25); }
+  .rate-good { background: var(--c-good-bg); color: var(--c-good); border-color: rgba(58, 143, 107, 0.25); }
+
+  .kbd-hint {
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 8px;
+  }
+  .device-frame.mode-phone .kbd-hint { display: none; }
+
+  /* ================= LIBRARY TWO-COLUMN ================= */
+  .stage-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  .stage-tab {
+    padding: 7px 14px;
+    border-radius: 99px;
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .stage-tab.active { background: var(--text-primary); color: var(--bg-surface); border-color: var(--text-primary); font-weight: 600; }
+
+  .lib-split {
+    display: grid;
+    grid-template-columns: 330px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .device-frame.mode-portrait .lib-split,
+  .device-frame.mode-phone .lib-split { grid-template-columns: 1fr; }
+
+  .book-item {
+    background: var(--bg-surface);
+    border: 1.5px solid var(--border);
+    border-radius: 16px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .book-item.selected { border-color: var(--c-chinese); background: var(--bg-surface); box-shadow: var(--shadow-card); }
+  .book-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .switch {
+    width: 40px; height: 22px; border-radius: 99px; background: var(--border-strong);
+    position: relative; cursor: pointer; flex-shrink: 0; transition: background 0.2s;
+  }
+  .switch.on { background: var(--c-good); }
+  .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+    border-radius: 50%; background: #fff; transition: transform 0.2s;
+  }
+  .switch.on::after { transform: translateX(18px); }
+
+  .lesson-card-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+  }
+  .lesson-card-row:last-child { border-bottom: none; }
+
+  /* ================= REWARDS ================= */
+  .rewards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    margin-top: 18px;
+  }
+  .device-frame.mode-phone .rewards-grid { grid-template-columns: 1fr; }
+  .reward-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 18px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .reward-icon {
+    width: 48px; height: 48px; border-radius: 14px;
+    background: var(--c-gold-bg);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; flex-shrink: 0;
+  }
+  .ledger-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 0; border-bottom: 1px solid var(--border); font-size: 13.5px;
+  }
+  .ledger-item:last-child { border-bottom: none; }
+
+  /* ================= MODAL & TOAST ================= */
+  .modal-backdrop {
+    position: absolute; inset: 0;
+    background: rgba(20, 22, 26, 0.45);
+    display: none; align-items: center; justify-content: center;
+    z-index: 40; padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-box {
+    width: 100%; max-width: 460px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: var(--shadow-card);
+  }
+  .field { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12.5px; color: var(--text-secondary); font-weight: 500; }
+  .field input, .field textarea, .field select {
+    padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-paper); color: var(--text-primary);
+    font-size: 14px; font-family: inherit;
+  }
+
+  .toast {
+    position: absolute;
+    bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--text-primary); color: var(--bg-surface);
+    padding: 10px 18px; border-radius: 99px; font-size: 13px; font-weight: 500;
+    opacity: 0; pointer-events: none; transition: all 0.25s; z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+  <!-- Prototype Simulator Controls -->
+  <div class="sim-bar">
+    <div class="sim-group">
+      <span class="sim-title">设备视图</span>
+      <button class="sim-btn active" onclick="setViewport('landscape', this)">Pad 横屏 (主力)</button>
+      <button class="sim-btn" onclick="setViewport('portrait', this)">Pad 竖屏</button>
+      <button class="sim-btn" onclick="setViewport('phone', this)">手机端</button>
+    </div>
+    <div class="sim-group">
+      <span class="sim-title">学段预设</span>
+      <button class="sim-btn" onclick="setStagePreset('primary', this)">小学四年级</button>
+      <button class="sim-btn active" onclick="setStagePreset('junior', this)">初中八年级</button>
+      <button class="sim-btn" onclick="setStagePreset('senior', this)">高中 / 课外</button>
+    </div>
+    <div class="sim-group">
+      <button class="sim-btn" id="themeBtn" onclick="toggleTheme()" style="display:inline-flex;align-items:center;gap:6px;"></button>
+    </div>
+  </div>
+
+  <!-- Pad Device Frame -->
+  <div class="device-frame" id="deviceFrame">
+    <!-- Top OS Status Bar -->
+    <div class="status-bar">
+      <span id="clockText">19:30 · 周五</span>
+      <div class="status-right">
+        <span class="offline-pill" id="offlinePill" onclick="toggleOffline()" title="点击模拟离线/联网状态">● 已同步 · 本地离线可用</span>
+        <span>Wi-Fi</span>
+        <span>86%</span>
+      </div>
+    </div>
+
+    <div class="app-shell">
+      <!-- Navigation Rail / Bottom Tab -->
+      <nav class="nav-rail">
+        <div class="nav-brand">R</div>
+        <button class="nav-item active" data-tab="today" onclick="switchTab('today')">
+          <span class="nav-icon" data-icon="sun"></span><span>今日复习</span>
+        </button>
+        <button class="nav-item" data-tab="library" onclick="switchTab('library')">
+          <span class="nav-icon" data-icon="book"></span><span>教材课外</span>
+        </button>
+        <button class="nav-item" data-tab="notebook" onclick="switchTab('notebook')">
+          <span class="nav-icon" data-icon="notebook"></span><span>我的词本</span>
+        </button>
+        <button class="nav-item" data-tab="rewards" onclick="switchTab('rewards')">
+          <span class="nav-icon" data-icon="award"></span><span>积分屋</span>
+        </button>
+        <div class="nav-spacer"></div>
+        <div class="nav-points-chip" onclick="switchTab('rewards')" title="当前可用积分">
+          <span data-icon="star" data-size="13"></span><span id="railPoints">148</span>
+        </div>
+      </nav>
+
+      <!-- Main Dynamic Content -->
+      <main class="main-view" id="mainView"></main>
+    </div>
+
+    <!-- Feedback Modal -->
+    <div class="modal-backdrop" id="feedbackModal">
+      <div class="modal-box">
+        <h3 style="font-size:18px;">标疑 / 纠错反馈</h3>
+        <p style="font-size:13px; color:var(--text-secondary); margin-top:4px;">提交后会同步到家长电脑后台集中修正，不影响当前复习。</p>
+        <div class="field">
+          <label>问题类型</label>
+          <select id="fbType">
+            <option>拼音或注音有误</option>
+            <option>释义/例句与课本不一致</option>
+            <option>错别字或排版问题</option>
+            <option>其他建议</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>补充说明（可选）</label>
+          <textarea id="fbNote" rows="3" placeholder="例如：课本第14页标的是三声..."></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px;">
+          <button class="btn-soft" onclick="closeModal('feedbackModal')">取消</button>
+          <button class="btn-primary" style="padding:10px 20px; font-size:14px;" onclick="submitFeedback()">提交反馈</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- New Personal Card Modal -->
+    <div class="modal-backdrop" id="newCardModal">
+      <div class="modal-box">
+        <h3 style="font-size:18px;">新建个人卡片</h3>
+        <p style="font-size:13px; color:var(--text-secondary); margin-top:4px;">仅保存在当前账号「我的词本」，支持离线创建与同步。</p>
+        <div class="field">
+          <label>正面（题面 / 提示）</label>
+          <input id="ncFront" placeholder="例如：翘首以盼 / serendipity" />
+        </div>
+        <div class="field">
+          <label>背面（答案 / 释义）</label>
+          <textarea id="ncBack" rows="3" placeholder="写下释义、记忆技巧或例句"></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px;">
+          <button class="btn-soft" onclick="closeModal('newCardModal')">取消</button>
+          <button class="btn-primary" style="padding:10px 20px; font-size:14px;" onclick="savePersonalCard()">保存卡片</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+<script>
+// ================= UNIFIED FLAT LINEAR SVG ICONS (Lucide 24x24, 1.75px stroke) =================
+const ICON_PATHS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
+  notebook: '<path d="M2 6h4M2 10h4M2 14h4M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9.5 8h5M9.5 12h5M9.5 16h3"/>',
+  award: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  starFilled: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor"/>',
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  volume: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+  close: '<path d="M18 6 6 18M6 6l12 12"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  film: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4"/>',
+  coffee: '<path d="M10 2v2M14 2v2M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1M6 2v2"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+  plus: '<path d="M5 12h14M12 5v14"/>',
+  edit: '<path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  arrowRight: '<path d="M5 12h14m-7-7 7 7-7 7"/>'
+};
+
+function icon(name, size = 18) {
+  const sw = size <= 16 ? 2 : 1.75;
+  return `<svg class="icon-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICON_PATHS[name] || ""}</svg>`;
+}
+
+// ================= DATA PRESETS (小学 / 初中 / 高中与课外) =================
+const STAGE_CONFIG = {
+  primary: {
+    label: "小学 · 四年级上",
+    dailyLimit: 15,
+    newLimit: 4,
+    estMin: 5,
+    greeting: "晚上好，小小复习家",
+    cards: [
+      {
+        id: "p1", template: "word", subject: "语文字词", subjectKey: "chinese",
+        meta: "人教四上 · 第1课《观潮》· P4",
+        pinyin: "lǒng zhào", hanzi: "笼罩",
+        meaning: "像笼子似的罩在上面。",
+        example: "宽阔的钱塘江横卧在眼前，江面很平静，薄雾笼罩着江面。"
+      },
+      {
+        id: "p2", template: "poem", subject: "古诗文", subjectKey: "poem",
+        meta: "小学必背 · 王维《鹿柴》",
+        title: "鹿柴", author: "【唐】王维",
+        lines: ["空山不见人，", "但闻人语响。", "返景入深林，", "复照青苔上。"],
+        keywordNote: "【但】只。【返景】夕阳返照的光。"
+      },
+      {
+        id: "p3", template: "english", subject: "英语单词", subjectKey: "english",
+        meta: "人教PEP四上 · Unit 1",
+        zh: "教室", word: "classroom", phonetic: "/ˈklɑːsruːm/", pos: "n.",
+        example: "We have a new classroom. It's big and bright."
+      },
+      {
+        id: "p4", template: "qa", subject: "课外百科", subjectKey: "extra",
+        meta: "课外拓展 · 趣味自然常识",
+        question: "为什么天空看起来是蓝色的？",
+        hint: "想想太阳光穿过大气层时的散射现象",
+        answer: "太阳光包含七种颜色，其中蓝光波长较短，穿过地球大气层时最容易被空气分子向四面八方散射，所以我们看到的天空呈蓝色。"
+      }
+    ]
+  },
+  junior: {
+    label: "初中 · 八年级上",
+    dailyLimit: 25,
+    newLimit: 5,
+    estMin: 8,
+    greeting: "晚上好，准备开始 8 分钟复习",
+    cards: [
+      {
+        id: "j1", template: "word", subject: "语文字词", subjectKey: "chinese",
+        meta: "人教八上 · 第1课《消息二则》· P5",
+        pinyin: "ruì bù kě dāng", hanzi: "锐不可当",
+        meaning: "形容勇往直前的气势，不可抵挡。",
+        example: "我西路军当面之敌亦纷纷溃退，毫无斗志，我军所遇之抵抗，甚为微弱。此种情况，一方面由于人民解放军英勇善战，锐不可当。"
+      },
+      {
+        id: "j2", template: "poem", subject: "古诗文", subjectKey: "poem",
+        meta: "人教八上 · 《三峡》· 课后重点",
+        title: "三峡（节选）", author: "【北魏】郦道元",
+        lines: ["自三峡七百里中，两岸连山，略无阙处。", "重岩叠嶂，隐天蔽日，", "自非亭午夜分，不见曦月。"],
+        keywordNote: "【略无】完全没有。【阙】同“缺”，空隙、缺口。【曦】日光，这里指太阳。"
+      },
+      {
+        id: "j3", template: "english", subject: "英语单词", subjectKey: "english",
+        meta: "仁爱八上 · Unit 1 Topic 1",
+        zh: "更喜欢，宁愿", word: "prefer", phonetic: "/prɪˈfɜː(r)/", pos: "v.",
+        example: "I prefer rowing to cycling. (prefer doing A to doing B)"
+      },
+      {
+        id: "j4", template: "english", subject: "课外拓展", subjectKey: "extra",
+        meta: "课外 · 新概念英语2 · Lesson 12",
+        zh: "出发，启程（短语）", word: "set out", phonetic: "/set aʊt/", pos: "phr. v.",
+        example: "He will set out on a long journey across the Atlantic."
+      }
+    ]
+  },
+  senior: {
+    label: "高中 · 必修上 + 课外",
+    dailyLimit: 40,
+    newLimit: 10,
+    estMin: 12,
+    greeting: "晚上好，稳步推进今日巩固",
+    cards: [
+      {
+        id: "s1", template: "poem", subject: "古诗文", subjectKey: "poem",
+        meta: "高中必修上 · 《劝学》· 高频实词",
+        title: "劝学（节选）", author: "【战国】荀子",
+        lines: ["假舆马者，非利足也，而致千里；", "假舟楫者，非能水也，而绝江河。", "君子生非异也，善假于物也。"],
+        keywordNote: "【假】借助。【绝】横渡。【生】同“性”，天性。"
+      },
+      {
+        id: "s2", template: "english", subject: "英语单词", subjectKey: "english",
+        meta: "高考高频 3500 · Unit 6",
+        zh: "不可避免的，必然发生的", word: "inevitable", phonetic: "/ɪnˈevɪtəbl/", pos: "adj.",
+        example: "Technological change is inevitable, so we should adapt positively."
+      },
+      {
+        id: "s3", template: "qa", subject: "高中物理", subjectKey: "extra",
+        meta: "高中必修一 · 牛顿运动定律",
+        question: "什么是超重与失重？物体的真实重力是否发生变化？",
+        hint: "区分视重（支持力/拉力）与真实重力",
+        answer: "加速度方向向上时为超重（视重 > 重力），加速度方向向下时为失重（视重 < 重力）。无论超重还是失重，物体受到的真实重力 mg 均未改变。"
+      },
+      {
+        id: "s4", template: "qa", subject: "课外拓展", subjectKey: "extra",
+        meta: "课外 · 中国近代史时间线",
+        question: "洋务运动的核心口号与代表性民用企业有哪些？",
+        hint: "前期“自强”，后期“求富”",
+        answer: "前期以“自强”为口号创办军事工业（如江南制造总局）；后期以“求富”为口号创办民用企业（如轮船招商局、开平煤矿、汉阳铁厂）。"
+      }
+    ]
+  }
+};
+
+// Library Data (multi-grade + extracurricular)
+const LIBRARY_BOOKS = [
+  { id: "b1", stage: "小学", grade: "四年级上", subject: "语文字词", subjectKey: "chinese", title: "人教版语文四年级上·读读写写", version: "v3", enabled: true, total: 186,
+    nodes: [
+      { name: "第一单元 · 第1课 观潮", cards: ["笼罩", "宽阔", "沸腾", "屹立"] },
+      { name: "第一单元 · 第2课 走月亮", cards: ["柔和", "鹅卵石", "风俗", "满意"] }
+    ]
+  },
+  { id: "b2", stage: "初中", grade: "八年级上", subject: "语文字词", subjectKey: "chinese", title: "人教版语文八年级上·读读写写", version: "v5", enabled: true, total: 248,
+    nodes: [
+      { name: "第一单元 · 第1课 消息二则", cards: ["锐不可当", "业已", "溃退", "督战"] },
+      { name: "第一单元 · 第3课 飞天凌空", cards: ["凌空", "翘首", "屏息敛声", "眼花缭乱"] }
+    ]
+  },
+  { id: "b3", stage: "初中", grade: "八年级上", subject: "古诗文", subjectKey: "poem", title: "八上必背古诗文（含课后释词）", version: "v4", enabled: true, total: 64,
+    nodes: [
+      { name: "第三单元 · 三峡（郦道元）", cards: ["分段背诵（第1段）", "重点实词：略无 / 阙 / 曦"] },
+      { name: "第三单元 · 答谢中书书", cards: ["分段背诵", "重点实词：歇 / 颓 / 与"] }
+    ]
+  },
+  { id: "b4", stage: "初中", grade: "八年级上", subject: "英语单词", subjectKey: "english", title: "仁爱版英语八年级上核心词表", version: "v2", enabled: true, total: 310,
+    nodes: [
+      { name: "Unit 1 · Topic 1", cards: ["prefer", "cheer", "practice", "against"] },
+      { name: "Unit 1 · Topic 2", cards: ["mind", "somewhere", "throw", "century"] }
+    ]
+  },
+  { id: "b5", stage: "高中", grade: "高一必修上", subject: "古诗文", subjectKey: "poem", title: "高中必背古诗文 · 必修上册", version: "v1", enabled: false, total: 92,
+    nodes: [
+      { name: "第六单元 · 劝学（荀子）", cards: ["君子曰至善假于物也", "重点实词：假 / 绝 / 生"] }
+    ]
+  },
+  { id: "b6", stage: "高中", grade: "高一必修一", subject: "数理化概念", subjectKey: "extra", title: "高中物理核心概念与易错辨析", version: "v1", enabled: false, total: 80,
+    nodes: [
+      { name: "第四章 · 牛顿运动定律", cards: ["超重与失重本质", "惯性只与质量有关"] }
+    ]
+  },
+  { id: "b7", stage: "课外拓展", grade: "课外", subject: "课外拓展", subjectKey: "extra", title: "新概念英语2 · 高频短语精选", version: "v2", enabled: true, total: 140,
+    nodes: [
+      { name: "分组 A（L1 - L15）", cards: ["set out", "in the end", "pay attention to"] },
+      { name: "分组 B（L16 - L30）", cards: ["be proud of", "depend on", "turn out"] }
+    ]
+  }
+];
+
+// ================= APP STATE =================
+const state = {
+  tab: "today",
+  stagePreset: "junior",
+  theme: "light",
+  offline: false,
+  points: 148,
+  todayDone: 0,
+  weekDaysDone: 4, // Mon-Thu done, Fri in progress
+  starredIds: new Set(["j2"]),
+  personalCards: [
+    { id: "u1", front: "屏息敛声 (bǐng xī liǎn shēng)", back: "抑制语声和呼吸。形容畏惧、小心的样子。（易错音：屏 bǐng）", note: "语文听写错过一次" },
+    { id: "u2", front: "prefer A to B", back: "比起 B 更喜欢 A。注意介词用 to 而不是 than！", note: "英语月考考点" }
+  ],
+  rewards: [
+    { id: "r1", icon: "film", title: "看一集喜欢的纪录片 / 动画", cost: 40, limit: "每周限兑 2 次" },
+    { id: "r2", icon: "coffee", title: "周末自选一份甜点或奶茶", cost: 60, limit: "每周限兑 1 次" },
+    { id: "r3", icon: "clock", title: "延长 30 分钟自由阅读 / 游戏时间", cost: 80, limit: "每周限兑 1 次" },
+    { id: "r4", icon: "gift", title: "兑换一个心愿小礼物（书/文具）", cost: 200, limit: "随时可兑" }
+  ],
+  ledger: [
+    { title: "昨日复习完成（18 张卡 + 完赛奖）", delta: "+23", time: "昨天 19:42", status: "已入账" },
+    { title: "家长手动激励：英语听写全对", delta: "+10", time: "周三 20:10", status: "已入账" },
+    { title: "兑换：看一集纪录片", delta: "-40", time: "上周日", status: "已核销" }
+  ],
+  // Library UI state
+  libStageFilter: "全部",
+  selectedBookId: "b2",
+  // Study session state
+  study: {
+    active: false,
+    cards: [],
+    index: 0,
+    flipped: false,
+    maskedLines: new Set(),
+    forgotCards: [],
+    isReinforceRound: false,
+    sessionPoints: 0,
+    completed: false
+  }
+};
+
+// ================= CONTROLS =================
+function setViewport(mode, btn) {
+  const frame = document.getElementById("deviceFrame");
+  frame.classList.remove("mode-portrait", "mode-phone");
+  if (mode === "portrait") frame.classList.add("mode-portrait");
+  if (mode === "phone") frame.classList.add("mode-phone");
+  btn.parentElement.querySelectorAll(".sim-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+}
+
+function setStagePreset(preset, btn) {
+  state.stagePreset = preset;
+  state.todayDone = 0;
+  state.study.active = false;
+  document.getElementById("deviceFrame").classList.remove("study-active", "stage-primary");
+  if (preset === "primary") document.getElementById("deviceFrame").classList.add("stage-primary");
+  btn.parentElement.querySelectorAll(".sim-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  showToast("已切换学段预设：" + STAGE_CONFIG[preset].label);
+  render();
+}
+
+function toggleTheme() {
+  state.theme = state.theme === "light" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", state.theme);
+  updateThemeBtn();
+}
+
+function updateThemeBtn() {
+  document.getElementById("themeBtn").innerHTML = state.theme === "light"
+    ? `${icon("moon", 14)}<span>晚间深色</span>`
+    : `${icon("sun", 14)}<span>浅色护眼</span>`;
+}
+
+function toggleOffline() {
+  state.offline = !state.offline;
+  const pill = document.getElementById("offlinePill");
+  if (state.offline) {
+    pill.textContent = "● 离线模式 · 答题将本地排队";
+    pill.classList.add("is-offline");
+    showToast("已切换为离线模式：复习与个人卡均可正常使用");
+  } else {
+    pill.textContent = "● 已同步 · 本地离线可用";
+    pill.classList.remove("is-offline");
+    showToast("已恢复联网：离线队列已幂等同步");
+  }
+}
+
+function switchTab(tab) {
+  if (state.study.active) {
+    state.study.active = false;
+    document.getElementById("deviceFrame").classList.remove("study-active");
+  }
+  state.tab = tab;
+  document.querySelectorAll(".nav-item").forEach(el => {
+    el.classList.toggle("active", el.dataset.tab === tab);
+  });
+  render();
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove("show"), 2400);
+}
+
+function openModal(id) { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+function speakText(text, lang) {
+  if (!("speechSynthesis" in window)) {
+    showToast("当前浏览器不支持语音合成，真机将使用系统 TTS");
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang || "zh-CN";
+  u.rate = lang === "en-US" ? 0.9 : 0.92;
+  window.speechSynthesis.speak(u);
+  showToast("正在使用系统 TTS 朗读…");
+}
+
+// ================= STUDY ENGINE =================
+function startStudy(reinforceOnly = false) {
+  const cfg = STAGE_CONFIG[state.stagePreset];
+  const deck = reinforceOnly ? [...state.study.forgotCards] : [...cfg.cards];
+  state.study = {
+    active: true,
+    cards: deck,
+    index: 0,
+    flipped: false,
+    maskedLines: new Set([1, 2, 3]),
+    forgotCards: reinforceOnly ? [] : [],
+    isReinforceRound: reinforceOnly,
+    sessionPoints: 0,
+    completed: false
+  };
+  document.getElementById("deviceFrame").classList.add("study-active");
+  render();
+}
+
+function exitStudy() {
+  state.study.active = false;
+  document.getElementById("deviceFrame").classList.remove("study-active");
+  render();
+}
+
+function flipCard() {
+  if (state.study.flipped) return;
+  state.study.flipped = true;
+  state.study.maskedLines.clear();
+  render();
+}
+
+function togglePoemLine(idx, e) {
+  e.stopPropagation();
+  if (state.study.maskedLines.has(idx)) {
+    state.study.maskedLines.delete(idx);
+  } else {
+    state.study.maskedLines.add(idx);
+  }
+  render();
+}
+
+function rateCard(rating) {
+  const s = state.study;
+  const card = s.cards[s.index];
+
+  if (!s.isReinforceRound) {
+    state.todayDone += 1;
+    // Honest completion points: +1 regardless of rating!
+    state.points += 1;
+    s.sessionPoints += 1;
+    if (rating === "forgot") {
+      s.forgotCards.push(card);
+    }
+  }
+
+  if (s.index + 1 < s.cards.length) {
+    s.index += 1;
+    s.flipped = false;
+    s.maskedLines = new Set([1, 2, 3]);
+  } else {
+    s.completed = true;
+    if (!s.isReinforceRound) {
+      state.points += 5; // Daily completion bonus
+      s.sessionPoints += 5;
+      if (state.weekDaysDone < 5) state.weekDaysDone = 5;
+      state.ledger.unshift({
+        title: `今日复习完成（${s.cards.length} 张卡 + 完赛奖）`,
+        delta: `+${s.sessionPoints}`,
+        time: "刚刚",
+        status: state.offline ? "本地预估（待同步）" : "已入账"
+      });
+    } else {
+      state.points += 2;
+      s.sessionPoints = 2;
+      state.ledger.unshift({
+        title: "当日错卡轻量巩固奖",
+        delta: "+2",
+        time: "刚刚",
+        status: state.offline ? "本地预估（待同步）" : "已入账"
+      });
+    }
+  }
+  document.getElementById("railPoints").textContent = state.points;
+  render();
+}
+
+function toggleStar(cardId, e) {
+  if (e) e.stopPropagation();
+  if (state.starredIds.has(cardId)) {
+    state.starredIds.delete(cardId);
+    showToast("已从「我的词本」移除");
+  } else {
+    state.starredIds.add(cardId);
+    showToast("已收藏到「我的词本」");
+  }
+  render();
+}
+
+function submitFeedback() {
+  const type = document.getElementById("fbType").value;
+  document.getElementById("fbNote").value = "";
+  closeModal("feedbackModal");
+  showToast(state.offline ? `已离线登记「${type}」，联网后推送给家长` : `已提交「${type}」到家长后台`);
+}
+
+function savePersonalCard() {
+  const front = document.getElementById("ncFront").value.trim();
+  const back = document.getElementById("ncBack").value.trim();
+  if (!front || !back) { showToast("请填写正面和背面内容"); return; }
+  state.personalCards.unshift({ id: "u" + Date.now(), front, back, note: "刚刚创建" });
+  document.getElementById("ncFront").value = "";
+  document.getElementById("ncBack").value = "";
+  closeModal("newCardModal");
+  showToast("已保存到「我的词本」");
+  render();
+}
+
+function redeemReward(rewardId) {
+  if (state.offline) {
+    showToast("兑换奖励需要联网校验余额，请恢复联网后再试");
+    return;
+  }
+  const r = state.rewards.find(x => x.id === rewardId);
+  if (!r) return;
+  if (state.points < r.cost) {
+    showToast(`积分还差 ${r.cost - state.points} 分，继续加油！`);
+    return;
+  }
+  state.points -= r.cost;
+  state.ledger.unshift({
+    title: `兑换申请：${r.title}`,
+    delta: `-${r.cost}`,
+    time: "刚刚",
+    status: "待家长核销"
+  });
+  document.getElementById("railPoints").textContent = state.points;
+  showToast("兑换申请已提交，等待家长核销！");
+  render();
+}
+
+// ================= RENDERERS =================
+function render() {
+  document.getElementById("railPoints").textContent = state.points;
+  const view = document.getElementById("mainView");
+  if (state.study.active) {
+    view.innerHTML = renderStudy();
+    return;
+  }
+  if (state.tab === "today") view.innerHTML = renderToday();
+  else if (state.tab === "library") view.innerHTML = renderLibrary();
+  else if (state.tab === "notebook") view.innerHTML = renderNotebook();
+  else if (state.tab === "rewards") view.innerHTML = renderRewards();
+}
+
+function renderToday() {
+  const cfg = STAGE_CONFIG[state.stagePreset];
+  const totalDemo = cfg.cards.length;
+  const done = Math.min(state.todayDone, totalDemo);
+  const pct = Math.round((done / totalDemo) * 100);
+  const dash = 238.76;
+  const offset = dash - (dash * pct) / 100;
+  const days = ["一", "二", "三", "四", "五", "六", "日"];
+
+  const enabledBooks = LIBRARY_BOOKS.filter(b => b.enabled).slice(0, 3);
+
+  return `
+    <div class="page-header">
+      <div>
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+          <span class="badge badge-chinese">${cfg.label}</span>
+          <span class="badge badge-neutral">每日上限 ${cfg.dailyLimit} 张 · 约 ${cfg.estMin} 分钟</span>
+        </div>
+        <h1 class="page-title">${cfg.greeting}</h1>
+        <p class="page-sub">先复习到期卡片，有余量再按科目轮询加入新卡（最多 ${cfg.newLimit} 张）</p>
+      </div>
+      <div class="badge badge-gold" style="padding:8px 14px; font-size:14px; cursor:pointer;" onclick="switchTab('rewards')">
+        ${icon("star", 15)} 可用积分 ${state.points}
+      </div>
+    </div>
+
+    <div class="today-grid">
+      <div class="card hero-card">
+        <div class="hero-top">
+          <div>
+            <div style="font-size:14px; font-weight:600; color:var(--text-secondary);">今日正式复习队列</div>
+            <div class="hero-metrics">
+              <div class="metric-box">
+                <div class="num">${Math.max(totalDemo - done, 0)}</div>
+                <div class="lbl">本轮待复习（演示）</div>
+              </div>
+              <div class="metric-box">
+                <div class="num" style="color:var(--c-good);">${done}</div>
+                <div class="lbl">今日已完成</div>
+              </div>
+              <div class="metric-box">
+                <div class="num" style="color:var(--c-gold);">+${done + (done >= totalDemo ? 5 : 0)}</div>
+                <div class="lbl">今日诚实积分</div>
+              </div>
+            </div>
+          </div>
+          <div class="ring-wrap">
+            <svg width="92" height="92" viewBox="0 0 92 92">
+              <circle cx="46" cy="46" r="38" fill="none" stroke="var(--bg-subtle)" stroke-width="8" />
+              <circle cx="46" cy="46" r="38" fill="none" stroke="var(--c-good)" stroke-width="8"
+                stroke-linecap="round" stroke-dasharray="${dash}" stroke-dashoffset="${offset}" />
+            </svg>
+            <div class="ring-label">${pct}%<span>今日进度</span></div>
+          </div>
+        </div>
+
+        <div class="subject-pills">
+          ${cfg.cards.map(c => `<span class="badge badge-${c.subjectKey}">${c.subject}</span>`).join("")}
+        </div>
+
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+          <button class="btn-primary" onclick="startStudy(false)">
+            ${icon("play", 16)} ${done >= totalDemo ? "再来一轮演示复习" : "开始今日复习"}
+          </button>
+          <button class="btn-soft" onclick="switchTab('library')">调整选课范围</button>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-weight:700; font-size:16px;">本周坚持进度</span>
+            <span class="badge badge-gold">达标 5 天 +20 分</span>
+          </div>
+          <p style="font-size:12.5px; color:var(--text-secondary); margin-top:6px;">
+            弹性周目标：本周任意完成 5 天即得周坚持奖，生病或出游不断签焦虑。
+          </p>
+          <div class="streak-row">
+            ${days.map((d, i) => {
+              const isDone = i < state.weekDaysDone;
+              const isToday = i === 4 && !isDone;
+              return `<div class="streak-day">
+                <div class="streak-dot ${isDone ? "done" : isToday ? "today" : ""}">${isDone ? icon("check", 16) : isToday ? "今" : ""}</div>
+                <span>周${d}</span>
+              </div>`;
+            }).join("")}
+          </div>
+        </div>
+        <div style="padding:12px 14px; background:var(--bg-paper); border-radius:12px; font-size:12.5px; color:var(--text-secondary); display:flex; align-items:flex-start; gap:8px;">
+          <span style="color:var(--c-chinese); margin-top:1px;">${icon("info", 15)}</span>
+          <span><strong>诚实复习规则</strong>：无论选「记得」「模糊」还是「忘了」，每完成 1 张正式卡均得 <strong>+1 分</strong>，放心诚实评估。</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:24px; display:flex; justify-content:space-between; align-items:center;">
+      <h2 style="font-size:16px; font-weight:700;">当前新卡来源（跨学段 / 课外）</h2>
+      <span style="font-size:12.5px; color:var(--c-chinese); cursor:pointer;" onclick="switchTab('library')">管理全部教材 →</span>
+    </div>
+    <div class="scope-list">
+      ${enabledBooks.map(b => `
+        <div class="scope-card" onclick="state.selectedBookId='${b.id}'; switchTab('library');">
+          <div class="scope-card-top">
+            <span class="badge badge-${b.subjectKey}">${b.subject}</span>
+            <span style="font-size:11.5px; color:var(--text-muted);">${b.stage} · ${b.grade}</span>
+          </div>
+          <div class="scope-title">${b.title}</div>
+          <div class="scope-meta">已发布 ${b.version} · 共 ${b.total} 张卡</div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderStudy() {
+  const s = state.study;
+  if (s.completed) {
+    return `
+      <div class="study-topbar">
+        <button class="btn-soft" onclick="exitStudy()">← 返回首页</button>
+        <span class="badge badge-good">本轮已完成</span>
+      </div>
+      <div class="study-stage">
+        <div class="card" style="max-width:560px; width:100%; text-align:center; padding:38px 32px;">
+          <div style="color:var(--c-good); margin-bottom:12px;">${icon("checkCircle", 44)}</div>
+          <h2 style="font-size:24px; font-weight:700;">${s.isReinforceRound ? "错卡巩固完成！" : "今日复习完成！"}</h2>
+          <p style="font-size:14px; color:var(--text-secondary); margin-top:8px;">
+            稳稳前进一小步，记忆已经悄悄加固。
+          </p>
+          <div style="display:flex; justify-content:center; gap:28px; margin:26px 0; padding:18px; background:var(--bg-paper); border-radius:16px;">
+            <div>
+              <div style="font-size:26px; font-weight:700;">${s.cards.length} 张</div>
+              <div style="font-size:12px; color:var(--text-secondary);">本轮完成</div>
+            </div>
+            <div>
+              <div style="font-size:26px; font-weight:700; color:var(--c-gold);">+${s.sessionPoints} 分</div>
+              <div style="font-size:12px; color:var(--text-secondary);">${state.offline ? "本地预估积分" : "已入账积分"}</div>
+            </div>
+            <div>
+              <div style="font-size:26px; font-weight:700; color:var(--c-good);">${state.weekDaysDone} / 5 天</div>
+              <div style="font-size:12px; color:var(--text-secondary);">本周坚持</div>
+            </div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            ${(!s.isReinforceRound && s.forgotCards.length > 0) ? `
+              <button class="btn-primary" style="background:var(--c-poem);" onclick="startStudy(true)">
+                轻量再过一遍刚才「忘了」的 ${s.forgotCards.length} 张卡（+2 分，不改排程）
+              </button>
+            ` : ""}
+            <button class="btn-soft" style="justify-content:center; padding:13px;" onclick="exitStudy()">回到今日首页</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const card = s.cards[s.index];
+  const pct = Math.round(((s.index) / s.cards.length) * 100);
+  const isStarred = state.starredIds.has(card.id);
+
+  let bodyHtml = "";
+  if (card.template === "word") {
+    bodyHtml = `
+      <div class="prompt-zone">
+        <div class="prompt-pinyin">${card.pinyin}</div>
+        <div class="prompt-hint">${s.flipped ? "核对汉字写法与释义" : "想一想这个词怎么写、是什么意思"}</div>
+      </div>
+      <div class="answer-divider ${s.flipped ? "" : "unflipped"}"></div>
+      <div class="answer-zone">
+        ${s.flipped ? `
+          <div class="answer-reveal">
+            <div class="ans-hanzi">${card.hanzi}</div>
+            <div class="ans-meaning">${card.meaning}</div>
+            <div class="ans-example"><strong>课文例句：</strong>${card.example}</div>
+          </div>
+        ` : `<div class="answer-placeholder"><span>点击卡片或按空格键查看答案</span></div>`}
+      </div>
+    `;
+  } else if (card.template === "poem") {
+    bodyHtml = `
+      <div class="prompt-zone compact">
+        <div style="font-size:22px; font-weight:700;">${card.title}</div>
+        <div style="font-size:13.5px; color:var(--text-secondary); margin-top:4px;">${card.author}</div>
+      </div>
+      <div class="answer-divider"></div>
+      <div class="answer-zone">
+        <div class="poem-lines" style="margin-top:0;">
+          ${card.lines.map((line, i) => {
+            const masked = !s.flipped && s.maskedLines.has(i);
+            return `<div class="poem-line ${masked ? "masked" : ""}" onclick="togglePoemLine(${i}, event)">${line}</div>`;
+          }).join("")}
+        </div>
+        ${s.flipped ? `
+          <div class="answer-reveal" style="margin-top:14px;">
+            <div class="ans-example"><strong style="color:var(--c-poem);">重点实词/注释：</strong>${card.keywordNote}</div>
+          </div>
+        ` : `<div class="prompt-hint" style="margin-top:14px;">可逐句点击揭晓，或点击下方查看全部注释</div>`}
+      </div>
+    `;
+  } else if (card.template === "english") {
+    bodyHtml = `
+      <div class="prompt-zone">
+        <div class="prompt-main">${card.zh}</div>
+        <div class="prompt-hint">${s.flipped ? "核对拼写并点听发音" : "先在脑中拼读英文单词"}</div>
+      </div>
+      <div class="answer-divider ${s.flipped ? "" : "unflipped"}"></div>
+      <div class="answer-zone">
+        ${s.flipped ? `
+          <div class="answer-reveal">
+            <div class="ans-word">${card.word}</div>
+            <div class="ans-phonetic">
+              <span>${card.pos}</span>
+              <span>${card.phonetic}</span>
+              <button class="btn-soft" style="padding:4px 10px; font-size:12px;" onclick="event.stopPropagation(); speakText('${card.word}', 'en-US')">${icon("volume", 14)} 朗读</button>
+            </div>
+            <div class="ans-example"><strong>例句：</strong>${card.example}</div>
+          </div>
+        ` : `<div class="answer-placeholder"><span>点击卡片或按空格键核对拼写与发音</span></div>`}
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      <div class="prompt-zone">
+        <div class="prompt-main" style="font-size:22px; max-width:560px;">${card.question}</div>
+        ${card.hint ? `<div class="prompt-hint">提示：${card.hint}</div>` : ""}
+      </div>
+      <div class="answer-divider ${s.flipped ? "" : "unflipped"}"></div>
+      <div class="answer-zone">
+        ${s.flipped ? `
+          <div class="answer-reveal">
+            <div class="ans-example" style="font-size:15px; color:var(--text-primary); margin-top:0;">${card.answer}</div>
+          </div>
+        ` : `<div class="answer-placeholder"><span>先组织答案要点，点击卡片核对解析</span></div>`}
+      </div>
+    `;
+  }
+
+  const speakPayload = card.template === "english" ? (s.flipped ? card.word : "") : (card.hanzi || (card.lines ? card.lines.join("") : card.question));
+  const speakLang = card.template === "english" ? "en-US" : "zh-CN";
+
+  return `
+    <div class="study-topbar">
+      <button class="btn-soft" onclick="exitStudy()">${icon("close", 15)} 结束</button>
+      <div class="study-progress-wrap">
+        <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+        <span style="font-size:13px; color:var(--text-secondary); font-weight:600;">${s.index + 1} / ${s.cards.length}</span>
+      </div>
+      <div class="study-tools">
+        ${speakPayload ? `<button class="icon-btn" title="系统 TTS 朗读" onclick="speakText('${speakPayload.replace(/'/g, "")}', '${speakLang}')">${icon("volume", 18)}</button>` : ""}
+        <button class="icon-btn ${isStarred ? "starred" : ""}" title="收藏到我的词本" onclick="toggleStar('${card.id}', event)">${icon(isStarred ? "starFilled" : "star", 18)}</button>
+        <button class="icon-btn" title="标疑 / 纠错反馈" onclick="openModal('feedbackModal')">${icon("flag", 18)}</button>
+      </div>
+    </div>
+
+    <div class="study-stage">
+      <div class="flashcard" onclick="flipCard()">
+        <div class="card-meta-bar">
+          <span class="badge badge-${card.subjectKey}">${card.subject}</span>
+          <span style="font-size:12.5px; color:var(--text-muted);">${card.meta}</span>
+        </div>
+        <div class="card-body">${bodyHtml}</div>
+        <div style="height:6px;"></div>
+      </div>
+    </div>
+
+    <div class="study-actions">
+      ${!s.flipped ? `
+        <button class="flip-btn" onclick="flipCard()">点击翻面 / 查看答案</button>
+      ` : `
+        <button class="rate-btn rate-forgot" onclick="rateCard('forgot')">
+          <span class="r-main">忘了</span>
+          <span class="r-sub">明天复测 · ${s.isReinforceRound ? "巩固" : "+1 分"}</span>
+        </button>
+        <button class="rate-btn rate-fuzzy" onclick="rateCard('fuzzy')">
+          <span class="r-main">模糊</span>
+          <span class="r-sub">2 天内再看 · ${s.isReinforceRound ? "巩固" : "+1 分"}</span>
+        </button>
+        <button class="rate-btn rate-good" onclick="rateCard('good')">
+          <span class="r-main">记得</span>
+          <span class="r-sub">3 天后复习 · ${s.isReinforceRound ? "巩固" : "+1 分"}</span>
+        </button>
+      `}
+    </div>
+    <div class="kbd-hint">Pad 外接键盘支持：Space 翻面 · 数字键 1 / 2 / 3 评分</div>
+  `;
+}
+
+function renderLibrary() {
+  const stages = ["全部", "小学", "初中", "高中", "课外拓展"];
+  const filtered = LIBRARY_BOOKS.filter(b => state.libStageFilter === "全部" || b.stage === state.libStageFilter);
+  const selected = filtered.find(b => b.id === state.selectedBookId) || filtered[0];
+
+  return `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">教材与课外专栏</h1>
+        <p class="page-sub">支持小学到高中全学段与课外拓展；开关控制「新卡来源」，临时翻看不改变复习日期</p>
+      </div>
+    </div>
+
+    <div class="stage-tabs">
+      ${stages.map(st => `
+        <button class="stage-tab ${state.libStageFilter === st ? "active" : ""}"
+          onclick="state.libStageFilter='${st}'; render();">${st}</button>
+      `).join("")}
+    </div>
+
+    <div class="lib-split">
+      <div>
+        ${filtered.map(b => `
+          <div class="book-item ${selected && selected.id === b.id ? "selected" : ""}" onclick="state.selectedBookId='${b.id}'; render();">
+            <div class="book-row">
+              <div style="display:flex; gap:6px; align-items:center;">
+                <span class="badge badge-${b.subjectKey}">${b.subject}</span>
+                <span class="badge badge-neutral">${b.stage} · ${b.grade}</span>
+              </div>
+              <div class="switch ${b.enabled ? "on" : ""}" title="是否作为今日新卡来源"
+                onclick="event.stopPropagation(); toggleBook('${b.id}')"></div>
+            </div>
+            <div style="font-weight:600; font-size:15px;">${b.title}</div>
+            <div style="font-size:12px; color:var(--text-secondary);">版本 ${b.version} · 共 ${b.total} 张卡 · ${b.enabled ? "已加入新卡来源" : "仅保留已学到期卡"}</div>
+          </div>
+        `).join("")}
+      </div>
+
+      ${selected ? `
+        <div class="card" style="padding:20px 22px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px;">
+            <div>
+              <span class="badge badge-${selected.subjectKey}">${selected.stage} · ${selected.grade}</span>
+              <h2 style="font-size:20px; margin-top:8px;">${selected.title}</h2>
+            </div>
+            <button class="btn-soft" onclick="showToast('已进入临时翻看模式（不改变正式复习日期）')">临时翻看</button>
+          </div>
+          <div style="font-size:12.5px; color:var(--text-secondary); padding:10px 12px; background:var(--bg-paper); border-radius:10px; margin-bottom:16px;">
+            弹性目录结构：校内教材按单元/课次组织，课外专栏按分组组织，家长后台可随时增改发布。
+          </div>
+          ${selected.nodes.map(n => `
+            <div style="margin-bottom:14px; border:1px solid var(--border); border-radius:14px; overflow:hidden;">
+              <div style="padding:10px 14px; background:var(--bg-subtle); font-weight:600; font-size:13.5px;">${n.name}</div>
+              ${n.cards.map(c => `
+                <div class="lesson-card-row">
+                  <span style="font-size:14.5px; font-weight:500;">${c}</span>
+                  <span class="badge badge-neutral">已入库</span>
+                </div>
+              `).join("")}
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
+    </div>
+  `;
+}
+
+function toggleBook(id) {
+  const b = LIBRARY_BOOKS.find(x => x.id === id);
+  if (!b) return;
+  b.enabled = !b.enabled;
+  showToast(b.enabled ? `已开启「${b.title}」的新卡来源` : `已暂停「${b.title}」的新卡（已学卡片继续到期复习）`);
+  render();
+}
+
+function renderNotebook() {
+  return `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">我的词本</h1>
+        <p class="page-sub">个人收藏的重点卡与自建卡片，只影响本人账号，支持离线编辑同步</p>
+      </div>
+      <button class="btn-primary" style="padding:11px 20px; font-size:14px;" onclick="openModal('newCardModal')">+ 新建个人卡</button>
+    </div>
+
+    <div class="card" style="padding:8px 22px;">
+      ${state.personalCards.map(c => `
+        <div class="lesson-card-row" style="align-items:flex-start; padding:16px 0;">
+          <div>
+            <div style="font-size:16px; font-weight:700;">${c.front}</div>
+            <div style="font-size:14px; color:var(--text-primary); margin-top:6px; line-height:1.6;">${c.back}</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:6px; display:flex; align-items:center; gap:5px;">${icon("edit", 13)} 个人备注：${c.note}</div>
+          </div>
+          <span class="badge badge-neutral">个人卡</span>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderRewards() {
+  return `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">家庭积分屋</h1>
+        <p class="page-sub">诚实完成复习即可稳定攒分；兑换申请由家长在后台确认核销</p>
+      </div>
+    </div>
+
+    <div class="today-grid">
+      <div class="card" style="display:flex; align-items:center; justify-content:space-between;">
+        <div>
+          <div style="font-size:13px; color:var(--text-secondary);">当前可用积分</div>
+          <div style="font-size:44px; font-weight:800; color:var(--c-gold); line-height:1.15; margin:6px 0; display:flex; align-items:center; gap:10px;">${icon("star", 34)} ${state.points}</div>
+          <div style="font-size:12.5px; color:var(--text-secondary);">每日正式卡 +1 分 · 完赛 +5 分 · 周达标 5 天 +20 分</div>
+        </div>
+        <div class="badge badge-gold" style="padding:8px 14px; font-size:13px;">本周已坚持 ${state.weekDaysDone} / 5 天</div>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:center;">
+        <div style="font-weight:700; font-size:15px; margin-bottom:6px;">家长后台可灵活配置</div>
+        <p style="font-size:13px; color:var(--text-secondary); line-height:1.6;">
+          所有奖励名称、所需积分、每周兑换次数限制均由家长自定义；若线下取消兑换，家长点击「退回」即可原路返还积分。
+        </p>
+      </div>
+    </div>
+
+    <h2 style="font-size:16px; font-weight:700; margin-top:24px;">家庭奖励清单</h2>
+    <div class="rewards-grid">
+      ${state.rewards.map(r => `
+        <div class="reward-card">
+          <div style="display:flex; align-items:center; gap:14px;">
+            <div class="reward-icon" style="color:var(--c-gold);">${icon(r.icon, 22)}</div>
+            <div>
+              <div style="font-weight:600; font-size:15px;">${r.title}</div>
+              <div style="font-size:12px; color:var(--text-secondary); margin-top:3px;">${r.limit}</div>
+            </div>
+          </div>
+          <button class="btn-soft" style="background:var(--c-gold-bg); color:var(--c-gold); border-color:transparent; font-weight:700;"
+            onclick="redeemReward('${r.id}')">${icon("star", 14)} ${r.cost} 兑换</button>
+        </div>
+      `).join("")}
+    </div>
+
+    <h2 style="font-size:16px; font-weight:700; margin:24px 0 12px;">最近积分流水（幂等账本）</h2>
+    <div class="card" style="padding:8px 22px;">
+      ${state.ledger.map(l => `
+        <div class="ledger-item">
+          <div>
+            <div style="font-weight:500;">${l.title}</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${l.time} · ${l.status}</div>
+          </div>
+          <div style="font-weight:700; font-size:15px; color:${l.delta.startsWith("+") ? "var(--c-good)" : "var(--c-gold)"};">${l.delta}</div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+// Keyboard shortcuts for Pad + external keyboard
+document.addEventListener("keydown", (e) => {
+  if (!state.study.active || state.study.completed) return;
+  if (document.querySelector(".modal-backdrop.open")) return;
+  if (e.code === "Space") { e.preventDefault(); flipCard(); }
+  if (state.study.flipped) {
+    if (e.key === "1") rateCard("forgot");
+    if (e.key === "2") rateCard("fuzzy");
+    if (e.key === "3") rateCard("good");
+  }
+});
+
+// Hydrate static nav icons & theme button
+document.querySelectorAll("[data-icon]").forEach(el => {
+  const size = Number(el.dataset.size || 20);
+  el.innerHTML = icon(el.dataset.icon, size);
+});
+updateThemeBtn();
+render();
+</script>
+</body>
+</html>

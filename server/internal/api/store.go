@@ -70,14 +70,14 @@ func Open(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	if version > 2 {
+	if version > 4 {
 		db.Close()
 		return nil, errors.New("database schema newer than application")
 	}
 	for _, migration := range []struct {
 		version int
 		name    string
-	}{{1, "001_accounts.sql"}, {2, "002_progress.sql"}} {
+	}{{1, "001_accounts.sql"}, {2, "002_progress.sql"}, {3, "003_alibaba_oauth.sql"}, {4, "004_learning.sql"}} {
 		if version >= migration.version {
 			continue
 		}
@@ -114,6 +114,17 @@ func Open(path string) (*sql.DB, error) {
 // CreateUser is an operator-only bootstrap. It never exposes an unauthenticated HTTP bypass.
 // mustChange marks the password as initial so the first login has to change it.
 func CreateUser(ctx context.Context, db *sql.DB, identifier, password string, mustChange bool) error {
+	return CreateUserWithRole(ctx, db, identifier, password, mustChange, "student")
+}
+
+// CreateUserWithRole creates an account with an explicit role ("student" or "parent").
+func CreateUserWithRole(ctx context.Context, db *sql.DB, identifier, password string, mustChange bool, role string) error {
+	if role == "" {
+		role = "student"
+	}
+	if role != "student" && role != "parent" {
+		return errors.New("role must be 'student' or 'parent'")
+	}
 	kind, value, err := normalize(identifier)
 	if err != nil {
 		return err
@@ -127,11 +138,31 @@ func CreateUser(ctx context.Context, db *sql.DB, identifier, password string, mu
 	}
 	defer tx.Rollback()
 	id := randomToken()
-	if _, err = tx.ExecContext(ctx, `INSERT INTO users(id,password_hash,created_at,must_change_password) VALUES(?,?,?,?)`, id, hashPassword(password), time.Now().Unix(), mustChange); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO users(id,password_hash,created_at,must_change_password,role) VALUES(?,?,?,?,?)`, id, hashPassword(password), time.Now().Unix(), mustChange, role); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO user_identities(user_id,kind,normalized_value,verified_at) VALUES(?,?,?,?)`, id, kind, value, time.Now().Unix()); err != nil {
 		return fmt.Errorf("create identity: %w", err)
 	}
 	return tx.Commit()
+}
+
+// SetUserRole updates an existing account's role ("student" or "parent") by email/phone identifier.
+func SetUserRole(ctx context.Context, db *sql.DB, identifier, role string) error {
+	if role != "student" && role != "parent" {
+		return errors.New("role must be 'student' or 'parent'")
+	}
+	_, value, err := normalize(identifier)
+	if err != nil {
+		return err
+	}
+	res, err := db.ExecContext(ctx, `UPDATE users SET role=? WHERE id=(SELECT user_id FROM user_identities WHERE normalized_value=?)`, role, value)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n != 1 {
+		return errors.New("user not found for identifier")
+	}
+	return nil
 }

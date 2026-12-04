@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Review 家长内容后台</title>
+  <link rel="stylesheet" href="./styles/tokens.css?v=1" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">R</span>
+      <span>Review 家长内容后台</span>
+      <span class="badge badge-neutral">MVP</span>
+    </div>
+    <div id="userBar" class="hidden" style="display:flex;align-items:center;gap:12px;">
+      <span id="userLabel" style="font-size:13.5px;color:var(--text-secondary);"></span>
+      <button class="btn btn-soft" id="seedBtn" type="button">初始化示例教材</button>
+      <button class="btn btn-soft" id="logoutBtn" type="button">退出登录</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="flashBox" class="notice hidden"></div>
+
+    <!-- Login View (Bearer token kept in memory only, never localStorage) -->
+    <section id="loginView" class="card" style="max-width:440px;margin:48px auto;">
+      <h1 style="font-size:22px;margin-bottom:6px;">家长登录</h1>
+      <p style="font-size:13.5px;color:var(--text-secondary);margin-bottom:20px;">
+        仅限 <code>parent</code> 角色账号登录。登录态仅保存在当前标签页内存中，关闭页面自动清除。
+      </p>
+      <form id="loginForm">
+        <div class="field">
+          <label for="apiBase">API 地址（同域留空）</label>
+          <input id="apiBase" type="text" placeholder="默认当前域名，本地可填 http://127.0.0.1:3108" />
+        </div>
+        <div class="field">
+          <label for="identifier">邮箱或手机号</label>
+          <input id="identifier" type="text" required placeholder="parent@example.com" />
+        </div>
+        <div class="field">
+          <label for="password">密码</label>
+          <input id="password" type="password" required />
+        </div>
+        <button class="btn btn-primary" type="submit" style="width:100%;height:46px;">登录后台</button>
+      </form>
+    </section>
+
+    <!-- Admin Workspace -->
+    <section id="adminView" class="hidden">
+      <div class="grid-2">
+        <!-- Left: Textbooks list + Create Textbook -->
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h2 style="font-size:16px;">教材与课外专栏</h2>
+            <button class="btn btn-primary" id="toggleCreateBookBtn" type="button" style="min-height:34px;padding:0 12px;font-size:13px;">新建教材</button>
+          </div>
+
+          <form id="createBookForm" class="card hidden" style="margin-bottom:14px;padding:16px;">
+            <div class="field">
+              <label>科目</label>
+              <select id="bookSubject">
+                <option value="chinese">语文字词</option>
+                <option value="poem">古诗文</option>
+                <option value="english">英语单词</option>
+                <option value="extra">课外拓展</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>学段</label>
+              <select id="bookStage">
+                <option value="primary">小学</option>
+                <option value="junior" selected>初中</option>
+                <option value="senior">高中</option>
+                <option value="extra">课外拓展</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>年级 / 标签</label>
+              <input id="bookGrade" placeholder="如：八年级上 / 四年级下 / 课外" />
+            </div>
+            <div class="field">
+              <label>教材名称</label>
+              <input id="bookTitle" required placeholder="如：人教版语文八年级上·读读写写" />
+            </div>
+            <button class="btn btn-primary" type="submit" style="width:100%;">保存草稿</button>
+          </form>
+
+          <div id="bookList"></div>
+        </div>
+
+        <!-- Right: Draft Editor & Publish -->
+        <div id="editorPane" class="card">
+          <p style="color:var(--text-secondary);">请在左侧选择一本教材，或点击右上角「初始化示例教材」快速创建首版内容。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js?v=1"></script>
+</body>
+</html>

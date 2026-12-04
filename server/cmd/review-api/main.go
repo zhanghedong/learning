@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"review/server/internal/api"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -26,11 +28,21 @@ func run() error {
 	defer db.Close()
 	if len(os.Args) > 1 && os.Args[1] == "create-user" {
 		mustChange := os.Getenv("REVIEW_BOOTSTRAP_MUST_CHANGE") != "0"
-		err = api.CreateUser(context.Background(), db, os.Getenv("REVIEW_BOOTSTRAP_IDENTIFIER"), os.Getenv("REVIEW_BOOTSTRAP_PASSWORD"), mustChange)
+		role := env("REVIEW_BOOTSTRAP_ROLE", "student")
+		err = api.CreateUserWithRole(context.Background(), db, os.Getenv("REVIEW_BOOTSTRAP_IDENTIFIER"), os.Getenv("REVIEW_BOOTSTRAP_PASSWORD"), mustChange, role)
 		if err == nil && mustChange {
-			slog.Info("account created; password change required on first login")
+			slog.Info("account created; password change required on first login", "role", role)
 		} else if err == nil {
-			slog.Info("account created")
+			slog.Info("account created", "role", role)
+		}
+		return err
+	}
+	if len(os.Args) > 1 && os.Args[1] == "set-role" {
+		if len(os.Args) != 4 {
+			return errors.New("usage: review-api set-role IDENTIFIER parent|student")
+		}
+		if err = api.SetUserRole(context.Background(), db, os.Args[2], os.Args[3]); err == nil {
+			slog.Info("account role updated", "role", os.Args[3])
 		}
 		return err
 	}
@@ -41,6 +53,19 @@ func run() error {
 		return api.Backup(context.Background(), db, os.Args[2])
 	}
 	config := api.Config{CodeSecret: os.Getenv("REVIEW_CODE_SECRET")}
+	if os.Getenv("ALIBABA_APP_KEY") != "" {
+		key, e := base64.StdEncoding.DecodeString(os.Getenv("ALIBABA_TOKEN_KEY"))
+		if e != nil {
+			return errors.New("invalid ALIBABA_TOKEN_KEY base64")
+		}
+		var users []string
+		for _, id := range strings.Split(os.Getenv("ALIBABA_ALLOWED_USER_IDS"), ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				users = append(users, id)
+			}
+		}
+		config.Alibaba = &api.AlibabaConfig{AppKey: os.Getenv("ALIBABA_APP_KEY"), AppSecret: os.Getenv("ALIBABA_APP_SECRET"), CallbackURL: os.Getenv("ALIBABA_CALLBACK_URL"), Key: key, AllowedUsers: users}
+	}
 	if address := os.Getenv("REVIEW_SMTP_ADDR"); address != "" {
 		if os.Getenv("REVIEW_SMTP_FROM") == "" {
 			return errors.New("REVIEW_SMTP_FROM required")

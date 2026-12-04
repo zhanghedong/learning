@@ -1,0 +1,125 @@
+import { request } from './client';
+import type { CardState, LearnerSettings, ReviewRating } from '../domain/srs';
+
+export interface RemoteSubject {
+  id: string;
+  name: string;
+  colorKey: string;
+  iconName: string;
+  sortOrder: number;
+}
+
+export interface RemoteTextbookSummary {
+  id: string;
+  subjectId: string;
+  stage: 'primary' | 'junior' | 'senior' | 'extra';
+  gradeLabel: string;
+  publisher: string;
+  title: string;
+  description: string;
+  publishedVersion: number;
+  status: string;
+  cardCount: number;
+  sha256: string;
+  updatedAt: string;
+}
+
+export interface RemoteNode {
+  id: string;
+  textbookId: string;
+  parentId?: string | null;
+  title: string;
+  sortOrder: number;
+}
+
+export interface RemoteCard {
+  id: string;
+  itemId: string;
+  textbookId: string;
+  nodeId: string;
+  templateType: 'word' | 'poem' | 'english' | 'qa';
+  cardType: string;
+  prompt: Record<string, unknown>;
+  answer: Record<string, unknown>;
+  sortOrder: number;
+  archived: boolean;
+}
+
+export interface TextbookSnapshotResponse {
+  textbookId: string;
+  version: number;
+  sha256: string;
+  publishedAt: string;
+  snapshot: {
+    textbook: RemoteTextbookSummary;
+    version: number;
+    nodes: RemoteNode[];
+    cards: RemoteCard[];
+  };
+}
+
+export interface ReviewEventPayload {
+  eventId: string;
+  cardId: string;
+  rating: ReviewRating;
+  reviewedOn: string;
+  baseStateVersion: number;
+}
+
+export interface ReviewEventOutcome {
+  eventId: string;
+  cardId: string;
+  outcome: 'applied' | 'duplicate' | 'conflict_practice' | 'archived';
+  archived?: boolean;
+  cardState?: CardState;
+}
+
+export function fetchLearningCatalog(base: string, token: string) {
+  return request<{ subjects: RemoteSubject[]; textbooks: RemoteTextbookSummary[] }>(
+    base,
+    '/learning/catalog',
+    undefined,
+    token,
+    { method: 'GET' },
+  );
+}
+
+export function fetchLearningContent(base: string, token: string, textbookId: string, version?: number) {
+  const qs = version
+    ? `?textbookId=${encodeURIComponent(textbookId)}&version=${version}`
+    : `?textbookId=${encodeURIComponent(textbookId)}`;
+  return request<TextbookSnapshotResponse>(base, `/learning/content${qs}`, undefined, token, { method: 'GET' });
+}
+
+export function fetchLearningState(base: string, token: string, sinceSeq = 0) {
+  return request<{ settings: LearnerSettings; states: CardState[]; latestSeq: number }>(
+    base,
+    `/learning/state?since_seq=${sinceSeq}`,
+    undefined,
+    token,
+    { method: 'GET' },
+  );
+}
+
+export function saveLearningSettings(base: string, token: string, settings: LearnerSettings) {
+  return request<LearnerSettings>(base, '/learning/settings', settings, token, { method: 'PUT' });
+}
+
+export async function submitLearningReviews(base: string, token: string, events: ReviewEventPayload[]) {
+  const results: ReviewEventOutcome[] = [];
+  let latestSeq = 0;
+  // Chunk to <=100 events per request (respecting 256 KiB server limit)
+  for (let i = 0; i < events.length; i += 100) {
+    const chunk = events.slice(i, i + 100);
+    const res = await request<{ results: ReviewEventOutcome[]; latestSeq: number }>(
+      base,
+      '/learning/reviews',
+      { events: chunk },
+      token,
+      { method: 'POST' },
+    );
+    results.push(...res.results);
+    if (res.latestSeq > latestSeq) latestSeq = res.latestSeq;
+  }
+  return { results, latestSeq };
+}

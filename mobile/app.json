@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Review",
+    "slug": "review-mobile",
+    "version": "0.1.0",
+    "scheme": "review",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "isTabletOnly": false,
+      "bundleIdentifier": "me.studynote.review",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
+      }
+    },
+    "android": {
+      "package": "me.studynote.review",
+      "adaptiveIcon": {
+        "backgroundColor": "#F7F4ED"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
