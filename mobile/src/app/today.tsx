@@ -117,7 +117,7 @@ const STARTER_CARDS: LocalCard[] = [
 const NAV_ITEMS: FloatingNavItem<MainTab>[] = [
   { key: 'today', label: '今日复习', icon: 'sun' },
   { key: 'library', label: '教材课外', icon: 'book' },
-  { key: 'notebook', label: '我的词本', icon: 'notebook' },
+  // 暂隐藏「我的词本」，后续需要时恢复：{ key: 'notebook', label: '我的词本', icon: 'notebook' },
   { key: 'rewards', label: '积分屋', icon: 'award' },
 ];
 
