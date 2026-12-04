@@ -32,6 +32,7 @@ import {
 } from '../api/learningApi';
 import { useAuth } from '../auth/AuthProvider';
 import { FlatIcon } from '../components/FlatIcon';
+import { FloatingNav, type FloatingNavItem } from '../components/FloatingNav';
 import {
   buildDailyQueue,
   previewRatingSubtitles,
@@ -109,6 +110,13 @@ const STARTER_CARDS: LocalCard[] = [
     prompt: { zh: '出发，启程（短语）', meta: '课外 · 新概念英语2 · Lesson 12' },
     answer: { word: 'set out', phonetic: '/set aʊt/', pos: 'phr. v.', example: 'He will set out on a long journey across the Atlantic.' },
   },
+];
+
+const NAV_ITEMS: FloatingNavItem<MainTab>[] = [
+  { key: 'today', label: '今日复习', icon: 'sun' },
+  { key: 'library', label: '教材课外', icon: 'book' },
+  { key: 'notebook', label: '我的词本', icon: 'notebook' },
+  { key: 'rewards', label: '积分屋', icon: 'award' },
 ];
 
 export default function TodayScreen() {
@@ -744,73 +752,96 @@ export default function TodayScreen() {
     );
   }
 
-  // ================= MAIN SHELL (PAD RAIL / PORTRAIT & PHONE TAB) =================
+  // ================= MAIN SHELL (FLOATING PILL NAV) =================
   const filteredBooks = activeBooks.filter((b) => stageFilter === 'all' || b.stage === stageFilter);
   const selectedBook = filteredBooks.find((b) => b.id === selectedBookId) ?? filteredBooks[0];
   const selectedBookNodes = selectedBook ? activeNodes.filter((n) => n.textbookId === selectedBook.id) : [];
 
-  const NavContent = (
-    <View style={[isLandscapePad ? styles.navRail : styles.navBottom, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-      {isLandscapePad && (
-        <View style={styles.brandMark}>
-          <Text style={styles.brandMarkText}>R</Text>
+  const handleTabSelect = (nextTab: MainTab) => {
+    setTab(nextTab);
+    if (nextTab === 'rewards' && auth.session && auth.base) {
+      fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined);
+    }
+  };
+
+  const UtilityBar = (
+    <View style={styles.utilityRow}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={[styles.brandMini, { backgroundColor: theme.subjectChinese }]}>
+          <Text style={styles.brandMiniText}>R</Text>
         </View>
-      )}
-      <Pressable
-        style={[styles.navItem, tab === 'today' && styles.navItemActive]}
-        onPress={() => setTab('today')}
-      >
-        <FlatIcon name="sun" size={20} color={tab === 'today' ? colors.subjectChinese : colors.textSecondary} />
-        <Text style={[styles.navLabel, tab === 'today' && styles.navLabelActive]}>今日复习</Text>
-      </Pressable>
-      <Pressable
-        style={[styles.navItem, tab === 'library' && styles.navItemActive]}
-        onPress={() => setTab('library')}
-      >
-        <FlatIcon name="book" size={20} color={tab === 'library' ? theme.subjectChinese : theme.textSecondary} />
-        <Text style={[styles.navLabel, tab === 'library' && styles.navLabelActive]}>教材课外</Text>
-      </Pressable>
-      <Pressable
-        style={[styles.navItem, tab === 'notebook' && styles.navItemActive]}
-        onPress={() => setTab('notebook')}
-      >
-        <FlatIcon name="notebook" size={20} color={tab === 'notebook' ? theme.subjectChinese : theme.textSecondary} />
-        <Text style={[styles.navLabel, tab === 'notebook' && styles.navLabelActive]}>我的词本</Text>
-      </Pressable>
-      <Pressable
-        style={[styles.navItem, tab === 'rewards' && styles.navItemActive]}
-        onPress={() => {
-          setTab('rewards');
-          if (auth.session && auth.base) {
-            fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined);
-          }
-        }}
-      >
-        <FlatIcon name="award" size={20} color={tab === 'rewards' ? theme.subjectChinese : theme.textSecondary} />
-        <Text style={[styles.navLabel, tab === 'rewards' && styles.navLabelActive]}>积分屋</Text>
-      </Pressable>
-      <Pressable style={styles.navItem} onPress={() => setThemeMode((m) => (m === 'light' ? 'dark' : 'light'))}>
-        <FlatIcon name={themeMode === 'light' ? 'moon' : 'sun'} size={20} color={theme.textSecondary} />
-        <Text style={styles.navLabel}>{themeMode === 'light' ? '深色' : '浅色'}</Text>
-      </Pressable>
-      <Pressable style={styles.navItem} onPress={() => router.push('/account')}>
-        <FlatIcon name="user" size={20} color={theme.textSecondary} />
-        <Text style={styles.navLabel}>账号</Text>
-      </Pressable>
+        <Text style={{ fontSize: 15, fontWeight: '700', color: theme.textPrimary, letterSpacing: 0.3 }}>Review</Text>
+        {auth.session && (
+          <View
+            style={[
+              styles.badge,
+              { backgroundColor: syncBadge === 'offline' ? theme.stateFuzzyBg : theme.stateGoodBg },
+            ]}
+          >
+            <Text style={{ color: syncBadge === 'offline' ? theme.stateFuzzy : theme.stateGood, fontSize: 11.5, fontWeight: '600' }}>
+              {syncing
+                ? '自动同步中…'
+                : syncBadge === 'offline'
+                  ? `离线${pendingOutbox > 0 ? ` · 待传 ${pendingOutbox}` : ''}`
+                  : '已自动同步'}
+            </Text>
+          </View>
+        )}
+      </View>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable
+          style={[styles.badge, { backgroundColor: theme.accentGoldBg, paddingVertical: 8, paddingHorizontal: 14 }]}
+          onPress={() => handleTabSelect('rewards')}
+        >
+          <Text style={{ color: theme.accentGold, fontSize: 13, fontWeight: '700' }}>
+            可用积分 {rewardsData?.balance ?? queueInfo.doneToday}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityLabel="切换深浅色主题"
+          style={[styles.utilIconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+          onPress={() => setThemeMode((m) => (m === 'light' ? 'dark' : 'light'))}
+        >
+          <FlatIcon name={themeMode === 'light' ? 'moon' : 'sun'} size={18} color={theme.textSecondary} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel="账号设置"
+          style={[styles.utilIconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+          onPress={() => router.push('/account')}
+        >
+          <FlatIcon name="user" size={18} color={theme.textSecondary} />
+        </Pressable>
+      </View>
     </View>
   );
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
-      <View style={[styles.shell, !isLandscapePad && { flexDirection: 'column-reverse' }]}>
-        {NavContent}
+      <View style={[styles.shell, !isLandscapePad && { flexDirection: 'column' }]}>
+        {isLandscapePad && (
+          <FloatingNav
+            items={NAV_ITEMS}
+            activeKey={tab}
+            onSelect={handleTabSelect}
+            orientation="vertical"
+            theme={theme}
+          />
+        )}
+
         <ScrollView
           style={styles.main}
-          contentContainerStyle={[styles.mainInner, isPhone && { padding: 16 }]}
+          contentContainerStyle={[
+            styles.mainInner,
+            isPhone && { paddingHorizontal: 18, paddingTop: 14 },
+            !isLandscapePad && { paddingBottom: 112 },
+          ]}
         >
+          {UtilityBar}
+
           {Boolean(statusMsg) && (
-            <View style={styles.statusBanner}>
-              <Text style={styles.statusBannerText}>{statusMsg}</Text>
+            <View style={[styles.statusBanner, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+              <Text style={[styles.statusBannerText, { color: theme.textSecondary }]}>{statusMsg}</Text>
             </View>
           )}
 
@@ -841,42 +872,6 @@ export default function TodayScreen() {
                   <Text style={[styles.pageSub, { color: theme.textSecondary }]}>
                     先复习到期卡片，有余量再按科目轮询加入新卡（最多 {settings.newLimit} 张）
                   </Text>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-                  <Pressable
-                    style={[styles.badge, { backgroundColor: theme.accentGoldBg, paddingVertical: 8, paddingHorizontal: 14 }]}
-                    onPress={() => setTab('rewards')}
-                  >
-                    <Text style={{ color: theme.accentGold, fontSize: 13.5, fontWeight: '700' }}>
-                      可用积分 {rewardsData?.balance ?? queueInfo.doneToday}
-                    </Text>
-                  </Pressable>
-                  {auth.session && (
-                    <View
-                      style={[
-                        styles.badge,
-                        {
-                          backgroundColor: syncBadge === 'offline' ? theme.stateFuzzyBg : theme.stateGoodBg,
-                          paddingVertical: 8,
-                          paddingHorizontal: 12,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          color: syncBadge === 'offline' ? theme.stateFuzzy : theme.stateGood,
-                          fontSize: 12.5,
-                          fontWeight: '600',
-                        }}
-                      >
-                        {syncing
-                          ? '自动同步中…'
-                          : syncBadge === 'offline'
-                            ? `离线模式${pendingOutbox > 0 ? ` · 待传 ${pendingOutbox}` : ''}`
-                            : '已自动同步'}
-                      </Text>
-                    </View>
-                  )}
                 </View>
               </View>
 
@@ -1170,6 +1165,17 @@ export default function TodayScreen() {
             </View>
           )}
         </ScrollView>
+
+        {!isLandscapePad && (
+          <FloatingNav
+            items={NAV_ITEMS}
+            activeKey={tab}
+            onSelect={handleTabSelect}
+            orientation="horizontal"
+            theme={theme}
+            compact={isPhone}
+          />
+        )}
       </View>
 
       {/* Read-only Temporary Card Preview Modal (does NOT change SRS schedule) */}
@@ -1252,10 +1258,33 @@ const styles = StyleSheet.create({
   navLabelActive: { color: colors.subjectChinese, fontWeight: '600' },
 
   main: { flex: 1 },
-  mainInner: { padding: 28, maxWidth: 1080, width: '100%', alignSelf: 'center' },
+  mainInner: { paddingHorizontal: 32, paddingTop: 22, paddingBottom: 40, maxWidth: 1060, width: '100%', alignSelf: 'center' },
+  utilityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 22,
+    gap: 12,
+  },
+  brandMini: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandMiniText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  utilIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
-  pageTitle: { fontSize: 26, fontWeight: '700', color: colors.textPrimary },
-  pageSub: { fontSize: 13.5, color: colors.textSecondary, marginTop: 4 },
+  pageTitle: { fontSize: 28, fontWeight: '700', color: colors.textPrimary, letterSpacing: -0.3 },
+  pageSub: { fontSize: 14, color: colors.textSecondary, marginTop: 6, lineHeight: 20 },
   sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginBottom: 6 },
   bodyText: { fontSize: 14.5, color: colors.textSecondary, lineHeight: 22 },
 
@@ -1263,10 +1292,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgSurface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radii.sm,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginBottom: 16,
+    borderRadius: radii.md,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    marginBottom: 18,
   },
   statusBannerText: { fontSize: 13, color: colors.textSecondary },
 
@@ -1275,7 +1304,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radii.xl,
-    padding: spacing.xxl,
+    padding: 26,
+    shadowColor: '#23262B',
+    shadowOpacity: 0.04,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
   },
   metricsRow: { flexDirection: 'row', gap: 28, flexWrap: 'wrap' },
   metricItem: { minWidth: 88 },
