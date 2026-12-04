@@ -2,7 +2,9 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   AppState,
+  Easing,
   Modal,
   Pressable,
   ScrollView,
@@ -128,6 +130,9 @@ export default function TodayScreen() {
   const isPhone = layout === 'phone';
 
   const [tab, setTab] = useState<MainTab>('today');
+  const prevTabIdxRef = useRef(0);
+  const tabOpacity = useRef(new Animated.Value(1)).current;
+  const tabShift = useRef(new Animated.Value(0)).current;
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const theme = getThemeColors(themeMode);
   const [stageFilter, setStageFilter] = useState<StageFilter>('all');
@@ -807,7 +812,31 @@ export default function TodayScreen() {
   const selectedBookNodes = selectedBook ? activeNodes.filter((n) => n.textbookId === selectedBook.id) : [];
 
   const handleTabSelect = (nextTab: MainTab) => {
+    if (nextTab === tab) return;
+    const nextIdx = NAV_ITEMS.findIndex((i) => i.key === nextTab);
+    const dir = nextIdx >= prevTabIdxRef.current ? 1 : -1;
+    prevTabIdxRef.current = nextIdx;
+
+    tabOpacity.setValue(0.2);
+    tabShift.setValue(dir * 14);
     setTab(nextTab);
+
+    Animated.parallel([
+      Animated.timing(tabOpacity, {
+        toValue: 1,
+        duration: 190,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(tabShift, {
+        toValue: 0,
+        damping: 22,
+        stiffness: 240,
+        mass: 0.8,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
     if (nextTab === 'rewards' && auth.session && auth.base) {
       fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined);
     }
@@ -894,6 +923,12 @@ export default function TodayScreen() {
             </View>
           )}
 
+          <Animated.View
+            style={{
+              opacity: tabOpacity,
+              transform: [isLandscapePad ? { translateY: tabShift } : { translateX: tabShift }],
+            }}
+          >
           {loading ? (
             <ActivityIndicator size="large" color={theme.subjectChinese} style={{ marginTop: 60 }} />
           ) : tab === 'today' ? (
@@ -1236,6 +1271,7 @@ export default function TodayScreen() {
               </View>
             </View>
           )}
+          </Animated.View>
         </ScrollView>
 
         {!isLandscapePad && (
