@@ -957,31 +957,31 @@ export default function TodayScreen() {
                   <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                     {queueInfo.queue.length > 0 ? (
                       <>
-                        <Pressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => startSession(false)}>
+                        <Pressable style={[styles.heroActionBtn, { backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]} onPress={() => startSession(false)}>
                           <FlatIcon name="play" size={16} color="#FFFFFF" />
-                          <Text style={styles.btnPrimaryText}>开始今日复习</Text>
+                          <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>开始今日复习</Text>
                         </Pressable>
-                        <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setTab('library')}>
-                          <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>调整选课范围</Text>
+                        <Pressable style={[styles.heroActionBtn, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setTab('library')}>
+                          <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>调整选课范围</Text>
                         </Pressable>
                       </>
                     ) : activeCards.length === 0 ? (
-                      <Pressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => setTab('library')}>
-                        <Text style={styles.btnPrimaryText}>去选择教材</Text>
+                      <Pressable style={[styles.heroActionBtn, { backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]} onPress={() => setTab('library')}>
+                        <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>去选择教材</Text>
                       </Pressable>
                     ) : (
                       <>
-                        <View style={[styles.donePillBtn, { backgroundColor: theme.stateGoodBg, borderColor: theme.stateGoodBorder }]}>
+                        <View style={[styles.heroActionBtn, { backgroundColor: theme.stateGoodBg, borderColor: theme.stateGoodBorder }]}>
                           <FlatIcon name="check" size={16} color={theme.stateGood} />
-                          <Text style={{ color: theme.stateGood, fontSize: 15, fontWeight: '700' }}>今日目标已完成</Text>
+                          <Text style={[styles.heroActionText, { color: theme.stateGood }]}>今日目标已完成</Text>
                         </View>
                         {unlearnedAvailableCount > 0 && (
-                          <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={handleAddExtraNewCards}>
-                            <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>加学 5 张新卡</Text>
+                          <Pressable style={[styles.heroActionBtn, { backgroundColor: theme.subjectChineseBg, borderColor: theme.border }]} onPress={handleAddExtraNewCards}>
+                            <Text style={[styles.heroActionText, { color: theme.subjectChinese }]}>加学 5 张新卡</Text>
                           </Pressable>
                         )}
-                        <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={handleFreePractice}>
-                          <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>自由巩固一轮（不改排程）</Text>
+                        <Pressable style={[styles.heroActionBtn, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={handleFreePractice}>
+                          <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>自由巩固一轮</Text>
                         </Pressable>
                       </>
                     )}
@@ -1411,15 +1411,18 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   btnSoftText: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '500' },
-  donePillBtn: {
+  heroActionBtn: {
     height: 48,
+    minWidth: 136,
     paddingHorizontal: 20,
     borderRadius: radii.md,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
   },
+  heroActionText: { fontSize: 15, fontWeight: '600' },
   iconBtn: {
     width: 42,
     height: 42,
