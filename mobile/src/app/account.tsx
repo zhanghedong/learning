@@ -11,7 +11,6 @@ type Mode = 'login' | 'register' | 'reset';
 export default function Account() {
   const router = useRouter();
   const auth = useAuth();
-  const [server, setServer] = useState(auth.base);
   const [mode, setMode] = useState<Mode>('login');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -19,10 +18,6 @@ export default function Account() {
   const [code, setCode] = useState('');
   const [challenge, setChallenge] = useState<{ id: string; identifier: string; purpose: string } | null>(null);
   const [cooldown, setCooldown] = useState(0);
-
-  useEffect(() => {
-    setServer(auth.base);
-  }, [auth.base]);
 
   useEffect(() => {
     if (!cooldown) return;
@@ -73,8 +68,14 @@ export default function Account() {
             </Pressable>
           </View>
 
-          <Text style={styles.title}>账号与连接</Text>
-          <Text style={styles.sub}>登录后将自动在后台同步教材、复习进度、个人词本与积分，无需手动点击同步。</Text>
+          <Text style={styles.title}>账号</Text>
+          <Text style={styles.sub}>登录后将自动在后台同步教材、复习进度、个人词本与积分，无需手动配置服务器或点击同步。</Text>
+
+          <View style={styles.serverPill}>
+            <Text style={styles.serverPillText}>
+              {auth.base.startsWith('http://127.0.0.1') ? '本地开发服务' : '线上服务'} · {auth.base}
+            </Text>
+          </View>
 
           {!auth.ready && <Text style={styles.sub}>正在读取本地账号…</Text>}
           {!!auth.error && (
@@ -87,34 +88,6 @@ export default function Account() {
               <Text style={{ color: colors.stateGood, fontSize: 13.5 }}>{auth.notice}</Text>
             </View>
           )}
-
-          {/* Server Configuration */}
-          <View style={styles.card}>
-            <Text style={styles.heading}>服务器地址</Text>
-            <TextInput
-              accessibilityLabel="服务器地址"
-              value={server}
-              onChangeText={setServer}
-              editable={!disabled && !user}
-              placeholder="例如 https://review.studynote.me 或 http://127.0.0.1:3108"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              style={styles.input}
-            />
-            {!user ? (
-              <Pressable
-                style={[styles.btnPrimary, (!server.trim() || disabled) && styles.dim]}
-                disabled={!server.trim() || disabled}
-                onPress={() => void auth.configure(server)}
-              >
-                <Text style={styles.btnPrimaryText}>保存并连接服务器</Text>
-              </Pressable>
-            ) : (
-              <Text style={styles.note}>{auth.verified ? '已连接服务器，后台自动同步中' : '当前离线，恢复网络后将自动补传进度'}</Text>
-            )}
-          </View>
 
           {user ? (
             <>
@@ -302,4 +275,14 @@ const styles = StyleSheet.create({
   },
   btnSoftText: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '500' },
   dim: { opacity: 0.45 },
+  serverPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.bgSubtle,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  serverPillText: { fontSize: 12.5, color: colors.textSecondary, fontWeight: '500' },
 });

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { ApiError, normalizeServer, request } from '../api/client';
 import { progressStore } from '../storage/database';
@@ -23,7 +24,11 @@ type AuthContextValue = {
 };
 const STORAGE_KEY = 'review.account.v1';
 const AuthContext = createContext<AuthContextValue | null>(null);
-const defaults: Saved = { base: process.env.EXPO_PUBLIC_API_URL?.trim() ?? '', session: null };
+const DEFAULT_API_BASE =
+  process.env.EXPO_PUBLIC_API_URL?.trim() ||
+  (typeof Constants.expoConfig?.extra?.defaultApiUrl === 'string' ? Constants.expoConfig.extra.defaultApiUrl.trim() : '') ||
+  'https://review.studynote.me';
+const defaults: Saved = { base: DEFAULT_API_BASE, session: null };
 
 function validSession(value: Session | null): boolean {
   return !!value && typeof value.token === 'string' && value.token.length > 0 && value.token.length <= 128
@@ -80,10 +85,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const raw = await SecureStore.getItemAsync(STORAGE_KEY);
       if (raw) {
         const value = JSON.parse(raw) as Saved;
-        if (typeof value.base !== 'string') throw new Error('账号设置异常，请重新配置服务器。');
-        if (value.base) normalizeServer(value.base);
-        const next = { base: value.base, session: validSession(value.session) ? value.session : null };
+        const sameEnv = typeof value.base === 'string' && value.base === DEFAULT_API_BASE;
+        const next: Saved = {
+          base: DEFAULT_API_BASE,
+          session: sameEnv && validSession(value.session) ? value.session : null,
+        };
         await persist(next);
+      } else {
+        await persist(defaults);
       }
       await verifySession();
     }).finally(() => setReady(true));
