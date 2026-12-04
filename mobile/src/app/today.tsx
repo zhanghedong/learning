@@ -57,6 +57,16 @@ const STAGE_LABELS: Record<StageFilter, string> = {
   extra: '课外拓展',
 };
 
+function getTimeGreeting(date = new Date()): string {
+  const h = date.getHours();
+  if (h >= 5 && h < 9) return '早上好，准备开始今日复习';
+  if (h >= 9 && h < 12) return '上午好，准备开始今日复习';
+  if (h >= 12 && h < 14) return '中午好，准备开始今日复习';
+  if (h >= 14 && h < 18) return '下午好，准备开始今日复习';
+  if (h >= 18 && h < 23) return '晚上好，准备开始今日复习';
+  return '夜深了，复习完早点休息';
+}
+
 const STARTER_SUBJECTS: RemoteSubject[] = [
   { id: 'chinese', name: '语文字词', colorKey: 'chinese', iconName: 'book', sortOrder: 1 },
   { id: 'poem', name: '古诗文', colorKey: 'poem', iconName: 'book', sortOrder: 2 },
@@ -827,7 +837,7 @@ export default function TodayScreen() {
                       </Pressable>
                     )}
                   </View>
-                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>晚上好，准备开始今日复习</Text>
+                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>{getTimeGreeting()}</Text>
                   <Text style={[styles.pageSub, { color: theme.textSecondary }]}>
                     先复习到期卡片，有余量再按科目轮询加入新卡（最多 {settings.newLimit} 张）
                   </Text>
