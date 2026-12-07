@@ -19,10 +19,12 @@ import {
   View,
 } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing as ReanimatedEasing,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -201,6 +203,38 @@ export default function TodayScreen() {
   const [newBack, setNewBack] = useState('');
   const [newNote, setNewNote] = useState('');
   const [rewardsData, setRewardsData] = useState<RewardSummaryResponse | null>(null);
+  const [refreshingRewards, setRefreshingRewards] = useState(false);
+  const refreshSpin = useSharedValue(0);
+  const refreshSpinStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${refreshSpin.get()}deg` }],
+  }));
+
+  const handleRefreshRewards = useCallback(async () => {
+    if (refreshingRewards || !auth.session || !auth.base) return;
+    setRefreshingRewards(true);
+    refreshSpin.set(0);
+    refreshSpin.set(
+      withRepeat(
+        withTiming(360, { duration: 650, easing: ReanimatedEasing.linear, reduceMotion: ReduceMotion.System }),
+        -1,
+        false,
+      ),
+    );
+    const minSpin = new Promise((r) => setTimeout(r, 500));
+    try {
+      const [fresh] = await Promise.all([
+        fetchRewardsSummary(auth.base, auth.session.token),
+        minSpin,
+      ]);
+      setRewardsData(fresh);
+    } catch {
+      await minSpin;
+    } finally {
+      cancelAnimation(refreshSpin);
+      refreshSpin.set(0);
+      setRefreshingRewards(false);
+    }
+  }, [refreshingRewards, auth.session, auth.base, refreshSpin]);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackNote, setFeedbackNote] = useState('');
   const [todayDurationMs, setTodayDurationMs] = useState(0);
@@ -1943,19 +1977,26 @@ export default function TodayScreen() {
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={{ fontSize: 15, fontWeight: '600', color: theme.textSecondary }}>当前可用积分</Text>
                   <TactilePressable
-                    haptic="selection"
+                    haptic="none"
                     accessibilityLabel="刷新余额"
+                    disabled={refreshingRewards}
                     style={{
                       width: 34,
                       height: 34,
                       borderRadius: 17,
-                      backgroundColor: theme.bgSubtle,
+                      backgroundColor: refreshingRewards ? theme.subjectChineseBg : theme.bgSubtle,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
-                    onPress={() => auth.session && auth.base && fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined)}
+                    onPress={() => void handleRefreshRewards()}
                   >
-                    <FlatIcon name="refresh" size={16} color={theme.textSecondary} />
+                    <Animated.View style={refreshSpinStyle}>
+                      <FlatIcon
+                        name="refresh"
+                        size={16}
+                        color={refreshingRewards ? theme.subjectChinese : theme.textSecondary}
+                      />
+                    </Animated.View>
                   </TactilePressable>
                 </View>
 
