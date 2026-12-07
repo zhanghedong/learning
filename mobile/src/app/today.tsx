@@ -45,6 +45,7 @@ import {
   type RemoteNode,
   type RemoteSubject,
   type RewardSummaryResponse,
+  type WeeklyDurationPoint,
 } from '../api/learningApi';
 import { useAuth } from '../auth/AuthProvider';
 import { AddTextbookDrawer } from '../components/AddTextbookDrawer';
@@ -238,6 +239,7 @@ export default function TodayScreen() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackNote, setFeedbackNote] = useState('');
   const [todayDurationMs, setTodayDurationMs] = useState(0);
+  const [weeklyDurations, setWeeklyDurations] = useState<WeeklyDurationPoint[]>([]);
   const durationTrackerRef = useRef(new CardDurationTracker());
   const rapidStreakRef = useRef(0);
   const [ratingLocked, setRatingLocked] = useState(false);
@@ -391,6 +393,9 @@ export default function TodayScreen() {
       syncSeqRef.current = newSeq;
       if (typeof remoteState.todayDurationMs === 'number') {
         setTodayDurationMs(remoteState.todayDurationMs);
+      }
+      if (Array.isArray(remoteState.weeklyDurations)) {
+        setWeeklyDurations(remoteState.weeklyDurations);
       }
 
       // 3. Fetch catalog and download updated textbooks whole-book atomically
@@ -653,6 +658,16 @@ export default function TodayScreen() {
       }
       if (durationMs > 0) {
         setTodayDurationMs((d) => d + durationMs);
+        setWeeklyDurations((prev) => {
+          if (prev.length === 0) return [{ date: today, durationMs, reviews: 1 }];
+          const idx = prev.findIndex((p) => p.date === today);
+          if (idx >= 0) {
+            const copy = [...prev];
+            copy[idx] = { ...copy[idx], durationMs: copy[idx].durationMs + durationMs, reviews: copy[idx].reviews + 1 };
+            return copy;
+          }
+          return [...prev.slice(-6), { date: today, durationMs, reviews: 1 }];
+        });
       }
       if (rating === 'forgot') {
         setForgotCards((prev) => [...prev, card]);
@@ -1913,6 +1928,138 @@ export default function TodayScreen() {
                     })}
                   </View>
                 </View>
+              </View>
+
+              {/* Weekly Focus Bar Chart + Next Wish Reward Card */}
+              <View style={[styles.dashboardGrid, !isLandscapePad && { flexDirection: 'column', gap: isPhone ? 16 : 20 }]}>
+                {/* Card 1: 7-Day Focus Duration Bar Chart */}
+                {(() => {
+                  const weekdayShort = ['日', '一', '二', '三', '四', '五', '六'];
+                  const chartDays: WeeklyDurationPoint[] =
+                    weeklyDurations.length === 7
+                      ? weeklyDurations
+                      : Array.from({ length: 7 }, (_, i) => {
+                          const d = new Date();
+                          d.setDate(d.getDate() - (6 - i));
+                          const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                          const found = weeklyDurations.find((p) => p.date === iso);
+                          return found ?? { date: iso, durationMs: iso === today ? todayDurationMs : 0, reviews: 0 };
+                        });
+                  const totalWeekMs = chartDays.reduce((s, p) => s + p.durationMs, 0);
+                  const maxMs = Math.max(60_000, ...chartDays.map((p) => p.durationMs));
+                  return (
+                    <View style={[styles.cardBox, isPhone && { padding: 20 }, { flex: 1.15, backgroundColor: theme.bgSurface, gap: 14 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }}>本周专注</Text>
+                        <Text style={{ fontSize: 13.5, fontWeight: '600', color: totalWeekMs > 0 ? theme.subjectChinese : theme.textMuted, fontVariant: ['tabular-nums'] }}>
+                          {totalWeekMs > 0 ? `共 ${formatStudyDuration(totalWeekMs)}` : '开始记录'}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 96, paddingTop: 18, gap: 8 }}>
+                        {chartDays.map((pt, idx) => {
+                          const isToday = pt.date === today || idx === chartDays.length - 1;
+                          const dt = new Date(`${pt.date}T00:00:00`);
+                          const dayLbl = isToday ? '今' : weekdayShort[Number.isNaN(dt.getDay()) ? 0 : dt.getDay()];
+                          const barH = pt.durationMs > 0 ? Math.max(10, Math.round((pt.durationMs / maxMs) * 56)) : 5;
+                          const tinyVal =
+                            pt.durationMs >= 60_000
+                              ? `${Math.round(pt.durationMs / 60_000)}m`
+                              : pt.durationMs > 0
+                                ? `${Math.max(1, Math.round(pt.durationMs / 1000))}s`
+                                : '';
+                          return (
+                            <View key={pt.date} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
+                              <Text style={{ fontSize: 10.5, color: isToday ? theme.subjectChinese : theme.textMuted, fontWeight: isToday ? '700' : '500', fontVariant: ['tabular-nums'], height: 14 }}>
+                                {tinyVal}
+                              </Text>
+                              <View
+                                style={{
+                                  width: isPhone ? 18 : 22,
+                                  height: barH,
+                                  borderRadius: 6,
+                                  backgroundColor:
+                                    pt.durationMs === 0
+                                      ? theme.bgSubtle
+                                      : isToday
+                                        ? theme.subjectChinese
+                                        : theme.stateGood,
+                                  opacity: pt.durationMs === 0 ? 1 : isToday ? 1 : 0.42,
+                                }}
+                              />
+                              <Text style={{ fontSize: 12, fontWeight: isToday ? '700' : '500', color: isToday ? theme.textPrimary : theme.textMuted }}>
+                                {dayLbl}
+                              </Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  );
+                })()}
+
+                {/* Card 2: Next Wish Reward Progress */}
+                {(() => {
+                  const balance = rewardsData?.balance ?? queueInfo.doneToday;
+                  const sortedRewards = [...(rewardsData?.rewards ?? [])].sort((a, b) => a.cost - b.cost);
+                  const nextLocked = sortedRewards.find((r) => r.cost > balance);
+                  const bestAffordable = [...sortedRewards].reverse().find((r) => r.cost <= balance);
+                  const target = nextLocked ?? bestAffordable ?? null;
+                  const canRedeem = Boolean(target && balance >= target.cost);
+                  const pct = target && target.cost > 0 ? Math.min(100, Math.round((balance / target.cost) * 100)) : 0;
+                  const remaining = target ? Math.max(0, target.cost - balance) : 0;
+                  return (
+                    <TactilePressable
+                      haptic="none"
+                      onPress={() => handleTabSelect('rewards')}
+                      style={[styles.cardBox, isPhone && { padding: 20 }, { flex: 1, backgroundColor: theme.bgSurface, justifyContent: 'space-between', gap: 14 }]}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }}>下一个心愿</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: canRedeem ? theme.stateGood : theme.accentGold }}>
+                            {canRedeem ? '已可兑换' : '积分屋'}
+                          </Text>
+                          <FlatIcon name="chevronRight" size={15} color={canRedeem ? theme.stateGood : theme.accentGold} />
+                        </View>
+                      </View>
+
+                      {target ? (
+                        <View style={{ gap: 10 }}>
+                          <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: theme.textPrimary }}>
+                            {target.title}
+                          </Text>
+                          <View style={{ height: 7, borderRadius: 4, backgroundColor: theme.bgSubtle, overflow: 'hidden' }}>
+                            <View
+                              style={{
+                                height: '100%',
+                                width: `${pct}%`,
+                                borderRadius: 4,
+                                backgroundColor: canRedeem ? theme.stateGood : theme.accentGold,
+                              }}
+                            />
+                          </View>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text style={{ fontSize: 13, fontWeight: '600', color: canRedeem ? theme.stateGood : theme.textSecondary }}>
+                              {canRedeem ? '积分已攒够，点此去兑换' : `还差 ${remaining} 分就能兑换`}
+                            </Text>
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: canRedeem ? theme.stateGood : theme.accentGold, fontVariant: ['tabular-nums'] }}>
+                              {balance} / {target.cost}
+                            </Text>
+                          </View>
+                        </View>
+                      ) : (
+                        <View style={{ gap: 6 }}>
+                          <Text style={{ fontSize: 15, fontWeight: '600', color: theme.textPrimary }}>
+                            当前可用 {balance} 积分
+                          </Text>
+                          <Text style={{ fontSize: 13.5, color: theme.textSecondary }}>
+                            点此查看家庭奖励清单，选一个心愿一起加油
+                          </Text>
+                        </View>
+                      )}
+                    </TactilePressable>
+                  );
+                })()}
               </View>
             </View>
             );

@@ -92,8 +92,20 @@ export function fetchLearningContent(base: string, token: string, textbookId: st
   return request<TextbookSnapshotResponse>(base, `/learning/content${qs}`, undefined, token, { method: 'GET' });
 }
 
+export interface WeeklyDurationPoint {
+  date: string;
+  durationMs: number;
+  reviews: number;
+}
+
 export function fetchLearningState(base: string, token: string, sinceSeq = 0) {
-  return request<{ settings: LearnerSettings; states: CardState[]; latestSeq: number; todayDurationMs?: number }>(
+  return request<{
+    settings: LearnerSettings;
+    states: CardState[];
+    latestSeq: number;
+    todayDurationMs?: number;
+    weeklyDurations?: WeeklyDurationPoint[];
+  }>(
     base,
     `/learning/state?since_seq=${sinceSeq}`,
     undefined,

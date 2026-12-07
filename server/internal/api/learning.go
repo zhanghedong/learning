@@ -351,18 +351,46 @@ func (s *Server) getLearningState(w http.ResponseWriter, r *http.Request) error 
 	if locErr != nil {
 		loc = time.FixedZone("CST", 8*3600)
 	}
-	todayStr := time.Now().UTC().In(loc).Format("2006-01-02")
-	var todayDurationMs int64
-	_ = s.db.QueryRowContext(r.Context(), `
-		SELECT COALESCE(SUM(duration_ms), 0)
+	nowLocal := time.Now().UTC().In(loc)
+	todayStr := nowLocal.Format("2006-01-02")
+	startStr := nowLocal.AddDate(0, 0, -6).Format("2006-01-02")
+
+	type dailyDurPoint struct {
+		Date       string `json:"date"`
+		DurationMs int64  `json:"durationMs"`
+		Reviews    int    `json:"reviews"`
+	}
+	durMap := map[string]dailyDurPoint{}
+	if dRows, dErr := s.db.QueryContext(r.Context(), `
+		SELECT reviewed_on, COALESCE(SUM(duration_ms), 0), COUNT(*)
 		FROM learning_review_events
-		WHERE user_id=? AND reviewed_on=? AND outcome='applied'
-	`, p.user.ID, todayStr).Scan(&todayDurationMs)
+		WHERE user_id=? AND outcome='applied' AND reviewed_on>=? AND reviewed_on<=?
+		GROUP BY reviewed_on
+	`, p.user.ID, startStr, todayStr); dErr == nil {
+		for dRows.Next() {
+			var pt dailyDurPoint
+			if scanErr := dRows.Scan(&pt.Date, &pt.DurationMs, &pt.Reviews); scanErr == nil {
+				durMap[pt.Date] = pt
+			}
+		}
+		dRows.Close()
+	}
+	weeklyDurations := make([]dailyDurPoint, 0, 7)
+	for i := 6; i >= 0; i-- {
+		d := nowLocal.AddDate(0, 0, -i).Format("2006-01-02")
+		if pt, ok := durMap[d]; ok {
+			weeklyDurations = append(weeklyDurations, pt)
+		} else {
+			weeklyDurations = append(weeklyDurations, dailyDurPoint{Date: d})
+		}
+	}
+	todayDurationMs := durMap[todayStr].DurationMs
 	return send(w, 200, map[string]any{
 		"settings":        settings,
 		"states":          states,
 		"latestSeq":       latestSeq,
 		"todayDurationMs": todayDurationMs,
+		"weeklyDurations": weeklyDurations,
 	})
 }
 
