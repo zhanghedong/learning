@@ -86,11 +86,66 @@ export function FlatIcon({ name, size = 20, color = '#686E77' }: FlatIconProps) 
   }
 
   if (name === 'volume') {
+    const bodyW = Math.max(3, Math.round(s * 0.2));
+    const bodyH = Math.max(5, Math.round(s * 0.34));
+    const coneW = Math.max(4, Math.round(s * 0.28));
+    const coneWing = Math.max(3, Math.round(s * 0.24));
+    const arc1 = Math.max(6, Math.round(s * 0.38));
+    const arc2 = Math.max(10, Math.round(s * 0.64));
     return (
-      <View style={[styles.box, { width: s, height: s, flexDirection: 'row', gap: 2 }]}>
-        <View style={{ width: s * 0.24, height: s * 0.36, borderWidth: stroke, borderColor: color, borderRadius: 2 }} />
-        <View style={{ width: s * 0.2, height: s * 0.46, borderRightWidth: stroke, borderColor: color, borderRadius: s * 0.2 }} />
-        <View style={{ width: s * 0.2, height: s * 0.72, borderRightWidth: stroke, borderColor: color, borderRadius: s * 0.3 }} />
+      <View style={[styles.box, { width: s, height: s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }]}>
+        {/* Classic speaker body + flared horn cone */}
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View
+            style={{
+              width: bodyW,
+              height: bodyH,
+              backgroundColor: color,
+              borderTopLeftRadius: 2,
+              borderBottomLeftRadius: 2,
+              marginRight: -1,
+            }}
+          />
+          <View
+            style={{
+              width: 0,
+              height: 0,
+              borderRightWidth: coneW,
+              borderRightColor: color,
+              borderTopWidth: coneWing,
+              borderBottomWidth: coneWing,
+              borderTopColor: 'transparent',
+              borderBottomColor: 'transparent',
+            }}
+          />
+        </View>
+        {/* Two crisp curved sound wave arcs */}
+        <View style={{ width: s * 0.38, height: s, justifyContent: 'center', alignItems: 'flex-start', marginLeft: 1 }}>
+          <View
+            style={{
+              position: 'absolute',
+              left: -arc1 * 0.45,
+              width: arc1,
+              height: arc1,
+              borderRadius: arc1 / 2,
+              borderWidth: stroke,
+              borderColor: 'transparent',
+              borderRightColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              left: -arc2 * 0.42,
+              width: arc2,
+              height: arc2,
+              borderRadius: arc2 / 2,
+              borderWidth: stroke,
+              borderColor: 'transparent',
+              borderRightColor: color,
+            }}
+          />
+        </View>
       </View>
     );
   }

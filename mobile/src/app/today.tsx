@@ -150,10 +150,10 @@ const STARTER_CARDS: LocalCard[] = [
 ];
 
 const NAV_ITEMS: FloatingNavItem<MainTab>[] = [
-  { key: 'today', label: '今日复习', icon: 'sun' },
-  { key: 'library', label: '教材课外', icon: 'book' },
+  { key: 'today', label: '今日', icon: 'sun' },
+  { key: 'library', label: '教材', icon: 'book' },
   // 暂隐藏「我的词本」，后续需要时恢复：{ key: 'notebook', label: '我的词本', icon: 'notebook' },
-  { key: 'rewards', label: '积分屋', icon: 'award' },
+  { key: 'rewards', label: '积分', icon: 'award' },
 ];
 
 export default function TodayScreen() {
@@ -216,6 +216,9 @@ export default function TodayScreen() {
   const [flipped, setFlipped] = useState(false);
   const [revealedPoemLines, setRevealedPoemLines] = useState<Record<number, boolean>>({ 0: true });
   const [revealedPoemAuthor, setRevealedPoemAuthor] = useState(false);
+  const [isSpeakingWord, setIsSpeakingWord] = useState(false);
+  const speakPulse = useRef(new Animated.Value(1)).current;
+  const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [forgotCards, setForgotCards] = useState<LocalCard[]>([]);
   const [isReinforce, setIsReinforce] = useState(false);
   const [practiceLabel, setPracticeLabel] = useState('');
@@ -615,6 +618,28 @@ export default function TodayScreen() {
     }
   };
 
+  const triggerSpeakEnglish = useCallback((word: string) => {
+    const clean = word.trim();
+    if (!clean) return;
+    if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
+    setIsSpeakingWord(true);
+    speakPulse.setValue(1);
+    Animated.sequence([
+      Animated.timing(speakPulse, { toValue: 1.07, duration: 120, useNativeDriver: true }),
+      Animated.spring(speakPulse, { toValue: 1, friction: 5, tension: 220, useNativeDriver: true }),
+    ]).start();
+    void speakSafe(clean, 'en');
+    speakTimerRef.current = setTimeout(() => {
+      setIsSpeakingWord(false);
+    }, 850);
+  }, [speakPulse]);
+
+  useEffect(() => {
+    return () => {
+      if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
+    };
+  }, []);
+
   // Auto-speak English word when flipping to reveal answer on 汉译英 cards
   useEffect(() => {
     if (!studying || sessionDone || !flipped) return;
@@ -622,9 +647,9 @@ export default function TodayScreen() {
     if (!card || card.templateType !== 'english') return;
     const backWord = String(card.answer.word ?? card.answer.en ?? '').trim();
     if (backWord) {
-      void speakSafe(backWord, 'en');
+      triggerSpeakEnglish(backWord);
     }
-  }, [studying, sessionDone, flipped, sessionIndex, sessionCards]);
+  }, [studying, sessionDone, flipped, sessionIndex, sessionCards, triggerSpeakEnglish]);
 
   const handleSpeakCard = async (card: LocalCard) => {
     let text = '';
@@ -801,12 +826,37 @@ export default function TodayScreen() {
                           <Pressable
                             onPress={(e) => {
                               e.stopPropagation?.();
-                              void speakSafe(frontEn, 'en');
+                              triggerSpeakEnglish(frontEn);
                             }}
-                            style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
                           >
-                            <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{frontEn}</Text>
-                            <FlatIcon name="volume" size={22} color={theme.subjectEnglish} />
+                            <Animated.View
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 10,
+                                paddingHorizontal: 14,
+                                paddingVertical: 6,
+                                borderRadius: radii.md,
+                                backgroundColor: isSpeakingWord ? theme.subjectEnglishBg : 'transparent',
+                                transform: [{ scale: speakPulse }],
+                              }}
+                            >
+                              <Text style={[styles.promptMain, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary }]}>
+                                {frontEn}
+                              </Text>
+                              <View
+                                style={{
+                                  width: 34,
+                                  height: 34,
+                                  borderRadius: 17,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  backgroundColor: isSpeakingWord ? theme.subjectEnglish : theme.subjectEnglishBg,
+                                }}
+                              >
+                                <FlatIcon name="volume" size={18} color={isSpeakingWord ? '#FFFFFF' : theme.subjectEnglish} />
+                              </View>
+                            </Animated.View>
                           </Pressable>
                           <Text style={[styles.promptHint, { color: theme.textSecondary }]}>
                             {flipped ? '点击单词可重听发音' : '点击单词听发音 · 先回忆中文词义'}
@@ -987,12 +1037,37 @@ export default function TodayScreen() {
                           <Pressable
                             onPress={(e) => {
                               e.stopPropagation?.();
-                              void speakSafe(backWord, 'en');
+                              triggerSpeakEnglish(backWord);
                             }}
-                            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 4 }}
                           >
-                            <Text style={[styles.ansWord, { color: theme.textPrimary }]}>{backWord}</Text>
-                            <FlatIcon name="volume" size={22} color={theme.subjectEnglish} />
+                            <Animated.View
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 12,
+                                paddingHorizontal: 16,
+                                paddingVertical: 6,
+                                borderRadius: radii.md,
+                                backgroundColor: isSpeakingWord ? theme.subjectEnglishBg : 'transparent',
+                                transform: [{ scale: speakPulse }],
+                              }}
+                            >
+                              <Text style={[styles.ansWord, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary, marginBottom: 0 }]}>
+                                {backWord}
+                              </Text>
+                              <View
+                                style={{
+                                  width: 36,
+                                  height: 36,
+                                  borderRadius: 18,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  backgroundColor: isSpeakingWord ? theme.subjectEnglish : theme.subjectEnglishBg,
+                                }}
+                              >
+                                <FlatIcon name="volume" size={19} color={isSpeakingWord ? '#FFFFFF' : theme.subjectEnglish} />
+                              </View>
+                            </Animated.View>
                           </Pressable>
                         ) : null}
                         {Boolean(card.answer.pos || card.answer.phonetic) && (
@@ -1000,10 +1075,10 @@ export default function TodayScreen() {
                             onPress={(e) => {
                               e.stopPropagation?.();
                               const w = backWord || String(card.prompt.word ?? card.prompt.en ?? '').trim();
-                              if (w) void speakSafe(w, 'en');
+                              if (w) triggerSpeakEnglish(w);
                             }}
                           >
-                            <Text style={[styles.ansPhonetic, { color: theme.textSecondary }]}>
+                            <Text style={[styles.ansPhonetic, { color: theme.textSecondary, marginTop: 6 }]}>
                               {String(card.answer.pos ?? '')} {String(card.answer.phonetic ?? '')}
                             </Text>
                           </Pressable>
@@ -1284,29 +1359,17 @@ export default function TodayScreen() {
 
                   <View style={{ flexDirection: 'row', gap: isPhone ? 10 : 12, flexWrap: 'wrap', alignItems: 'center' }}>
                     {queueInfo.queue.length > 0 ? (
-                      <>
-                        <Pressable
-                          style={[
-                            styles.heroActionBtn,
-                            isPhone && { flex: 1, minWidth: 0, paddingHorizontal: 12, height: 46 },
-                            { backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese },
-                          ]}
-                          onPress={() => startSession(false)}
-                        >
-                          <FlatIcon name="play" size={15} color="#FFFFFF" />
-                          <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: '#FFFFFF' }]}>开始今日复习</Text>
-                        </Pressable>
-                        <Pressable
-                          style={[
-                            styles.heroActionBtn,
-                            isPhone && { flex: 1, minWidth: 0, paddingHorizontal: 12, height: 46 },
-                            { backgroundColor: theme.bgSubtle, borderColor: theme.border },
-                          ]}
-                          onPress={() => setTab('library')}
-                        >
-                          <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: theme.textPrimary }]}>调整选课范围</Text>
-                        </Pressable>
-                      </>
+                      <Pressable
+                        style={[
+                          styles.heroActionBtn,
+                          isPhone && { flex: 1, minWidth: 0, paddingHorizontal: 16, height: 46 },
+                          { backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese },
+                        ]}
+                        onPress={() => startSession(false)}
+                      >
+                        <FlatIcon name="play" size={15} color="#FFFFFF" />
+                        <Text style={[styles.heroActionText, isPhone && { fontSize: 15.5 }, { color: '#FFFFFF' }]}>开始今日复习</Text>
+                      </Pressable>
                     ) : activeCards.length === 0 ? (
                       <Pressable
                         style={[
