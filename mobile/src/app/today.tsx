@@ -70,6 +70,15 @@ function getTimeGreeting(date = new Date()): string {
   return '夜深了，复习完早点休息';
 }
 
+function formatRoundEstimate(totalCards: number, perDay: number): string {
+  if (totalCards <= 0) return '暂未开启教材';
+  if (perDay <= 0) return '暂不加入新卡';
+  const days = Math.ceil(totalCards / perDay);
+  if (days <= 1) return '约 1 天';
+  if (days < 60) return `约 ${days} 天`;
+  return `约 ${days} 天（${(days / 30).toFixed(1)} 个月）`;
+}
+
 function parseKeywordNotes(raw: string): {
   notes: Array<{ term: string; desc: string }>;
   translation: string;
@@ -179,6 +188,9 @@ export default function TodayScreen() {
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [drawerBookId, setDrawerBookId] = useState<string | null>(null);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
+  const [goalModalOpen, setGoalModalOpen] = useState(false);
+  const [draftDailyLimit, setDraftDailyLimit] = useState(25);
+  const [draftNewLimit, setDraftNewLimit] = useState(5);
   const syncInFlightRef = useRef(false);
   const syncSeqRef = useRef(0);
 
@@ -367,6 +379,14 @@ export default function TodayScreen() {
     [activeCards, states, effectiveSettings, today],
   );
 
+  const enabledTotalCards = useMemo(() => {
+    const enabledSet = new Set(settings.enabledTextbooks);
+    const noneEnabled = enabledSet.has('__none__');
+    const allEnabled = !noneEnabled && enabledSet.size === 0;
+    if (noneEnabled) return 0;
+    return activeCards.filter((c) => !c.archived && (allEnabled || enabledSet.has(c.textbookId))).length;
+  }, [activeCards, settings.enabledTextbooks]);
+
   const unlearnedAvailableCount = useMemo(() => {
     const enabledSet = new Set(settings.enabledTextbooks);
     const noneEnabled = enabledSet.has('__none__');
@@ -377,6 +397,25 @@ export default function TodayScreen() {
       return isNew && !noneEnabled && (allEnabled || enabledSet.has(c.textbookId));
     }).length;
   }, [activeCards, states, settings.enabledTextbooks]);
+
+  const openGoalModal = () => {
+    setDraftDailyLimit(settings.dailyLimit);
+    setDraftNewLimit(settings.newLimit);
+    setGoalModalOpen(true);
+  };
+
+  const handleSaveDailyGoal = async () => {
+    const clampedDaily = Math.max(1, Math.min(200, Math.round(draftDailyLimit || 25)));
+    const clampedNew = Math.max(0, Math.min(100, Math.min(clampedDaily, Math.round(draftNewLimit || 0))));
+    const next: LearnerSettings = { ...settings, dailyLimit: clampedDaily, newLimit: clampedNew };
+    setSettings(next);
+    setGoalModalOpen(false);
+    await learningStore.saveLocalSettings(next);
+    if (auth.session && auth.base) {
+      saveLearningSettings(auth.base, auth.session.token, next).catch(() => undefined);
+    }
+    setStatusMsg(`已更新每日目标：总上限 ${clampedDaily} 张，新卡 ${clampedNew} 张`);
+  };
 
   const subjectMap = useMemo(() => new Map(activeSubjects.map((s) => [s.id, s])), [activeSubjects]);
 
@@ -767,7 +806,7 @@ export default function TodayScreen() {
                   )}
                   {card.templateType === 'qa' && (
                     <>
-                      <Text style={[styles.promptMain, { fontSize: 22, color: theme.textPrimary }]}>
+                      <Text style={[styles.promptMain, { fontSize: 25, color: theme.textPrimary }]}>
                         {String(card.prompt.question ?? '')}
                       </Text>
                       {Boolean(card.prompt.hint) && (
@@ -829,8 +868,8 @@ export default function TodayScreen() {
                                     {
                                       color: theme.textPrimary,
                                       textAlign: isProse ? 'left' : 'center',
-                                      fontSize: isProse ? 18 : 20,
-                                      lineHeight: isProse ? 29 : 31,
+                                      fontSize: isProse ? 20 : 23,
+                                      lineHeight: isProse ? 32 : 35,
                                       letterSpacing: isProse ? 0.3 : 1,
                                     },
                                   ]}
@@ -882,7 +921,7 @@ export default function TodayScreen() {
                     <Text style={styles.placeholderText}>先在脑中回忆，点击卡片或下方按钮核对答案</Text>
                   ) : card.templateType === 'word' ? (
                     <View style={{ width: '100%', maxWidth: 560, alignItems: 'center' }}>
-                      <Text style={[styles.ansHanzi, settings.stagePreset === 'primary' && { fontSize: 58 }]}>
+                      <Text style={[styles.ansHanzi, settings.stagePreset === 'primary' && { fontSize: 64 }]}>
                         {String(card.answer.hanzi ?? '')}
                       </Text>
                       <Text style={styles.ansMeaning}>{String(card.answer.meaning ?? '')}</Text>
@@ -1086,11 +1125,14 @@ export default function TodayScreen() {
                         {settings.stagePreset === 'primary' ? '小学低中段' : settings.stagePreset === 'senior' ? '高中 · 课外冲刺' : '初中 · 八年级上'}
                       </Text>
                     </View>
-                    <View style={[styles.badge, { backgroundColor: theme.bgSubtle }]}>
-                      <Text style={[styles.badgeText, { color: theme.textSecondary }]}>
-                        每日上限 {settings.dailyLimit} 张 · 约 {Math.max(4, Math.round(settings.dailyLimit / 3))} 分钟
+                    <Pressable
+                      style={[styles.badge, { backgroundColor: theme.bgSubtle, borderWidth: 1, borderColor: theme.border, flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+                      onPress={openGoalModal}
+                    >
+                      <Text style={[styles.badgeText, { color: theme.textPrimary }]}>
+                        每日 {settings.dailyLimit} 张（新卡 {settings.newLimit}）· 调整
                       </Text>
-                    </View>
+                    </Pressable>
                     {isStarterMode && (
                       <Pressable style={[styles.badge, { backgroundColor: theme.accentGoldBg }]} onPress={() => router.push('/account')}>
                         <Text style={[styles.badgeText, { color: theme.accentGold }]}>本地演示中 · 点此登录自动同步全册</Text>
@@ -1107,7 +1149,17 @@ export default function TodayScreen() {
               {/* Two-column Pad Dashboard (Hero + Weekly Streak) */}
               <View style={[styles.dashboardGrid, !isLandscapePad && { flexDirection: 'column' }]}>
                 <View style={[styles.cardBox, { flex: 1.4, backgroundColor: theme.bgSurface, borderColor: theme.border, justifyContent: 'space-between' }]}>
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: theme.textSecondary }}>今日正式复习队列</Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <Text style={{ fontSize: 16, fontWeight: '600', color: theme.textSecondary }}>今日正式复习队列</Text>
+                    <Pressable
+                      onPress={openGoalModal}
+                      style={[styles.badge, { backgroundColor: theme.subjectChineseBg }]}
+                    >
+                      <Text style={[styles.badgeText, { color: theme.subjectChinese }]}>
+                        共 {enabledTotalCards} 张 · 预计 {formatRoundEstimate(enabledTotalCards, settings.newLimit)}过一轮
+                      </Text>
+                    </Pressable>
+                  </View>
                   <View style={[styles.metricsRow, { marginVertical: 20 }]}>
                     <View style={styles.metricItem}>
                       <Text style={[styles.metricNum, { color: theme.textPrimary }]}>{queueInfo.queue.length}</Text>
@@ -1193,14 +1245,14 @@ export default function TodayScreen() {
                             >
                               {isDone ? <FlatIcon name="check" size={14} color={theme.stateGood} /> : null}
                             </View>
-                            <Text style={{ fontSize: 11.5, color: theme.textSecondary }}>周{d}</Text>
+                            <Text style={{ fontSize: 13, color: theme.textSecondary }}>周{d}</Text>
                           </View>
                         );
                       })}
                     </View>
                   </View>
                   <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper, marginTop: 12 }]}>
-                    <Text style={{ fontSize: 12.5, color: theme.textSecondary, lineHeight: 19 }}>
+                    <Text style={{ fontSize: 14.5, color: theme.textSecondary, lineHeight: 22 }}>
                       诚实复习规则：无论选「记得」「模糊」还是「忘了」，每完成 1 张正式卡均得 +1 分，放心诚实评估。
                     </Text>
                   </View>
@@ -1211,7 +1263,7 @@ export default function TodayScreen() {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
                 <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>当前新卡来源（跨学段 / 课外）</Text>
                 <Pressable onPress={() => setTab('library')}>
-                  <Text style={{ fontSize: 13, color: theme.subjectChinese, fontWeight: '600' }}>管理全部教材 →</Text>
+                  <Text style={{ fontSize: 15, color: theme.subjectChinese, fontWeight: '600' }}>管理全部教材 →</Text>
                 </Pressable>
               </View>
               <View style={styles.scopeGrid}>
@@ -1426,6 +1478,178 @@ export default function TodayScreen() {
         )}
       </View>
 
+      {/* Daily Card Goal Config Modal */}
+      <Modal
+        visible={goalModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setGoalModalOpen(false)}
+      >
+        <View style={styles.modalMask}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setGoalModalOpen(false)} />
+          <View style={[styles.cardBox, { width: '100%', maxWidth: 480, backgroundColor: theme.bgSurface, borderColor: theme.border, gap: 16 }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>每日学习卡片设置</Text>
+              <Pressable onPress={() => setGoalModalOpen(false)} hitSlop={8}>
+                <FlatIcon name="close" size={20} color={theme.textSecondary} />
+              </Pressable>
+            </View>
+
+            {/* Live Round Estimate Summary */}
+            <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderColor: theme.border, gap: 6 }]}>
+              <Text style={{ fontSize: 15.5, fontWeight: '700', color: theme.textPrimary }}>
+                当前已选教材共 {enabledTotalCards} 张卡（未学 {unlearnedAvailableCount} 张）
+              </Text>
+              <Text style={{ fontSize: 15, color: theme.subjectChinese, fontWeight: '600' }}>
+                按每日 {draftNewLimit} 张新卡：预计 {formatRoundEstimate(enabledTotalCards, draftNewLimit)}过完整一轮
+              </Text>
+              {unlearnedAvailableCount > 0 && unlearnedAvailableCount < enabledTotalCards && (
+                <Text style={{ fontSize: 14, color: theme.textSecondary }}>
+                  学完剩余未学新卡：还需 {formatRoundEstimate(unlearnedAvailableCount, draftNewLimit)}
+                </Text>
+              )}
+              <Text style={{ fontSize: 14, color: theme.textSecondary }}>
+                每日预计学习时长：约 {Math.max(3, Math.round(draftDailyLimit / 3))} 分钟（总上限 {draftDailyLimit} 张）
+              </Text>
+            </View>
+
+            {/* Daily Total Limit */}
+            <View style={{ gap: 8 }}>
+              <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>
+                每日总学习上限（到期复习 + 新卡）
+              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Pressable
+                  style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
+                  onPress={() => {
+                    const next = Math.max(5, draftDailyLimit - 5);
+                    setDraftDailyLimit(next);
+                    if (draftNewLimit > next) setDraftNewLimit(next);
+                  }}
+                >
+                  <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>-5</Text>
+                </Pressable>
+                <TextInput
+                  value={String(draftDailyLimit)}
+                  onChangeText={(v) => {
+                    const n = parseInt(v.replace(/[^0-9]/g, ''), 10);
+                    if (!Number.isNaN(n)) {
+                      const c = Math.min(200, Math.max(1, n));
+                      setDraftDailyLimit(c);
+                      if (draftNewLimit > c) setDraftNewLimit(c);
+                    } else if (v === '') {
+                      setDraftDailyLimit(0);
+                    }
+                  }}
+                  keyboardType="number-pad"
+                  style={[styles.input, { flex: 1, textAlign: 'center', fontWeight: '700', fontSize: 18, backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
+                />
+                <Pressable
+                  style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
+                  onPress={() => setDraftDailyLimit(Math.min(200, draftDailyLimit + 5))}
+                >
+                  <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>+5</Text>
+                </Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                {[15, 25, 40, 60, 100].map((v) => {
+                  const active = draftDailyLimit === v;
+                  return (
+                    <Pressable
+                      key={v}
+                      onPress={() => {
+                        setDraftDailyLimit(v);
+                        if (draftNewLimit > v) setDraftNewLimit(v);
+                      }}
+                      style={[
+                        styles.stagePill,
+                        { backgroundColor: active ? theme.subjectChinese : theme.bgSubtle, borderColor: active ? theme.subjectChinese : theme.border },
+                      ]}
+                    >
+                      <Text style={[styles.stagePillText, { color: active ? '#FFFFFF' : theme.textPrimary }]}>{v} 张</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Daily New Limit */}
+            <View style={{ gap: 8 }}>
+              <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>
+                每日新卡上限（决定过一轮的速度）
+              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Pressable
+                  style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
+                  onPress={() => setDraftNewLimit(Math.max(0, draftNewLimit - 5))}
+                >
+                  <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>-5</Text>
+                </Pressable>
+                <TextInput
+                  value={String(draftNewLimit)}
+                  onChangeText={(v) => {
+                    const n = parseInt(v.replace(/[^0-9]/g, ''), 10);
+                    if (!Number.isNaN(n)) {
+                      const c = Math.min(100, Math.min(Math.max(1, draftDailyLimit), Math.max(0, n)));
+                      setDraftNewLimit(c);
+                    } else if (v === '') {
+                      setDraftNewLimit(0);
+                    }
+                  }}
+                  keyboardType="number-pad"
+                  style={[styles.input, { flex: 1, textAlign: 'center', fontWeight: '700', fontSize: 18, backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
+                />
+                <Pressable
+                  style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
+                  onPress={() => {
+                    const next = Math.min(100, draftNewLimit + 5);
+                    setDraftNewLimit(next);
+                    if (next > draftDailyLimit) setDraftDailyLimit(Math.min(200, next));
+                  }}
+                >
+                  <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>+5</Text>
+                </Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                {[5, 10, 15, 20, 30].map((v) => {
+                  const active = draftNewLimit === v;
+                  return (
+                    <Pressable
+                      key={v}
+                      onPress={() => {
+                        setDraftNewLimit(v);
+                        if (v > draftDailyLimit) setDraftDailyLimit(Math.min(200, v));
+                      }}
+                      style={[
+                        styles.stagePill,
+                        { backgroundColor: active ? theme.subjectChinese : theme.bgSubtle, borderColor: active ? theme.subjectChinese : theme.border },
+                      ]}
+                    >
+                      <Text style={[styles.stagePillText, { color: active ? '#FFFFFF' : theme.textPrimary }]}>{v} 张</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 12, marginTop: 4 }}>
+              <Pressable
+                style={[styles.heroActionBtn, { flex: 1, minWidth: 0, backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
+                onPress={() => setGoalModalOpen(false)}
+              >
+                <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>取消</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.heroActionBtn, { flex: 1, minWidth: 0, backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]}
+                onPress={() => void handleSaveDailyGoal()}
+              >
+                <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>保存并生效</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Textbook Directory Drawer (Right Drawer on Pad Landscape, Bottom Sheet on Portrait/Phone) */}
       <Modal
         visible={Boolean(drawerBook)}
@@ -1598,10 +1822,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
-  pageTitle: { fontSize: 28, fontWeight: '700', color: colors.textPrimary, letterSpacing: -0.3 },
-  pageSub: { fontSize: 14, color: colors.textSecondary, marginTop: 6, lineHeight: 20 },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginBottom: 6 },
-  bodyText: { fontSize: 14.5, color: colors.textSecondary, lineHeight: 22 },
+  pageTitle: { fontSize: 31, fontWeight: '700', color: colors.textPrimary, letterSpacing: -0.3 },
+  pageSub: { fontSize: 16, color: colors.textSecondary, marginTop: 6, lineHeight: 24 },
+  sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.textPrimary, marginBottom: 6 },
+  bodyText: { fontSize: 16.5, color: colors.textSecondary, lineHeight: 25 },
 
   statusBanner: {
     backgroundColor: colors.bgSurface,
@@ -1612,7 +1836,7 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     marginBottom: 18,
   },
-  statusBannerText: { fontSize: 13, color: colors.textSecondary },
+  statusBannerText: { fontSize: 15, color: colors.textSecondary },
 
   cardBox: {
     backgroundColor: colors.bgSurface,
@@ -1627,9 +1851,9 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   metricsRow: { flexDirection: 'row', gap: 28, flexWrap: 'wrap' },
-  metricItem: { minWidth: 88 },
-  metricNum: { fontSize: 34, fontWeight: '700', color: colors.textPrimary },
-  metricLbl: { fontSize: 12.5, color: colors.textSecondary, marginTop: 4 },
+  metricItem: { minWidth: 96 },
+  metricNum: { fontSize: 38, fontWeight: '700', color: colors.textPrimary },
+  metricLbl: { fontSize: 14.5, color: colors.textSecondary, marginTop: 4 },
 
   btnPrimary: {
     backgroundColor: colors.subjectChinese,
@@ -1641,23 +1865,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  btnPrimaryText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '600' },
+  btnPrimaryText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
   btnSoft: {
     backgroundColor: colors.bgSubtle,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radii.md,
-    height: 42,
+    height: 44,
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  btnSoftText: { color: colors.textPrimary, fontSize: 13.5, fontWeight: '500' },
+  btnSoftText: { color: colors.textPrimary, fontSize: 15.5, fontWeight: '500' },
   heroActionBtn: {
-    height: 48,
-    minWidth: 136,
-    paddingHorizontal: 20,
+    height: 50,
+    minWidth: 144,
+    paddingHorizontal: 22,
     borderRadius: radii.md,
     borderWidth: 1,
     flexDirection: 'row',
@@ -1665,7 +1889,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  heroActionText: { fontSize: 15, fontWeight: '600' },
+  heroActionText: { fontSize: 16.5, fontWeight: '600' },
   iconBtn: {
     width: 42,
     height: 42,
@@ -1683,7 +1907,7 @@ const styles = StyleSheet.create({
   progressWrap: { flex: 1, maxWidth: 420, flexDirection: 'row', alignItems: 'center', gap: 12 },
   progressTrack: { flex: 1, height: 8, borderRadius: radii.pill, backgroundColor: colors.bgSubtle, overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: colors.stateGood, borderRadius: radii.pill },
-  progressText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  progressText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
   studyCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   flashcard: {
@@ -1696,16 +1920,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cardMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill },
-  badgeText: { fontSize: 12, fontWeight: '600' },
-  metaText: { fontSize: 12.5, color: colors.textMuted, flexShrink: 1 },
+  badge: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: radii.pill },
+  badgeText: { fontSize: 13.5, fontWeight: '600' },
+  metaText: { fontSize: 14, color: colors.textMuted, flexShrink: 1 },
 
-  promptZone: { height: 132, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  promptZoneCompact: { height: 84 },
-  promptPinyin: { fontSize: 28, fontWeight: '500', color: colors.subjectChinese, letterSpacing: 2 },
-  promptMain: { fontSize: 28, fontWeight: '700', color: colors.textPrimary, textAlign: 'center' },
-  promptHint: { fontSize: 13.5, color: colors.textSecondary, marginTop: 6, textAlign: 'center' },
-  poemTitle: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
+  promptZone: { height: 136, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  promptZoneCompact: { height: 92 },
+  promptPinyin: { fontSize: 32, fontWeight: '500', color: colors.subjectChinese, letterSpacing: 2 },
+  promptMain: { fontSize: 32, fontWeight: '700', color: colors.textPrimary, textAlign: 'center' },
+  promptHint: { fontSize: 15.5, color: colors.textSecondary, marginTop: 6, textAlign: 'center' },
+  poemTitle: { fontSize: 25, fontWeight: '700', color: colors.textPrimary },
   poemAuthorPill: {
     marginTop: 8,
     paddingHorizontal: 14,
@@ -1713,19 +1937,19 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     borderWidth: 1,
   },
-  poemAuthorText: { fontSize: 13, fontWeight: '500' },
+  poemAuthorText: { fontSize: 14.5, fontWeight: '500' },
 
   divider: { height: 1, backgroundColor: colors.border, width: '100%' },
   dividerDashed: { backgroundColor: 'transparent', borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: colors.border },
 
   answerZone: { flex: 1 },
   answerZoneInner: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 16, paddingBottom: 24 },
-  placeholderText: { marginTop: 'auto', marginBottom: 'auto', fontSize: 14, color: colors.textMuted, textAlign: 'center' },
-  ansHanzi: { fontSize: 48, fontWeight: '700', color: colors.textPrimary, letterSpacing: 6, marginBottom: 10 },
-  ansWord: { fontSize: 40, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 },
-  ansPhonetic: { fontSize: 15, color: colors.textSecondary, marginBottom: 12 },
-  ansMeaning: { fontSize: 16, color: colors.textPrimary, lineHeight: 26, textAlign: 'center' },
-  qaAnswerMain: { fontSize: 28, fontWeight: '700', color: colors.textPrimary, textAlign: 'center', lineHeight: 38 },
+  placeholderText: { marginTop: 'auto', marginBottom: 'auto', fontSize: 16, color: colors.textMuted, textAlign: 'center' },
+  ansHanzi: { fontSize: 54, fontWeight: '700', color: colors.textPrimary, letterSpacing: 6, marginBottom: 10 },
+  ansWord: { fontSize: 44, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 },
+  ansPhonetic: { fontSize: 17, color: colors.textSecondary, marginBottom: 12 },
+  ansMeaning: { fontSize: 18, color: colors.textPrimary, lineHeight: 29, textAlign: 'center' },
+  qaAnswerMain: { fontSize: 31, fontWeight: '700', color: colors.textPrimary, textAlign: 'center', lineHeight: 42 },
   exampleBox: {
     width: '100%',
     marginTop: 12,
@@ -1733,9 +1957,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgPaper,
     borderRadius: radii.sm,
   },
-  exampleText: { fontSize: 14, color: colors.textSecondary, lineHeight: 22 },
+  exampleText: { fontSize: 15.5, color: colors.textSecondary, lineHeight: 24 },
   poemLineBox: {
-    paddingVertical: 11,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     backgroundColor: colors.bgPaper,
     borderRadius: radii.sm,
@@ -1743,8 +1967,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   poemLineMasked: { backgroundColor: colors.bgSubtle, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },
-  poemLineText: { fontSize: 20, color: colors.textPrimary, textAlign: 'center', lineHeight: 31 },
-  poemLineMaskedText: { fontSize: 13, color: colors.textMuted, textAlign: 'center' },
+  poemLineText: { fontSize: 22, color: colors.textPrimary, textAlign: 'center', lineHeight: 34 },
+  poemLineMaskedText: { fontSize: 14.5, color: colors.textMuted, textAlign: 'center' },
   poemNotesSection: {
     width: '100%',
     marginTop: 10,
@@ -1752,19 +1976,19 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     gap: 10,
   },
-  poemSectionLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
+  poemSectionLabel: { fontSize: 13.5, fontWeight: '700', letterSpacing: 0.5 },
   poemNotesCard: {
     padding: 14,
     borderRadius: radii.sm,
     borderWidth: 1,
     gap: 6,
   },
-  poemNoteItem: { fontSize: 13.5, lineHeight: 22 },
+  poemNoteItem: { fontSize: 15.5, lineHeight: 24 },
 
-  studyActions: { width: '100%', maxWidth: 720, height: 64, alignSelf: 'center', marginTop: 16, flexDirection: 'row', gap: 12 },
+  studyActions: { width: '100%', maxWidth: 720, height: 66, alignSelf: 'center', marginTop: 16, flexDirection: 'row', gap: 12 },
   flipBtn: {
     flex: 1,
-    height: 64,
+    height: 66,
     borderRadius: 16,
     borderWidth: 1.5,
     borderColor: colors.borderStrong,
@@ -1772,10 +1996,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  flipBtnText: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
+  flipBtnText: { fontSize: 17.5, fontWeight: '600', color: colors.textPrimary },
   rateBtn: {
     flex: 1,
-    height: 64,
+    height: 66,
     borderRadius: 16,
     borderWidth: 1.5,
     alignItems: 'center',
@@ -1785,8 +2009,8 @@ const styles = StyleSheet.create({
   rateForgot: { backgroundColor: colors.stateForgotBg, borderColor: colors.stateForgotBorder },
   rateFuzzy: { backgroundColor: colors.stateFuzzyBg, borderColor: colors.stateFuzzyBorder },
   rateGood: { backgroundColor: colors.stateGoodBg, borderColor: colors.stateGoodBorder },
-  rateMain: { fontSize: 16, fontWeight: '700' },
-  rateSub: { fontSize: 12 },
+  rateMain: { fontSize: 17.5, fontWeight: '700' },
+  rateSub: { fontSize: 13.5 },
 
   doneIconCircle: {
     width: 56,
@@ -1797,12 +2021,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 14,
   },
-  doneTitle: { fontSize: 24, fontWeight: '700', color: colors.textPrimary },
-  doneSub: { fontSize: 14, color: colors.textSecondary, marginTop: 8, textAlign: 'center' },
+  doneTitle: { fontSize: 27, fontWeight: '700', color: colors.textPrimary },
+  doneSub: { fontSize: 16, color: colors.textSecondary, marginTop: 8, textAlign: 'center' },
 
   // Library
   stagePill: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 15,
     paddingVertical: 8,
     borderRadius: radii.pill,
     backgroundColor: colors.bgSurface,
@@ -1810,7 +2034,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   stagePillActive: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  stagePillText: { fontSize: 13, color: colors.textSecondary, fontWeight: '500' },
+  stagePillText: { fontSize: 14.5, color: colors.textSecondary, fontWeight: '500' },
   stagePillTextActive: { color: colors.bgSurface, fontWeight: '600' },
   libSplit: { flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
   bookCard: {
@@ -1823,30 +2047,30 @@ const styles = StyleSheet.create({
   },
   bookCardSelected: { borderColor: colors.subjectChinese },
   bookRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  bookTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
-  bookMeta: { fontSize: 12, color: colors.textSecondary },
+  bookTitle: { fontSize: 17, fontWeight: '600', color: colors.textPrimary },
+  bookMeta: { fontSize: 14, color: colors.textSecondary },
   nodeGroup: { borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, overflow: 'hidden', marginBottom: 12 },
-  nodeHeader: { backgroundColor: colors.bgSubtle, paddingHorizontal: 14, paddingVertical: 10 },
-  nodeTitle: { fontSize: 13.5, fontWeight: '600', color: colors.textPrimary },
+  nodeHeader: { backgroundColor: colors.bgSubtle, paddingHorizontal: 14, paddingVertical: 11 },
+  nodeTitle: { fontSize: 15.5, fontWeight: '600', color: colors.textPrimary },
   nodeCardRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  nodeCardText: { fontSize: 14.5, color: colors.textPrimary, fontWeight: '500' },
+  nodeCardText: { fontSize: 16.5, color: colors.textPrimary, fontWeight: '500' },
   input: {
-    minHeight: 44,
+    minHeight: 46,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     backgroundColor: colors.bgPaper,
     borderRadius: radii.sm,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 14,
+    fontSize: 16,
     color: colors.textPrimary,
   },
   modalMask: {

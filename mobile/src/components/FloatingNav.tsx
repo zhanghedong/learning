@@ -39,8 +39,8 @@ export function FloatingNav<T extends string>({
   );
 
   const isVertical = orientation === 'vertical';
-  const itemWidth = isVertical ? 68 : compact ? 78 : 108;
-  const itemHeight = isVertical ? 62 : 52;
+  const itemWidth = isVertical ? 74 : compact ? 84 : 118;
+  const itemHeight = isVertical ? 66 : 54;
   const step = isVertical ? itemHeight : itemWidth;
 
   const slideAnim = useRef(new Animated.Value(activeIndex * step)).current;
@@ -122,7 +122,7 @@ export function FloatingNav<T extends string>({
             >
               <FlatIcon
                 name={item.icon}
-                size={isVertical || compact ? 19 : 18}
+                size={isVertical || compact ? 20 : 19}
                 color={active ? theme.subjectChinese : theme.textSecondary}
               />
               <Text
@@ -132,7 +132,7 @@ export function FloatingNav<T extends string>({
                   {
                     color: active ? theme.subjectChinese : theme.textSecondary,
                     fontWeight: active ? '700' : '500',
-                    fontSize: isVertical || compact ? 11 : 13,
+                    fontSize: isVertical || compact ? 12 : 14.5,
                   },
                 ]}
               >
