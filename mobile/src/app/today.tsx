@@ -8,6 +8,7 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -186,6 +187,34 @@ export default function TodayScreen() {
   const [tab, setTab] = useState<MainTab>('today');
   const { themeMode, theme, toggleTheme } = useTheme();
   const [stageFilter, setStageFilter] = useState<StageFilter>('all');
+  const stageFilterRef = useRef<StageFilter>(stageFilter);
+  stageFilterRef.current = stageFilter;
+  const tabRef = useRef<MainTab>(tab);
+  tabRef.current = tab;
+
+  const stageOrder = useMemo(() => Object.keys(STAGE_LABELS) as StageFilter[], []);
+  const stageSwipeResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (_evt, gesture) => {
+          if (tabRef.current !== 'library') return false;
+          return Math.abs(gesture.dx) > 16 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4;
+        },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderRelease: (_evt, gesture) => {
+          if (tabRef.current !== 'library') return;
+          const idx = stageOrder.indexOf(stageFilterRef.current);
+          if (idx < 0) return;
+          if ((gesture.dx < -42 || gesture.vx < -0.45) && idx < stageOrder.length - 1) {
+            setStageFilter(stageOrder[idx + 1]);
+          } else if ((gesture.dx > 42 || gesture.vx > 0.45) && idx > 0) {
+            setStageFilter(stageOrder[idx - 1]);
+          }
+        },
+      }),
+    [stageOrder],
+  );
   const [selectedBookId, setSelectedBookId] = useState<string>('');
 
   // Phase 2 state: Notebook, Rewards, Feedback modal
@@ -1380,14 +1409,42 @@ export default function TodayScreen() {
           />
         )}
 
-        <ScrollView
-          style={styles.main}
-          contentContainerStyle={[
-            styles.mainInner,
-            isPhone && { paddingHorizontal: 16, paddingTop: 10 },
-            !isLandscapePad && { paddingBottom: isPhone ? 104 : 120 },
-          ]}
-        >
+        <View style={{ flex: 1 }}>
+          {/* Fixed top stage filter bar on Library tab (never scrolls away) */}
+          {tab === 'library' && (
+            <View
+              style={{
+                width: '100%',
+                maxWidth: 1080,
+                alignSelf: 'center',
+                paddingHorizontal: isPhone ? 16 : 28,
+                paddingTop: isPhone ? 10 : 18,
+                paddingBottom: 10,
+                backgroundColor: theme.bgPaper,
+              }}
+            >
+              <ElasticSegmentedControl
+                options={stageOrder.map((st) => ({
+                  key: st,
+                  label: STAGE_LABELS[st],
+                }))}
+                activeKey={stageFilter}
+                onSelect={setStageFilter}
+                theme={theme}
+              />
+            </View>
+          )}
+
+          <View style={{ flex: 1 }} {...(tab === 'library' ? stageSwipeResponder.panHandlers : {})}>
+            <ScrollView
+              style={styles.main}
+              contentContainerStyle={[
+                styles.mainInner,
+                isPhone && { paddingHorizontal: 16, paddingTop: tab === 'library' ? 6 : 10 },
+                !isPhone && tab === 'library' && { paddingTop: 8 },
+                !isLandscapePad && { paddingBottom: isPhone ? 104 : 120 },
+              ]}
+            >
           {tab === 'today' && UtilityBar}
 
           {Boolean(statusMsg) && (
@@ -1766,16 +1823,6 @@ export default function TodayScreen() {
             );
           })() : (
             <View style={{ gap: isPhone ? 14 : 18 }}>
-              <ElasticSegmentedControl
-                options={(Object.keys(STAGE_LABELS) as StageFilter[]).map((st) => ({
-                  key: st,
-                  label: STAGE_LABELS[st],
-                }))}
-                activeKey={stageFilter}
-                onSelect={setStageFilter}
-                theme={theme}
-              />
-
               <View style={styles.scopeGrid}>
                 {filteredBooks.length === 0 ? (
                   <View style={[styles.cardBox, { width: '100%', backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
@@ -1861,7 +1908,9 @@ export default function TodayScreen() {
             </View>
           )}
           </View>
-        </ScrollView>
+            </ScrollView>
+          </View>
+        </View>
 
         {!isLandscapePad && (
           <FloatingNav
@@ -2216,9 +2265,21 @@ export default function TodayScreen() {
                             {(c.prompt.lines as string[]).join('\n')}
                           </Text>
                         )}
-                        <Text style={{ fontSize: 13.5, lineHeight: 21, color: theme.textSecondary }}>
-                          {String(c.answer.meaning ?? c.answer.keywordNote ?? c.answer.example ?? c.answer.answer ?? '暂无补充释义')}
-                        </Text>
+                        {(() => {
+                          const extraText = String(c.answer.meaning ?? c.answer.keywordNote ?? c.answer.example ?? c.answer.answer ?? '').trim();
+                          const hasPhonetic = c.templateType === 'english' && Boolean(c.answer.pos || c.answer.phonetic);
+                          if (!extraText && hasPhonetic) return null;
+                          return (
+                            <Text style={{ fontSize: 13.5, lineHeight: 21, color: theme.textSecondary }}>
+                              {extraText || '暂无补充释义'}
+                            </Text>
+                          );
+                        })()}
+                        {c.templateType === 'english' && Boolean(c.answer.pos || c.answer.phonetic) && (
+                          <Text style={{ fontSize: 14, fontWeight: '500', color: theme.subjectEnglish, letterSpacing: 0.2 }}>
+                            {[c.answer.pos, c.answer.phonetic].filter(Boolean).join('  ')}
+                          </Text>
+                        )}
                         <TactilePressable
                           style={[styles.btnSoft, { alignSelf: 'flex-start', height: 34, paddingHorizontal: 12, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
                           onPress={() => void handleSpeakCard(c)}
