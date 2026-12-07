@@ -222,7 +222,13 @@ export default function TodayScreen() {
   const [syncing, setSyncing] = useState(false);
   const [syncBadge, setSyncBadge] = useState<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
   const [statusMsg, setStatusMsg] = useState<string>('');
+  useEffect(() => {
+    if (!statusMsg) return;
+    const t = setTimeout(() => setStatusMsg(''), 4000);
+    return () => clearTimeout(t);
+  }, [statusMsg]);
   const [drawerBookId, setDrawerBookId] = useState<string | null>(null);
+  const handleCloseDrawer = useCallback(() => setDrawerBookId(null), []);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [draftDailyLimit, setDraftDailyLimit] = useState(25);
@@ -470,6 +476,19 @@ export default function TodayScreen() {
     }).length;
   }, [activeCards, states, settings.enabledTextbooks]);
 
+  const bookProgressMap = useMemo(() => {
+    const map = new Map<string, { total: number; learned: number }>();
+    for (const c of activeCards) {
+      if (c.archived) continue;
+      const entry = map.get(c.textbookId) ?? { total: 0, learned: 0 };
+      entry.total += 1;
+      const st = states[c.id];
+      if (st && st.box > 0) entry.learned += 1;
+      map.set(c.textbookId, entry);
+    }
+    return map;
+  }, [activeCards, states]);
+
   const openGoalModal = () => {
     setDraftDailyLimit(settings.dailyLimit);
     setDraftNewLimit(settings.newLimit);
@@ -510,15 +529,22 @@ export default function TodayScreen() {
   };
 
   const handleAddExtraNewCards = () => {
-    const nextBonus = extraNewQuota + 5;
+    const targetNewLimit = Math.max(settings.newLimit + extraNewQuota, queueInfo.newLearnedToday) + 5;
+    const targetDailyLimit = Math.max(settings.dailyLimit + extraNewQuota, queueInfo.doneToday) + 5;
     const nextSettings: LearnerSettings = {
       ...settings,
-      newLimit: settings.newLimit + nextBonus,
-      dailyLimit: settings.dailyLimit + nextBonus,
+      newLimit: targetNewLimit,
+      dailyLimit: targetDailyLimit,
     };
     const nextQueue = buildDailyQueue(activeCards, states, nextSettings, today).queue;
+    const nextBonus = Math.max(
+      extraNewQuota + 5,
+      targetNewLimit - settings.newLimit,
+      targetDailyLimit - settings.dailyLimit,
+    );
     setExtraNewQuota(nextBonus);
     if (nextQueue.length > 0) {
+      setStatusMsg('');
       startSession(false, nextQueue, '加学新卡');
     } else {
       setStatusMsg('当前已选教材的新卡都学完啦，可尝试自由巩固一轮');
@@ -1760,6 +1786,11 @@ export default function TodayScreen() {
                     const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId, theme);
                     const noneEnabled = settings.enabledTextbooks.includes('__none__');
                     const enabled = !noneEnabled && (settings.enabledTextbooks.length === 0 || settings.enabledTextbooks.includes(b.id));
+                    const prog = bookProgressMap.get(b.id) ?? { total: b.cardCount, learned: 0 };
+                    const totalCount = prog.total || b.cardCount;
+                    const learnedCount = Math.min(prog.learned, totalCount);
+                    const pct = totalCount > 0 ? Math.round((learnedCount / totalCount) * 100) : 0;
+                    const isCompleted = totalCount > 0 && learnedCount >= totalCount;
                     return (
                       <TactilePressable
                         key={b.id}
@@ -1767,7 +1798,7 @@ export default function TodayScreen() {
                           styles.bookCard,
                           {
                             backgroundColor: theme.bgSurface,
-                            borderColor: enabled ? theme.border : theme.border,
+                            borderColor: theme.border,
                             width: isPhone ? '100%' : '48.5%',
                           },
                         ]}
@@ -1778,10 +1809,18 @@ export default function TodayScreen() {
                         }}
                       >
                         <View style={styles.bookRow}>
-                          <View style={[styles.badge, { backgroundColor: pal.bg }]}>
-                            <Text style={[styles.badgeText, { color: pal.fg }]}>
-                              {STAGE_LABELS[b.stage]} · {b.gradeLabel || '通用'}
-                            </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, flexWrap: 'wrap' }}>
+                            <View style={[styles.badge, { backgroundColor: pal.bg }]}>
+                              <Text style={[styles.badgeText, { color: pal.fg }]}>
+                                {STAGE_LABELS[b.stage]} · {b.gradeLabel || '通用'}
+                              </Text>
+                            </View>
+                            {isCompleted && (
+                              <View style={[styles.badge, { backgroundColor: theme.stateGoodBg, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                                <FlatIcon name="checkCircle" size={13} color={theme.stateGood} strokeWidth={2.2} />
+                                <Text style={[styles.badgeText, { color: theme.stateGood }]}>已学完</Text>
+                              </View>
+                            )}
                           </View>
                           <Switch
                             value={enabled}
@@ -1789,22 +1828,30 @@ export default function TodayScreen() {
                             trackColor={{ false: theme.borderStrong, true: theme.stateGood }}
                           />
                         </View>
+
                         <Text style={[styles.bookTitle, { color: theme.textPrimary, fontSize: 16 }]}>{b.title}</Text>
-                        <Text style={[styles.bookMeta, { color: theme.textSecondary }]}>
-                          本地 v{b.localVersion} · 共 {b.cardCount} 张卡 · {enabled ? '已加入新卡来源' : '仅保留已学到期卡'}
-                        </Text>
-                        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 6 }}>
-                          <TactilePressable
-                            style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, height: 36, paddingHorizontal: 14 }]}
-                            onPress={() => {
-                              setSelectedBookId(b.id);
-                              setExpandedCardId(null);
-                              setDrawerBookId(b.id);
-                            }}
-                          >
-                            <FlatIcon name="book" size={14} color={theme.textPrimary} />
-                            <Text style={[styles.btnSoftText, { color: theme.textPrimary, fontSize: 13 }]}>查看目录</Text>
-                          </TactilePressable>
+
+                        {/* Textbook Learning Progress */}
+                        <View style={{ gap: 6, marginTop: 2 }}>
+                          <View style={{ height: 5, borderRadius: 3, backgroundColor: theme.bgSubtle, overflow: 'hidden' }}>
+                            <View
+                              style={{
+                                height: '100%',
+                                width: `${pct}%`,
+                                borderRadius: 3,
+                                backgroundColor: isCompleted ? theme.stateGood : pal.fg,
+                              }}
+                            />
+                          </View>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text style={[styles.bookMeta, { color: isCompleted ? theme.stateGood : theme.textSecondary, fontVariant: ['tabular-nums'], fontWeight: isCompleted ? '600' : '400' }]}>
+                              已学 {learnedCount} / {totalCount} 张 · {pct}%
+                            </Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Text style={{ fontSize: 12.5, fontWeight: '600', color: theme.textSecondary }}>查看目录</Text>
+                              <FlatIcon name="chevronRight" size={14} color={theme.textMuted} />
+                            </View>
+                          </View>
                         </View>
                       </TactilePressable>
                     );
@@ -2134,7 +2181,7 @@ export default function TodayScreen() {
         stageBadgeFg={drawerBook ? getSubjectPalette(subjectMap.get(drawerBook.subjectId)?.colorKey ?? drawerBook.subjectId, theme).fg : theme.textSecondary}
         cardCountText={drawerBook ? `共 ${drawerBook.cardCount} 张卡` : ''}
         title={drawerBook?.title ?? ''}
-        onClose={() => setDrawerBookId(null)}
+        onClose={handleCloseDrawer}
       >
         {drawerBookNodes.map((n) => {
           const nodeCards = activeCards.filter((c) => c.nodeId === n.id);

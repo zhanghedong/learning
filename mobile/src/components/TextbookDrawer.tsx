@@ -59,6 +59,9 @@ export function TextbookDrawer({
   const { height: screenH, width: screenW } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
   const closingRef = useRef(false);
+  const wasVisibleRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const sheetTravel = Math.max(screenH * 0.85, 520);
   const rightTravel = Math.min(560, Math.max(screenW * 0.6, 360));
@@ -69,13 +72,15 @@ export function TextbookDrawer({
 
   const finishClose = useCallback(() => {
     closingRef.current = false;
+    wasVisibleRef.current = false;
     setMounted(false);
-    onClose();
-  }, [onClose]);
+    onCloseRef.current();
+  }, []);
 
   const animateClose = useCallback(() => {
     if (closingRef.current) return;
     closingRef.current = true;
+    wasVisibleRef.current = false;
 
     backdropOpacity.set(
       withTiming(0, { duration: 190, easing: EASE_OUT, reduceMotion: ReduceMotion.System }),
@@ -104,7 +109,8 @@ export function TextbookDrawer({
   }, [backdropOpacity, finishClose, isLandscapePad, rightTravel, sheetTravel, translateX, translateY]);
 
   useEffect(() => {
-    if (visible) {
+    if (visible && !wasVisibleRef.current) {
+      wasVisibleRef.current = true;
       closingRef.current = false;
       setMounted(true);
       backdropOpacity.set(0);
@@ -129,10 +135,10 @@ export function TextbookDrawer({
           withSpring(0, { duration: 340, dampingRatio: 0.92, reduceMotion: ReduceMotion.System }),
         );
       }
-    } else if (mounted && !closingRef.current) {
+    } else if (!visible && wasVisibleRef.current && !closingRef.current) {
       animateClose();
     }
-  }, [visible, mounted, isLandscapePad, rightTravel, sheetTravel, backdropOpacity, translateX, translateY, animateClose]);
+  }, [visible, isLandscapePad, rightTravel, sheetTravel, backdropOpacity, translateX, translateY, animateClose]);
 
   const panResponder = useMemo(
     () =>
