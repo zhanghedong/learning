@@ -1039,52 +1039,66 @@ export default function TodayScreen() {
   };
 
   const UtilityBar = (
-    <View style={styles.utilityRow}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+    <View style={[styles.utilityRow, isPhone && { marginBottom: 14 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: isPhone ? 8 : 10, flexShrink: 1 }}>
         <View style={[styles.brandMini, { backgroundColor: theme.subjectChinese }]}>
           <Text style={styles.brandMiniText}>R</Text>
         </View>
-        <Text style={{ fontSize: 15, fontWeight: '700', color: theme.textPrimary, letterSpacing: 0.3 }}>Review</Text>
+        <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary, letterSpacing: 0.3 }}>Review</Text>
         {auth.session && (
           <View
             style={[
               styles.badge,
-              { backgroundColor: syncBadge === 'offline' ? theme.stateFuzzyBg : theme.stateGoodBg },
+              {
+                backgroundColor: syncBadge === 'offline' ? theme.stateFuzzyBg : theme.stateGoodBg,
+                paddingHorizontal: isPhone ? 8 : 11,
+                paddingVertical: isPhone ? 3 : 5,
+              },
             ]}
           >
             <Text style={{ color: syncBadge === 'offline' ? theme.stateFuzzy : theme.stateGood, fontSize: 11.5, fontWeight: '600' }}>
               {syncing
-                ? '自动同步中…'
+                ? '同步中…'
                 : syncBadge === 'offline'
-                  ? `离线${pendingOutbox > 0 ? ` · 待传 ${pendingOutbox}` : ''}`
-                  : '已自动同步'}
+                  ? `离线${pendingOutbox > 0 ? ` · ${pendingOutbox}` : ''}`
+                  : isPhone ? '已同步' : '已自动同步'}
             </Text>
           </View>
         )}
       </View>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Pressable
-          style={[styles.badge, { backgroundColor: theme.accentGoldBg, paddingVertical: 8, paddingHorizontal: 14 }]}
-          onPress={() => handleTabSelect('rewards')}
-        >
-          <Text style={{ color: theme.accentGold, fontSize: 13, fontWeight: '700' }}>
-            可用积分 {rewardsData?.balance ?? queueInfo.doneToday}
-          </Text>
-        </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: isPhone ? 8 : 10 }}>
+        {!isPhone && (
+          <Pressable
+            style={[styles.badge, { backgroundColor: theme.accentGoldBg, paddingVertical: 8, paddingHorizontal: 14 }]}
+            onPress={() => handleTabSelect('rewards')}
+          >
+            <Text style={{ color: theme.accentGold, fontSize: 13, fontWeight: '700' }}>
+              可用积分 {rewardsData?.balance ?? queueInfo.doneToday}
+            </Text>
+          </Pressable>
+        )}
         <Pressable
           accessibilityLabel="切换深浅色主题"
-          style={[styles.utilIconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+          style={[
+            styles.utilIconBtn,
+            isPhone && { width: 36, height: 36, borderRadius: 18 },
+            { backgroundColor: theme.bgSurface, borderColor: theme.border },
+          ]}
           onPress={() => setThemeMode((m) => (m === 'light' ? 'dark' : 'light'))}
         >
-          <FlatIcon name={themeMode === 'light' ? 'moon' : 'sun'} size={18} color={theme.textSecondary} />
+          <FlatIcon name={themeMode === 'light' ? 'moon' : 'sun'} size={isPhone ? 16 : 18} color={theme.textSecondary} />
         </Pressable>
         <Pressable
           accessibilityLabel="账号设置"
-          style={[styles.utilIconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+          style={[
+            styles.utilIconBtn,
+            isPhone && { width: 36, height: 36, borderRadius: 18 },
+            { backgroundColor: theme.bgSurface, borderColor: theme.border },
+          ]}
           onPress={() => router.push('/account')}
         >
-          <FlatIcon name="user" size={18} color={theme.textSecondary} />
+          <FlatIcon name="user" size={isPhone ? 16 : 18} color={theme.textSecondary} />
         </Pressable>
       </View>
     </View>
@@ -1107,8 +1121,8 @@ export default function TodayScreen() {
           style={styles.main}
           contentContainerStyle={[
             styles.mainInner,
-            isPhone && { paddingHorizontal: 18, paddingTop: 14 },
-            !isLandscapePad && { paddingBottom: 112 },
+            isPhone && { paddingHorizontal: 16, paddingTop: 10 },
+            !isLandscapePad && { paddingBottom: isPhone ? 88 : 112 },
           ]}
         >
           {UtilityBar}
@@ -1128,12 +1142,12 @@ export default function TodayScreen() {
           {loading ? (
             <ActivityIndicator size="large" color={theme.subjectChinese} style={{ marginTop: 60 }} />
           ) : tab === 'today' ? (
-            <View style={{ gap: 20 }}>
+            <View style={{ gap: isPhone ? 14 : 20 }}>
               <View style={styles.headerRow}>
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
                     <View style={[styles.badge, { backgroundColor: theme.subjectChineseBg }]}>
-                      <Text style={[styles.badgeText, { color: theme.subjectChinese }]}>
+                      <Text style={[styles.badgeText, isPhone && { fontSize: 12.5 }, { color: theme.subjectChinese }]}>
                         {settings.stagePreset === 'primary' ? '小学低中段' : settings.stagePreset === 'senior' ? '高中 · 课外冲刺' : '初中 · 八年级上'}
                       </Text>
                     </View>
@@ -1141,98 +1155,146 @@ export default function TodayScreen() {
                       style={[styles.badge, { backgroundColor: theme.bgSubtle, borderWidth: 1, borderColor: theme.border, flexDirection: 'row', alignItems: 'center', gap: 5 }]}
                       onPress={openGoalModal}
                     >
-                      <Text style={[styles.badgeText, { color: theme.textPrimary }]}>
+                      <Text style={[styles.badgeText, isPhone && { fontSize: 12.5 }, { color: theme.textPrimary }]}>
                         每日 {settings.dailyLimit} 张（新卡 {settings.newLimit}）· 调整
                       </Text>
                     </Pressable>
                     {isStarterMode && (
                       <Pressable style={[styles.badge, { backgroundColor: theme.accentGoldBg }]} onPress={() => router.push('/account')}>
-                        <Text style={[styles.badgeText, { color: theme.accentGold }]}>本地演示中 · 点此登录自动同步全册</Text>
+                        <Text style={[styles.badgeText, isPhone && { fontSize: 12.5 }, { color: theme.accentGold }]}>本地演示中 · 点此登录自动同步全册</Text>
                       </Pressable>
                     )}
                   </View>
-                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>{getTimeGreeting()}</Text>
-                  <Text style={[styles.pageSub, { color: theme.textSecondary }]}>
+                  <Text style={[styles.pageTitle, isPhone && { fontSize: 24, lineHeight: 32 }, { color: theme.textPrimary }]}>{getTimeGreeting()}</Text>
+                  <Text style={[styles.pageSub, isPhone && { fontSize: 14, lineHeight: 20 }, { color: theme.textSecondary }]}>
                     先复习到期卡片，有余量再按科目轮询加入新卡（最多 {settings.newLimit} 张）
                   </Text>
                 </View>
               </View>
 
               {/* Two-column Pad Dashboard (Hero + Weekly Streak) */}
-              <View style={[styles.dashboardGrid, !isLandscapePad && { flexDirection: 'column' }]}>
-                <View style={[styles.cardBox, { flex: 1.4, backgroundColor: theme.bgSurface, borderColor: theme.border, justifyContent: 'space-between' }]}>
+              <View style={[styles.dashboardGrid, !isLandscapePad && { flexDirection: 'column', gap: isPhone ? 14 : 18 }]}>
+                <View style={[styles.cardBox, isPhone && { padding: 20 }, { flex: 1.4, backgroundColor: theme.bgSurface, borderColor: theme.border, justifyContent: 'space-between' }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <Text style={{ fontSize: 16, fontWeight: '600', color: theme.textSecondary }}>今日正式复习队列</Text>
+                    <Text style={{ fontSize: isPhone ? 15 : 16, fontWeight: '600', color: theme.textSecondary }}>今日正式复习队列</Text>
                     <Pressable
                       onPress={openGoalModal}
                       style={[styles.badge, { backgroundColor: theme.subjectChineseBg }]}
                     >
-                      <Text style={[styles.badgeText, { color: theme.subjectChinese }]}>
+                      <Text style={[styles.badgeText, isPhone && { fontSize: 12.5 }, { color: theme.subjectChinese }]}>
                         共 {enabledTotalCards} 张 · 预计 {formatRoundEstimate(enabledTotalCards, settings.newLimit)}过一轮
                       </Text>
                     </Pressable>
                   </View>
-                  <View style={[styles.metricsRow, { marginVertical: 20 }]}>
-                    <View style={styles.metricItem}>
-                      <Text style={[styles.metricNum, { color: theme.textPrimary }]}>{queueInfo.queue.length}</Text>
-                      <Text style={[styles.metricLbl, { color: theme.textSecondary }]}>本轮待复习</Text>
+                  <View
+                    style={[
+                      styles.metricsRow,
+                      isPhone
+                        ? { marginVertical: 16, gap: 8, flexWrap: 'nowrap', justifyContent: 'space-between' }
+                        : { marginVertical: 20 },
+                    ]}
+                  >
+                    <View style={[styles.metricItem, isPhone && { flex: 1, minWidth: 0 }]}>
+                      <Text style={[styles.metricNum, isPhone && { fontSize: 30 }, { color: theme.textPrimary }]}>{queueInfo.queue.length}</Text>
+                      <Text style={[styles.metricLbl, isPhone && { fontSize: 12.5 }, { color: theme.textSecondary }]}>本轮待复习</Text>
                     </View>
-                    <View style={styles.metricItem}>
-                      <Text style={[styles.metricNum, { color: theme.stateGood }]}>{queueInfo.doneToday}</Text>
-                      <Text style={[styles.metricLbl, { color: theme.textSecondary }]}>今日已完成</Text>
+                    <View style={[styles.metricItem, isPhone && { flex: 1, minWidth: 0 }]}>
+                      <Text style={[styles.metricNum, isPhone && { fontSize: 30 }, { color: theme.stateGood }]}>{queueInfo.doneToday}</Text>
+                      <Text style={[styles.metricLbl, isPhone && { fontSize: 12.5 }, { color: theme.textSecondary }]}>今日已完成</Text>
                     </View>
-                    <View style={styles.metricItem}>
-                      <Text style={[styles.metricNum, { color: theme.accentGold }]}>+{queueInfo.doneToday}</Text>
-                      <Text style={[styles.metricLbl, { color: theme.textSecondary }]}>今日诚实积分</Text>
+                    <View style={[styles.metricItem, isPhone && { flex: 1, minWidth: 0 }]}>
+                      <Text style={[styles.metricNum, isPhone && { fontSize: 30 }, { color: theme.accentGold }]}>+{queueInfo.doneToday}</Text>
+                      <Text style={[styles.metricLbl, isPhone && { fontSize: 12.5 }, { color: theme.textSecondary }]}>今日诚实积分</Text>
                     </View>
                   </View>
 
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: isPhone ? 16 : 20 }}>
                     {enabledSubjects.map((sub) => {
                       const pal = getSubjectPalette(sub.colorKey, theme);
                       return (
                         <View key={sub.id} style={[styles.badge, { backgroundColor: pal.bg }]}>
-                          <Text style={[styles.badgeText, { color: pal.fg }]}>{sub.name}</Text>
+                          <Text style={[styles.badgeText, isPhone && { fontSize: 12.5 }, { color: pal.fg }]}>{sub.name}</Text>
                         </View>
                       );
                     })}
                   </View>
 
-                  <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', gap: isPhone ? 10 : 12, flexWrap: 'wrap', alignItems: 'center' }}>
                     {queueInfo.queue.length > 0 ? (
                       <>
-                        <Pressable style={[styles.heroActionBtn, { backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]} onPress={() => startSession(false)}>
-                          <FlatIcon name="play" size={16} color="#FFFFFF" />
-                          <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>开始今日复习</Text>
+                        <Pressable
+                          style={[
+                            styles.heroActionBtn,
+                            isPhone && { flex: 1, minWidth: 0, paddingHorizontal: 12, height: 46 },
+                            { backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese },
+                          ]}
+                          onPress={() => startSession(false)}
+                        >
+                          <FlatIcon name="play" size={15} color="#FFFFFF" />
+                          <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: '#FFFFFF' }]}>开始今日复习</Text>
                         </Pressable>
-                        <Pressable style={[styles.heroActionBtn, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setTab('library')}>
-                          <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>调整选课范围</Text>
+                        <Pressable
+                          style={[
+                            styles.heroActionBtn,
+                            isPhone && { flex: 1, minWidth: 0, paddingHorizontal: 12, height: 46 },
+                            { backgroundColor: theme.bgSubtle, borderColor: theme.border },
+                          ]}
+                          onPress={() => setTab('library')}
+                        >
+                          <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: theme.textPrimary }]}>调整选课范围</Text>
                         </Pressable>
                       </>
                     ) : activeCards.length === 0 ? (
-                      <Pressable style={[styles.heroActionBtn, { backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]} onPress={() => setTab('library')}>
-                        <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>去选择教材</Text>
+                      <Pressable
+                        style={[
+                          styles.heroActionBtn,
+                          isPhone && { flex: 1, minWidth: 0, height: 46 },
+                          { backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese },
+                        ]}
+                        onPress={() => setTab('library')}
+                      >
+                        <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: '#FFFFFF' }]}>去选择教材</Text>
                       </Pressable>
                     ) : (
                       <>
-                        <View style={[styles.heroActionBtn, { backgroundColor: theme.stateGoodBg, borderColor: theme.stateGoodBorder }]}>
+                        <View
+                          style={[
+                            styles.heroActionBtn,
+                            isPhone && { width: '100%', minWidth: 0, height: 44 },
+                            { backgroundColor: theme.stateGoodBg, borderColor: theme.stateGoodBorder },
+                          ]}
+                        >
                           <FlatIcon name="check" size={16} color={theme.stateGood} />
-                          <Text style={[styles.heroActionText, { color: theme.stateGood }]}>今日目标已完成</Text>
+                          <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: theme.stateGood }]}>今日目标已完成</Text>
                         </View>
                         {unlearnedAvailableCount > 0 && (
-                          <Pressable style={[styles.heroActionBtn, { backgroundColor: theme.subjectChineseBg, borderColor: theme.border }]} onPress={handleAddExtraNewCards}>
-                            <Text style={[styles.heroActionText, { color: theme.subjectChinese }]}>加学 5 张新卡</Text>
+                          <Pressable
+                            style={[
+                              styles.heroActionBtn,
+                              isPhone && { flex: 1, minWidth: 0, paddingHorizontal: 12, height: 46 },
+                              { backgroundColor: theme.subjectChineseBg, borderColor: theme.border },
+                            ]}
+                            onPress={handleAddExtraNewCards}
+                          >
+                            <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: theme.subjectChinese }]}>加学 5 张新卡</Text>
                           </Pressable>
                         )}
-                        <Pressable style={[styles.heroActionBtn, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={handleFreePractice}>
-                          <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>自由巩固一轮</Text>
+                        <Pressable
+                          style={[
+                            styles.heroActionBtn,
+                            isPhone && { flex: 1, minWidth: 0, paddingHorizontal: 12, height: 46 },
+                            { backgroundColor: theme.bgSubtle, borderColor: theme.border },
+                          ]}
+                          onPress={handleFreePractice}
+                        >
+                          <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: theme.textPrimary }]}>自由巩固一轮</Text>
                         </Pressable>
                       </>
                     )}
                   </View>
                 </View>
 
-                <View style={[styles.cardBox, { flex: 1, backgroundColor: theme.bgSurface, borderColor: theme.border, justifyContent: 'space-between' }]}>
+                <View style={[styles.cardBox, isPhone && { padding: 20 }, { flex: 1, backgroundColor: theme.bgSurface, borderColor: theme.border, justifyContent: 'space-between' }]}>
                   <View>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>本周坚持进度</Text>

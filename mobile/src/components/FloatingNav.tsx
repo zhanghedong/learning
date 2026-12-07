@@ -39,8 +39,9 @@ export function FloatingNav<T extends string>({
   );
 
   const isVertical = orientation === 'vertical';
+  const dockPadding = !isVertical && compact ? 4 : DOCK_PADDING;
   const itemWidth = isVertical ? 74 : compact ? 84 : 118;
-  const itemHeight = isVertical ? 66 : 54;
+  const itemHeight = isVertical ? 66 : compact ? 44 : 54;
   const step = isVertical ? itemHeight : itemWidth;
 
   const slideAnim = useRef(new Animated.Value(activeIndex * step)).current;
@@ -57,14 +58,16 @@ export function FloatingNav<T extends string>({
 
   const dockStyle = isVertical
     ? {
-        width: itemWidth + DOCK_PADDING * 2,
-        height: itemHeight * items.length + DOCK_PADDING * 2,
+        width: itemWidth + dockPadding * 2,
+        height: itemHeight * items.length + dockPadding * 2,
         borderRadius: 28,
+        padding: dockPadding,
       }
     : {
-        width: itemWidth * items.length + DOCK_PADDING * 2,
-        height: itemHeight + DOCK_PADDING * 2,
+        width: itemWidth * items.length + dockPadding * 2,
+        height: itemHeight + dockPadding * 2,
         borderRadius: radii.pill,
+        padding: dockPadding,
       };
 
   const pillTransform = isVertical
@@ -74,7 +77,11 @@ export function FloatingNav<T extends string>({
   return (
     <View
       pointerEvents="box-none"
-      style={isVertical ? styles.verticalOuter : styles.horizontalOuter}
+      style={
+        isVertical
+          ? styles.verticalOuter
+          : [styles.horizontalOuter, compact && { bottom: 8 }]
+      }
     >
       <View
         style={[
@@ -93,6 +100,8 @@ export function FloatingNav<T extends string>({
           style={[
             styles.activePill,
             {
+              top: dockPadding,
+              left: dockPadding,
               width: itemWidth,
               height: itemHeight,
               borderRadius: isVertical ? 22 : radii.pill,
@@ -116,13 +125,13 @@ export function FloatingNav<T extends string>({
                   width: itemWidth,
                   height: itemHeight,
                   flexDirection: isVertical || compact ? 'column' : 'row',
-                  gap: isVertical || compact ? 4 : 7,
+                  gap: compact && !isVertical ? 2 : isVertical ? 4 : 7,
                 },
               ]}
             >
               <FlatIcon
                 name={item.icon}
-                size={isVertical || compact ? 20 : 19}
+                size={compact && !isVertical ? 17 : isVertical ? 20 : 19}
                 color={active ? theme.subjectChinese : theme.textSecondary}
               />
               <Text
@@ -132,7 +141,7 @@ export function FloatingNav<T extends string>({
                   {
                     color: active ? theme.subjectChinese : theme.textSecondary,
                     fontWeight: active ? '700' : '500',
-                    fontSize: isVertical || compact ? 12 : 14.5,
+                    fontSize: compact && !isVertical ? 10.5 : isVertical ? 12 : 14.5,
                   },
                 ]}
               >
