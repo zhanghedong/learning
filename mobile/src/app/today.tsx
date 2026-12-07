@@ -1943,7 +1943,7 @@ export default function TodayScreen() {
                       justifyContent: 'center',
                     }}
                     onPress={() => {
-                      const next = Math.max(5, draftDailyLimit - 5);
+                      const next = Math.max(1, draftDailyLimit - 1);
                       setDraftDailyLimit(next);
                       if (draftNewLimit > next) setDraftNewLimit(next);
                     }}
@@ -1990,7 +1990,7 @@ export default function TodayScreen() {
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
-                    onPress={() => setDraftDailyLimit(Math.min(200, draftDailyLimit + 5))}
+                    onPress={() => setDraftDailyLimit(Math.min(200, draftDailyLimit + 1))}
                   >
                     <Text style={{ fontSize: 18, fontWeight: '600', color: theme.textPrimary, lineHeight: 20 }}>+</Text>
                   </TactilePressable>
@@ -2018,7 +2018,7 @@ export default function TodayScreen() {
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
-                    onPress={() => setDraftNewLimit(Math.max(0, draftNewLimit - 5))}
+                    onPress={() => setDraftNewLimit(Math.max(0, draftNewLimit - 1))}
                   >
                     <Text style={{ fontSize: 18, fontWeight: '600', color: theme.textPrimary, lineHeight: 20 }}>−</Text>
                   </TactilePressable>
@@ -2062,7 +2062,7 @@ export default function TodayScreen() {
                       justifyContent: 'center',
                     }}
                     onPress={() => {
-                      const next = Math.min(100, draftNewLimit + 5);
+                      const next = Math.min(100, draftNewLimit + 1);
                       setDraftNewLimit(next);
                       if (next > draftDailyLimit) setDraftDailyLimit(Math.min(200, next));
                     }}
