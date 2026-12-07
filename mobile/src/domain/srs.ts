@@ -34,6 +34,8 @@ export interface LearnerSettings {
   newLimit: number;
   timezone: string;
   enabledTextbooks: string[];
+  disabledNodes?: string[];
+  deferredCards?: string[];
 }
 
 export function addDays(ymd: string, days: number): string {
@@ -111,9 +113,12 @@ export function buildDailyQueue(
   stateMap: Record<string, CardState>,
   settings: LearnerSettings,
   today: string,
+  nodeOrderMap?: Map<string, number>,
 ): { queue: LocalCard[]; doneToday: number; newLearnedToday: number; dueTotal: number } {
   const activeCards = cards.filter((c) => !c.archived);
   const enabledSet = new Set(settings.enabledTextbooks);
+  const disabledNodeSet = new Set(settings.disabledNodes ?? []);
+  const deferredCardSet = new Set(settings.deferredCards ?? []);
   const noneEnabled = enabledSet.has('__none__') || enabledSet.size === 0;
 
   let doneToday = 0;
@@ -135,7 +140,12 @@ export function buildDailyQueue(
       if (st.lastReviewedOn !== today && st.dueOn <= today) {
         dueCards.push({ card, dueOn: st.dueOn });
       }
-    } else if (!noneEnabled && enabledSet.has(card.textbookId)) {
+    } else if (
+      !noneEnabled &&
+      enabledSet.has(card.textbookId) &&
+      !disabledNodeSet.has(card.nodeId) &&
+      !deferredCardSet.has(card.id)
+    ) {
       const list = newBySubject.get(card.subjectId) ?? [];
       list.push(card);
       newBySubject.set(card.subjectId, list);
@@ -143,6 +153,17 @@ export function buildDailyQueue(
   }
 
   dueCards.sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.card.sortOrder - b.card.sortOrder);
+
+  // Strictly order new cards by textbook chapter/unit order first, then card sortOrder
+  for (const list of newBySubject.values()) {
+    list.sort((a, b) => {
+      const na = nodeOrderMap?.get(a.nodeId) ?? 0;
+      const nb = nodeOrderMap?.get(b.nodeId) ?? 0;
+      if (na !== nb) return na - nb;
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return a.id.localeCompare(b.id);
+    });
+  }
 
   const queue: LocalCard[] = [];
   for (const d of dueCards) {

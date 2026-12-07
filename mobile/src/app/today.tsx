@@ -495,9 +495,22 @@ export default function TodayScreen() {
     }),
     [settings, extraNewQuota],
   );
+  const nodeOrderMap = useMemo(
+    () => new Map(activeNodes.map((n) => [n.id, n.sortOrder])),
+    [activeNodes],
+  );
+  const disabledNodeIds = useMemo(
+    () => new Set(settings.disabledNodes ?? []),
+    [settings.disabledNodes],
+  );
+  const deferredCardIds = useMemo(
+    () => new Set(settings.deferredCards ?? []),
+    [settings.deferredCards],
+  );
+
   const queueInfo = useMemo(
-    () => buildDailyQueue(activeCards, states, effectiveSettings, today),
-    [activeCards, states, effectiveSettings, today],
+    () => buildDailyQueue(activeCards, states, effectiveSettings, today, nodeOrderMap),
+    [activeCards, states, effectiveSettings, today, nodeOrderMap],
   );
 
   const enabledBookIds = useMemo(() => {
@@ -517,8 +530,11 @@ export default function TodayScreen() {
   }, [activeSubjects, enabledBooks]);
 
   const enabledTotalCards = useMemo(
-    () => activeCards.filter((c) => !c.archived && enabledBookIds.has(c.textbookId)).length,
-    [activeCards, enabledBookIds],
+    () =>
+      activeCards.filter(
+        (c) => !c.archived && enabledBookIds.has(c.textbookId) && !disabledNodeIds.has(c.nodeId) && !deferredCardIds.has(c.id),
+      ).length,
+    [activeCards, enabledBookIds, disabledNodeIds, deferredCardIds],
   );
 
   const unlearnedAvailableCount = useMemo(
@@ -526,9 +542,14 @@ export default function TodayScreen() {
       activeCards.filter((c) => {
         const st = states[c.id];
         const isNew = !st || st.box === 0;
-        return isNew && enabledBookIds.has(c.textbookId);
+        return (
+          isNew &&
+          enabledBookIds.has(c.textbookId) &&
+          !disabledNodeIds.has(c.nodeId) &&
+          !deferredCardIds.has(c.id)
+        );
       }).length,
-    [activeCards, states, enabledBookIds],
+    [activeCards, states, enabledBookIds, disabledNodeIds, deferredCardIds],
   );
 
   const subjectColorKeyMap = useMemo(
@@ -596,7 +617,7 @@ export default function TodayScreen() {
       newLimit: targetNewLimit,
       dailyLimit: targetDailyLimit,
     };
-    const nextQueue = buildDailyQueue(activeCards, states, nextSettings, today).queue;
+    const nextQueue = buildDailyQueue(activeCards, states, nextSettings, today, nodeOrderMap).queue;
     const nextBonus = Math.max(
       extraNewQuota + 5,
       targetNewLimit - settings.newLimit,
@@ -702,6 +723,67 @@ export default function TodayScreen() {
     g.addEventListener('keydown', onKeyDown);
     return () => g.removeEventListener?.('keydown', onKeyDown);
   }, [studying, sessionDone, feedbackOpen, flipped, handleRate]);
+
+  const persistSettingsNext = useCallback(
+    async (next: LearnerSettings) => {
+      setSettings(next);
+      await learningStore.saveLocalSettings(next);
+      if (auth.session && auth.base) {
+        saveLearningSettings(auth.base, auth.session.token, next).catch(() => undefined);
+      }
+    },
+    [auth.session, auth.base],
+  );
+
+  const toggleNodeEnabled = useCallback(
+    async (nodeId: string) => {
+      const cur = new Set(settings.disabledNodes ?? []);
+      if (cur.has(nodeId)) cur.delete(nodeId);
+      else cur.add(nodeId);
+      await persistSettingsNext({ ...settings, disabledNodes: Array.from(cur) });
+    },
+    [settings, persistSettingsNext],
+  );
+
+  const handleDeferCurrentCard = useCallback(async () => {
+    const card = sessionCards[sessionIndex];
+    if (!card) return;
+    durationTrackerRef.current.reset();
+    setRatingLocked(false);
+    setBrakeHint(false);
+    if (ratingUnlockTimerRef.current) {
+      clearTimeout(ratingUnlockTimerRef.current);
+      ratingUnlockTimerRef.current = null;
+    }
+    const cur = new Set(settings.deferredCards ?? []);
+    cur.add(card.id);
+    await persistSettingsNext({ ...settings, deferredCards: Array.from(cur) });
+    if (sessionIndex + 1 < sessionCards.length) {
+      setSessionIndex((i) => i + 1);
+      setFlipped(false);
+      setRevealedPoemLines({ 0: true });
+      setRevealedPoemAuthor(false);
+    } else {
+      setStudying(false);
+      setStatusMsg('已标为「暂未学」，后续可在教材目录中恢复');
+    }
+  }, [sessionCards, sessionIndex, settings, persistSettingsNext]);
+
+  const handleRestoreDeferredCard = useCallback(
+    async (cardId: string) => {
+      const nextList = (settings.deferredCards ?? []).filter((id) => id !== cardId);
+      await persistSettingsNext({ ...settings, deferredCards: nextList });
+    },
+    [settings, persistSettingsNext],
+  );
+
+  const handleRestoreAllDeferredInBook = useCallback(
+    async (bookCardIds: Set<string>) => {
+      const nextList = (settings.deferredCards ?? []).filter((id) => !bookCardIds.has(id));
+      await persistSettingsNext({ ...settings, deferredCards: nextList });
+    },
+    [settings, persistSettingsNext],
+  );
 
   const toggleTextbookEnabled = async (bookId: string) => {
     const cur = new Set<string>(settings.enabledTextbooks.filter((id) => id !== '__none__'));
@@ -1018,7 +1100,25 @@ export default function TodayScreen() {
                 {sessionIndex + 1} / {sessionCards.length}
               </Text>
             </View>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              {!isReinforce && card && (states[card.id]?.box ?? 0) === 0 && (
+                <TactilePressable
+                  accessibilityLabel="标记为暂未学并跳过"
+                  style={{
+                    height: 36,
+                    paddingHorizontal: 11,
+                    borderRadius: 18,
+                    backgroundColor: theme.bgSurface,
+                    borderWidth: 1,
+                    borderColor: theme.border,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  onPress={() => void handleDeferCurrentCard()}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary }}>暂未学</Text>
+                </TactilePressable>
+              )}
               {card?.templateType === 'english' && (
                 <TactilePressable
                   style={[
@@ -2570,15 +2670,100 @@ export default function TodayScreen() {
         title={drawerBook?.title ?? ''}
         onClose={handleCloseDrawer}
       >
+        {(() => {
+          const bookCardIdSet = new Set(
+            drawerBook ? activeCards.filter((c) => c.textbookId === drawerBook.id).map((c) => c.id) : [],
+          );
+          const deferredInBookCount = [...bookCardIdSet].filter((id) => deferredCardIds.has(id)).length;
+          if (deferredInBookCount === 0) return null;
+          return (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderRadius: radii.md,
+                backgroundColor: theme.stateFuzzyBg,
+              }}
+            >
+              <Text style={{ fontSize: 13.5, fontWeight: '600', color: theme.stateFuzzy, flex: 1 }}>
+                有 {deferredInBookCount} 张「暂未学」卡片已跳过
+              </Text>
+              <TactilePressable
+                style={{
+                  paddingHorizontal: 12,
+                  height: 30,
+                  borderRadius: radii.pill,
+                  backgroundColor: theme.bgSurface,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                onPress={() => void handleRestoreAllDeferredInBook(bookCardIdSet)}
+              >
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: theme.stateFuzzy }}>全部恢复</Text>
+              </TactilePressable>
+            </View>
+          );
+        })()}
+
         {drawerBookNodes.map((n) => {
           const nodeCards = activeCards.filter((c) => c.nodeId === n.id);
+          const nodeDisabled = disabledNodeIds.has(n.id);
           return (
             <View key={n.id} style={[styles.nodeGroup, { borderColor: theme.border, marginBottom: 0 }]}>
-              <View style={[styles.nodeHeader, { backgroundColor: theme.bgSubtle }]}>
-                <Text style={[styles.nodeTitle, { color: theme.textPrimary }]}>{n.title}（{nodeCards.length}）</Text>
+              <View
+                style={[
+                  styles.nodeHeader,
+                  {
+                    backgroundColor: theme.bgSubtle,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.nodeTitle,
+                    { color: nodeDisabled ? theme.textMuted : theme.textPrimary, flex: 1 },
+                  ]}
+                >
+                  {n.title}（{nodeCards.length}）
+                </Text>
+                <TactilePressable
+                  accessibilityLabel={nodeDisabled ? `开启 ${n.title}` : `关闭 ${n.title}`}
+                  onPress={() => void toggleNodeEnabled(n.id)}
+                  style={{
+                    height: 26,
+                    paddingHorizontal: 10,
+                    borderRadius: 13,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    backgroundColor: nodeDisabled ? theme.bgPaper : theme.subjectChineseBg,
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: nodeDisabled ? theme.borderStrong : theme.stateGoodBorder,
+                  }}
+                >
+                  {!nodeDisabled && <FlatIcon name="check" size={12} color={theme.subjectChinese} strokeWidth={2.5} />}
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: '600',
+                      color: nodeDisabled ? theme.textMuted : theme.subjectChinese,
+                    }}
+                  >
+                    {nodeDisabled ? '未学到' : '已开启'}
+                  </Text>
+                </TactilePressable>
               </View>
               {nodeCards.map((c) => {
                 const isExpanded = expandedCardId === c.id;
+                const isDeferred = deferredCardIds.has(c.id);
                 const label = String(c.answer.hanzi ?? c.answer.word ?? c.prompt.title ?? c.prompt.question ?? c.id);
                 const sub = String(c.prompt.pinyin ?? c.prompt.zh ?? c.prompt.author ?? '');
                 return (
@@ -2589,7 +2774,7 @@ export default function TodayScreen() {
                     <Pressable
                       style={({ pressed }) => [
                         styles.drawerCardItem,
-                        { borderTopWidth: 0 },
+                        { borderTopWidth: 0, opacity: isDeferred ? 0.72 : 1 },
                         pressed && { backgroundColor: theme.bgPaper },
                       ]}
                       onPress={() => setExpandedCardId(isExpanded ? null : c.id)}
@@ -2599,26 +2784,46 @@ export default function TodayScreen() {
                           <Text style={[styles.nodeCardText, { color: theme.textPrimary }]}>{label}</Text>
                           {Boolean(sub) && <Text style={[styles.bookMeta, { color: theme.textSecondary, marginTop: 2 }]}>{sub}</Text>}
                         </View>
-                        <View
-                          accessibilityLabel={`熟练度 ${states[c.id]?.box ?? 0} / 5`}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-                        >
-                          {[1, 2, 3, 4, 5].map((lv) => {
-                            const filled = (states[c.id]?.box ?? 0) >= lv;
-                            return (
-                              <View
-                                key={lv}
-                                style={{
-                                  width: 6,
-                                  height: 6,
-                                  borderRadius: 3,
-                                  backgroundColor: filled ? theme.subjectChinese : theme.borderStrong,
-                                  opacity: filled ? 1 : 0.45,
-                                }}
-                              />
-                            );
-                          })}
-                        </View>
+                        {isDeferred ? (
+                          <TactilePressable
+                            accessibilityLabel={`恢复 ${label}`}
+                            onPress={(e) => {
+                              e.stopPropagation?.();
+                              void handleRestoreDeferredCard(c.id);
+                            }}
+                            style={{
+                              height: 26,
+                              paddingHorizontal: 10,
+                              borderRadius: 13,
+                              backgroundColor: theme.stateFuzzyBg,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: '600', color: theme.stateFuzzy }}>暂未学 · 恢复</Text>
+                          </TactilePressable>
+                        ) : (
+                          <View
+                            accessibilityLabel={`熟练度 ${states[c.id]?.box ?? 0} / 5`}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                          >
+                            {[1, 2, 3, 4, 5].map((lv) => {
+                              const filled = (states[c.id]?.box ?? 0) >= lv;
+                              return (
+                                <View
+                                  key={lv}
+                                  style={{
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: 3,
+                                    backgroundColor: filled ? theme.subjectChinese : theme.borderStrong,
+                                    opacity: filled ? 1 : 0.45,
+                                  }}
+                                />
+                              );
+                            })}
+                          </View>
+                        )}
                       </View>
                       {isExpanded && (
                         <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper, marginTop: 10, gap: 8 }]}>

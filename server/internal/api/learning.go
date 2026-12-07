@@ -171,6 +171,8 @@ type LearningSettings struct {
 	NewLimit         int      `json:"newLimit"`
 	Timezone         string   `json:"timezone"`
 	EnabledTextbooks []string `json:"enabledTextbooks"`
+	DisabledNodes    []string `json:"disabledNodes"`
+	DeferredCards    []string `json:"deferredCards"`
 	UpdatedAt        string   `json:"updatedAt,omitempty"`
 }
 
@@ -284,12 +286,14 @@ func (s *Server) loadUserSettings(r *http.Request, userID string) (LearningSetti
 		NewLimit:         5,
 		Timezone:         "Asia/Shanghai",
 		EnabledTextbooks: []string{},
+		DisabledNodes:    []string{},
+		DeferredCards:    []string{},
 	}
-	var enabledJSON string
+	var enabledJSON, disabledNodesJSON, deferredCardsJSON string
 	err := s.db.QueryRowContext(r.Context(), `
-		SELECT stage_preset, daily_limit, new_limit, timezone, enabled_textbooks_json, updated_at
+		SELECT stage_preset, daily_limit, new_limit, timezone, enabled_textbooks_json, disabled_nodes_json, deferred_cards_json, updated_at
 		FROM learning_user_settings WHERE user_id=?
-	`, userID).Scan(&out.StagePreset, &out.DailyLimit, &out.NewLimit, &out.Timezone, &enabledJSON, &out.UpdatedAt)
+	`, userID).Scan(&out.StagePreset, &out.DailyLimit, &out.NewLimit, &out.Timezone, &enabledJSON, &disabledNodesJSON, &deferredCardsJSON, &out.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -299,8 +303,20 @@ func (s *Server) loadUserSettings(r *http.Request, userID string) (LearningSetti
 	if enabledJSON != "" {
 		_ = json.Unmarshal([]byte(enabledJSON), &out.EnabledTextbooks)
 	}
+	if disabledNodesJSON != "" {
+		_ = json.Unmarshal([]byte(disabledNodesJSON), &out.DisabledNodes)
+	}
+	if deferredCardsJSON != "" {
+		_ = json.Unmarshal([]byte(deferredCardsJSON), &out.DeferredCards)
+	}
 	if out.EnabledTextbooks == nil {
 		out.EnabledTextbooks = []string{}
+	}
+	if out.DisabledNodes == nil {
+		out.DisabledNodes = []string{}
+	}
+	if out.DeferredCards == nil {
+		out.DeferredCards = []string{}
 	}
 	return out, nil
 }
@@ -424,19 +440,29 @@ func (s *Server) putLearningSettings(w http.ResponseWriter, r *http.Request) err
 	if in.EnabledTextbooks == nil {
 		in.EnabledTextbooks = []string{}
 	}
+	if in.DisabledNodes == nil {
+		in.DisabledNodes = []string{}
+	}
+	if in.DeferredCards == nil {
+		in.DeferredCards = []string{}
+	}
 	enabledBytes, _ := json.Marshal(in.EnabledTextbooks)
+	disabledNodesBytes, _ := json.Marshal(in.DisabledNodes)
+	deferredCardsBytes, _ := json.Marshal(in.DeferredCards)
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err = s.db.ExecContext(r.Context(), `
-		INSERT INTO learning_user_settings (user_id, stage_preset, daily_limit, new_limit, timezone, enabled_textbooks_json, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO learning_user_settings (user_id, stage_preset, daily_limit, new_limit, timezone, enabled_textbooks_json, disabled_nodes_json, deferred_cards_json, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(user_id) DO UPDATE SET
 			stage_preset=excluded.stage_preset,
 			daily_limit=excluded.daily_limit,
 			new_limit=excluded.new_limit,
 			timezone=excluded.timezone,
 			enabled_textbooks_json=excluded.enabled_textbooks_json,
+			disabled_nodes_json=excluded.disabled_nodes_json,
+			deferred_cards_json=excluded.deferred_cards_json,
 			updated_at=excluded.updated_at
-	`, p.user.ID, in.StagePreset, in.DailyLimit, in.NewLimit, in.Timezone, string(enabledBytes), now)
+	`, p.user.ID, in.StagePreset, in.DailyLimit, in.NewLimit, in.Timezone, string(enabledBytes), string(disabledNodesBytes), string(deferredCardsBytes), now)
 	if err != nil {
 		return err
 	}

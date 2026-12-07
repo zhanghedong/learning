@@ -58,3 +58,29 @@ test('buildDailyQueue prioritizes earliest due cards and round-robins new cards 
   const noneRes = buildDailyQueue(cards, states, { ...settings, enabledTextbooks: ['__none__'] }, '2026-12-04');
   assert.deepEqual(noneRes.queue.map((c) => c.id), ['p1']);
 });
+
+test('buildDailyQueue respects unit order, disabledNodes, and deferredCards while preserving learned due cards', () => {
+  const cards: LocalCard[] = [
+    { id: 'u2_1', itemId: 'i1', textbookId: 'b1', subjectId: 'chinese', nodeId: 'n2', cardType: 'default', templateType: 'word', prompt: {}, answer: {}, sortOrder: 1, archived: false },
+    { id: 'u1_2', itemId: 'i2', textbookId: 'b1', subjectId: 'chinese', nodeId: 'n1', cardType: 'default', templateType: 'word', prompt: {}, answer: {}, sortOrder: 2, archived: false },
+    { id: 'u1_1', itemId: 'i3', textbookId: 'b1', subjectId: 'chinese', nodeId: 'n1', cardType: 'default', templateType: 'word', prompt: {}, answer: {}, sortOrder: 1, archived: false },
+    { id: 'u3_due', itemId: 'i4', textbookId: 'b1', subjectId: 'chinese', nodeId: 'n3', cardType: 'default', templateType: 'word', prompt: {}, answer: {}, sortOrder: 1, archived: false },
+    { id: 'u3_new', itemId: 'i5', textbookId: 'b1', subjectId: 'chinese', nodeId: 'n3', cardType: 'default', templateType: 'word', prompt: {}, answer: {}, sortOrder: 2, archived: false },
+  ];
+  const states: Record<string, CardState> = {
+    u3_due: { cardId: 'u3_due', box: 2, dueOn: '2026-12-01', lastReviewedOn: '2026-11-28', firstLearnedOn: '2026-11-27', lastRating: 'good', stateVersion: 2, syncSeq: 1, updatedAt: '' },
+  };
+  const nodeOrderMap = new Map<string, number>([['n1', 1], ['n2', 2], ['n3', 3]]);
+  const settings: LearnerSettings = {
+    stagePreset: 'primary',
+    dailyLimit: 10,
+    newLimit: 10,
+    timezone: 'Asia/Shanghai',
+    enabledTextbooks: ['b1'],
+    disabledNodes: ['n3'],
+    deferredCards: ['u1_1'],
+  };
+  const res = buildDailyQueue(cards, states, settings, '2026-12-04', nodeOrderMap);
+  // u3_due is still due even though n3 is disabled; u1_1 is deferred; u3_new is in disabled n3; remaining new cards strictly ordered n1 -> n2
+  assert.deepEqual(res.queue.map((c) => c.id), ['u3_due', 'u1_2', 'u2_1']);
+});

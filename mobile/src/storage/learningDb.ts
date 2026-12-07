@@ -124,6 +124,8 @@ const DEFAULT_SETTINGS: LearnerSettings = {
   newLimit: 5,
   timezone: 'Asia/Shanghai',
   enabledTextbooks: [],
+  disabledNodes: [],
+  deferredCards: [],
 };
 
 function makeEventId(): string {
