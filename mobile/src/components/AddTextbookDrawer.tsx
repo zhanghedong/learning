@@ -344,8 +344,8 @@ export function AddTextbookDrawer({
                                 styles.bookItem,
                                 {
                                   backgroundColor: theme.bgSurface,
-                                  borderColor: checked ? theme.subjectChinese : theme.border,
-                                  borderWidth: checked ? 1.5 : StyleSheet.hairlineWidth,
+                                  borderColor: checked ? theme.subjectChinese : theme.bgSurface,
+                                  borderWidth: 1.5,
                                 },
                               ]}
                             >
