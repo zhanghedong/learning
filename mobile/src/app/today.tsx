@@ -822,54 +822,53 @@ export default function TodayScreen() {
                     const frontEn = String(card.prompt.word ?? card.prompt.en ?? '').trim();
                     if (frontEn) {
                       return (
-                        <>
-                          <Pressable
-                            onPress={(e) => {
-                              e.stopPropagation?.();
-                              triggerSpeakEnglish(frontEn);
+                        <Pressable
+                          style={{ width: '100%', flex: 1, alignItems: 'center', justifyContent: 'center' }}
+                          onPress={(e) => {
+                            e.stopPropagation?.();
+                            triggerSpeakEnglish(frontEn);
+                          }}
+                        >
+                          <Animated.View
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 10,
+                              paddingHorizontal: 14,
+                              paddingVertical: 6,
+                              borderRadius: radii.md,
+                              backgroundColor: isSpeakingWord ? theme.subjectEnglishBg : 'transparent',
+                              transform: [{ scale: speakPulse }],
                             }}
                           >
-                            <Animated.View
+                            <Text style={[styles.promptMain, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary }]}>
+                              {frontEn}
+                            </Text>
+                            <View
                               style={{
-                                flexDirection: 'row',
+                                width: 34,
+                                height: 34,
+                                borderRadius: 17,
                                 alignItems: 'center',
-                                gap: 10,
-                                paddingHorizontal: 14,
-                                paddingVertical: 6,
-                                borderRadius: radii.md,
-                                backgroundColor: isSpeakingWord ? theme.subjectEnglishBg : 'transparent',
-                                transform: [{ scale: speakPulse }],
+                                justifyContent: 'center',
+                                backgroundColor: isSpeakingWord ? theme.subjectEnglish : theme.subjectEnglishBg,
                               }}
                             >
-                              <Text style={[styles.promptMain, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary }]}>
-                                {frontEn}
-                              </Text>
-                              <View
-                                style={{
-                                  width: 34,
-                                  height: 34,
-                                  borderRadius: 17,
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  backgroundColor: isSpeakingWord ? theme.subjectEnglish : theme.subjectEnglishBg,
-                                }}
-                              >
-                                <FlatIcon name="volume" size={18} color={isSpeakingWord ? '#FFFFFF' : theme.subjectEnglish} />
-                              </View>
-                            </Animated.View>
-                          </Pressable>
-                          <Text style={[styles.promptHint, { color: theme.textSecondary }]}>
-                            {flipped ? '点击单词可重听发音' : '点击单词听发音 · 先回忆中文词义'}
-                          </Text>
-                        </>
+                              <FlatIcon name="volume" size={18} color={isSpeakingWord ? '#FFFFFF' : theme.subjectEnglish} />
+                            </View>
+                          </Animated.View>
+                          {!flipped && (
+                            <Text style={[styles.promptHint, { color: theme.textSecondary }]}>先在脑中回忆中文词义</Text>
+                          )}
+                        </Pressable>
                       );
                     }
                     return (
                       <>
                         <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{String(card.prompt.zh ?? '')}</Text>
-                        <Text style={[styles.promptHint, { color: theme.textSecondary }]}>
-                          {flipped ? '点击下方英文单词可重听发音' : '先在脑中拼读英文单词'}
-                        </Text>
+                        {!flipped && (
+                          <Text style={[styles.promptHint, { color: theme.textSecondary }]}>先在脑中拼读英文单词</Text>
+                        )}
                       </>
                     );
                   })()}
@@ -1031,57 +1030,49 @@ export default function TodayScreen() {
                   ) : card.templateType === 'english' ? (() => {
                     const backWord = String(card.answer.word ?? card.answer.en ?? '').trim();
                     const backZh = String(card.answer.zh ?? card.answer.meaning ?? '').trim();
+                    const speakTarget = backWord || String(card.prompt.word ?? card.prompt.en ?? '').trim();
                     return (
-                      <View style={{ width: '100%', maxWidth: 560, alignItems: 'center' }}>
+                      <Pressable
+                        style={{ width: '100%', flex: 1, minHeight: 180, maxWidth: 560, alignItems: 'center', justifyContent: 'flex-start' }}
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          if (speakTarget) triggerSpeakEnglish(speakTarget);
+                        }}
+                      >
                         {Boolean(backWord) ? (
-                          <Pressable
-                            onPress={(e) => {
-                              e.stopPropagation?.();
-                              triggerSpeakEnglish(backWord);
+                          <Animated.View
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 12,
+                              paddingHorizontal: 16,
+                              paddingVertical: 6,
+                              borderRadius: radii.md,
+                              backgroundColor: isSpeakingWord ? theme.subjectEnglishBg : 'transparent',
+                              transform: [{ scale: speakPulse }],
                             }}
                           >
-                            <Animated.View
+                            <Text style={[styles.ansWord, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary, marginBottom: 0 }]}>
+                              {backWord}
+                            </Text>
+                            <View
                               style={{
-                                flexDirection: 'row',
+                                width: 36,
+                                height: 36,
+                                borderRadius: 18,
                                 alignItems: 'center',
-                                gap: 12,
-                                paddingHorizontal: 16,
-                                paddingVertical: 6,
-                                borderRadius: radii.md,
-                                backgroundColor: isSpeakingWord ? theme.subjectEnglishBg : 'transparent',
-                                transform: [{ scale: speakPulse }],
+                                justifyContent: 'center',
+                                backgroundColor: isSpeakingWord ? theme.subjectEnglish : theme.subjectEnglishBg,
                               }}
                             >
-                              <Text style={[styles.ansWord, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary, marginBottom: 0 }]}>
-                                {backWord}
-                              </Text>
-                              <View
-                                style={{
-                                  width: 36,
-                                  height: 36,
-                                  borderRadius: 18,
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  backgroundColor: isSpeakingWord ? theme.subjectEnglish : theme.subjectEnglishBg,
-                                }}
-                              >
-                                <FlatIcon name="volume" size={19} color={isSpeakingWord ? '#FFFFFF' : theme.subjectEnglish} />
-                              </View>
-                            </Animated.View>
-                          </Pressable>
+                              <FlatIcon name="volume" size={19} color={isSpeakingWord ? '#FFFFFF' : theme.subjectEnglish} />
+                            </View>
+                          </Animated.View>
                         ) : null}
                         {Boolean(card.answer.pos || card.answer.phonetic) && (
-                          <Pressable
-                            onPress={(e) => {
-                              e.stopPropagation?.();
-                              const w = backWord || String(card.prompt.word ?? card.prompt.en ?? '').trim();
-                              if (w) triggerSpeakEnglish(w);
-                            }}
-                          >
-                            <Text style={[styles.ansPhonetic, { color: theme.textSecondary, marginTop: 6 }]}>
-                              {String(card.answer.pos ?? '')} {String(card.answer.phonetic ?? '')}
-                            </Text>
-                          </Pressable>
+                          <Text style={[styles.ansPhonetic, { color: theme.textSecondary, marginTop: 6 }]}>
+                            {String(card.answer.pos ?? '')} {String(card.answer.phonetic ?? '')}
+                          </Text>
                         )}
                         {Boolean(backZh) && (
                           <Text style={[styles.ansMeaning, { color: theme.textPrimary, marginTop: 4 }]}>{backZh}</Text>
@@ -1091,7 +1082,7 @@ export default function TodayScreen() {
                             <Text style={[styles.exampleText, { color: theme.textSecondary }]}>{String(card.answer.example)}</Text>
                           </View>
                         )}
-                      </View>
+                      </Pressable>
                     );
                   })() : (
                     <View style={{ width: '100%', maxWidth: 560, alignItems: 'center', gap: 12 }}>
