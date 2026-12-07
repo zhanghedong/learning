@@ -1305,7 +1305,7 @@ export default function TodayScreen() {
             !isLandscapePad && { paddingBottom: isPhone ? 104 : 120 },
           ]}
         >
-          {UtilityBar}
+          {tab === 'today' && UtilityBar}
 
           {Boolean(statusMsg) && (
             <View style={[styles.statusBanner, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
@@ -1322,23 +1322,16 @@ export default function TodayScreen() {
             const doneDays = rewardsData?.weekDaysDone ?? (queueInfo.doneToday > 0 ? 1 : 0);
             return (
             <View style={{ gap: isPhone ? 16 : 22 }}>
-              <View style={styles.headerRow}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.pageTitle, isPhone && { fontSize: 25, lineHeight: 33 }, { color: theme.textPrimary }]}>
-                    {getTimeGreeting()}
+              {isStarterMode && (
+                <TactilePressable
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}
+                  onPress={() => router.push('/account')}
+                >
+                  <Text style={{ fontSize: 13.5, color: theme.accentGold, fontWeight: '600' }}>
+                    当前为演示模式 · 登录同步全部教材 →
                   </Text>
-                  {isStarterMode && (
-                    <TactilePressable
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2 }}
-                      onPress={() => router.push('/account')}
-                    >
-                      <Text style={{ fontSize: 13.5, color: theme.accentGold, fontWeight: '600' }}>
-                        当前为演示模式 · 登录同步全部教材 →
-                      </Text>
-                    </TactilePressable>
-                  )}
-                </View>
-              </View>
+                </TactilePressable>
+              )}
 
               {/* Two-column Pad Dashboard (Hero + Weekly Streak) */}
               <View style={[styles.dashboardGrid, !isLandscapePad && { flexDirection: 'column', gap: isPhone ? 16 : 20 }]}>
@@ -1583,17 +1576,6 @@ export default function TodayScreen() {
             const weekPct = Math.min(100, Math.round((weekDone / 5) * 100));
             return (
             <View style={{ gap: isPhone ? 16 : 20 }}>
-              <View style={styles.headerRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.pageTitle, isPhone && { fontSize: 25, lineHeight: 33 }, { color: theme.textPrimary }]}>
-                    家庭积分屋
-                  </Text>
-                  <Text style={[styles.pageSub, isPhone && { fontSize: 14, lineHeight: 20 }, { color: theme.textSecondary }]}>
-                    诚实复习每卡 +1 分 · 家长后台核销兑换
-                  </Text>
-                </View>
-              </View>
-
               {/* Balance Hero Card */}
               <View style={[styles.cardBox, isPhone && { padding: 22 }, { backgroundColor: theme.bgSurface, gap: 14 }]}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1701,14 +1683,6 @@ export default function TodayScreen() {
             );
           })() : (
             <View style={{ gap: isPhone ? 14 : 18 }}>
-              <View style={styles.headerRow}>
-                <View>
-                  <Text style={[styles.pageTitle, isPhone && { fontSize: 25, lineHeight: 33 }, { color: theme.textPrimary }]}>
-                    教材与课外专栏
-                  </Text>
-                </View>
-              </View>
-
               <ElasticSegmentedControl
                 options={(Object.keys(STAGE_LABELS) as StageFilter[]).map((st) => ({
                   key: st,
