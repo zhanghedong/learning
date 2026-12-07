@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -152,5 +153,21 @@ func TestPhase3WeeklyReportAndLegacyMigration(t *testing.T) {
 	_, adminUser := loginTestUser(t, h, "admin@studynote.me", "AdminPass123!")
 	if rec := doJSON(t, h, "POST", "/api/v1/admin/users/"+adminUser.ID+"/reset-password", parentToken, nil); rec.Code != 403 {
 		t.Fatalf("expected 403 resetting admin@studynote.me, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 5. Admin textbook unpublish (archived) and re-publish (published) toggle
+	if rec := doJSON(t, h, "POST", "/api/v1/admin/content/textbooks/tb_pep_cn_8a/status", parentToken, map[string]string{"status": "archived"}); rec.Code != 200 {
+		t.Fatalf("archive textbook failed: %d %s", rec.Code, rec.Body.String())
+	}
+	cat1 := doJSON(t, h, "GET", "/api/v1/learning/catalog", studentToken, nil)
+	if strings.Contains(cat1.Body.String(), `"tb_pep_cn_8a"`) {
+		t.Fatalf("archived textbook should be hidden from student catalog: %s", cat1.Body.String())
+	}
+	if rec := doJSON(t, h, "POST", "/api/v1/admin/content/textbooks/tb_pep_cn_8a/status", parentToken, map[string]string{"status": "published"}); rec.Code != 200 {
+		t.Fatalf("re-publish textbook failed: %d %s", rec.Code, rec.Body.String())
+	}
+	cat2 := doJSON(t, h, "GET", "/api/v1/learning/catalog", studentToken, nil)
+	if !strings.Contains(cat2.Body.String(), `"tb_pep_cn_8a"`) {
+		t.Fatalf("re-published textbook should appear in student catalog: %s", cat2.Body.String())
 	}
 }

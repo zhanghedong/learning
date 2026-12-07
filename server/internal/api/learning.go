@@ -70,6 +70,7 @@ func (s *Server) learningRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/nodes", s.wrap(s.adminUpsertNode))
 	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/items", s.wrap(s.adminUpsertItem))
 	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/publish", s.wrap(s.adminPublishTextbook))
+	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/status", s.wrap(s.adminSetTextbookStatus))
 	mux.HandleFunc("POST /api/v1/admin/content/seed-demo", s.wrap(s.adminSeedDemo))
 	s.phase2Routes(mux)
 	s.phase3Routes(mux)
@@ -1072,6 +1073,42 @@ func (s *Server) adminPublishTextbook(w http.ResponseWriter, r *http.Request) er
 		"sha256":     shaHex,
 		"cardCount":  len(activeCards),
 		"publishedAt": now,
+	})
+}
+
+func (s *Server) adminSetTextbookStatus(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.parentPrincipal(r); err != nil {
+		return err
+	}
+	textbookID := r.PathValue("id")
+	var in struct {
+		Status string `json:"status"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.Status != "published" && in.Status != "archived" {
+		return bad("status 必须为 published 或 archived")
+	}
+	var pubVer int
+	err := s.db.QueryRowContext(r.Context(), `SELECT published_version FROM learning_textbooks WHERE id=?`, textbookID).Scan(&pubVer)
+	if errors.Is(err, sql.ErrNoRows) {
+		return &apiError{404, "not_found", "教材不存在"}
+	}
+	if err != nil {
+		return err
+	}
+	if in.Status == "published" && pubVer == 0 {
+		return bad("请先发布至少一个版本后再上架")
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	if _, err := s.db.ExecContext(r.Context(), `UPDATE learning_textbooks SET status=?, updated_at=? WHERE id=?`, in.Status, now, textbookID); err != nil {
+		return err
+	}
+	return send(w, 200, map[string]any{
+		"id":        textbookID,
+		"status":    in.Status,
+		"updatedAt": now,
 	})
 }
 

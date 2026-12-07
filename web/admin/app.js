@@ -106,22 +106,53 @@
     renderDraft();
   }
 
+  function formatCardReadable(c) {
+    const p = c.prompt || {};
+    const a = c.answer || {};
+    if (c.templateType === 'english') {
+      const head = [a.word, a.pos, a.phonetic].filter(Boolean).join('  ');
+      const sub = [p.zh, a.example].filter(Boolean).join(' · ');
+      return { head: head || p.zh || c.id, sub };
+    }
+    if (c.templateType === 'word') {
+      const head = [a.hanzi, p.pinyin ? `(${p.pinyin})` : ''].filter(Boolean).join('  ');
+      const sub = [a.meaning, p.meta].filter(Boolean).join(' · ');
+      return { head: head || p.pinyin || c.id, sub };
+    }
+    if (c.templateType === 'poem') {
+      const head = [p.title, p.author].filter(Boolean).join('  ');
+      const lines = Array.isArray(p.lines) ? p.lines.join(' ') : '';
+      return { head: head || c.id, sub: lines.slice(0, 120) + (lines.length > 120 ? '…' : '') };
+    }
+    const head = p.question || c.id;
+    const sub = [a.answer, a.detail].filter(Boolean).join(' · ');
+    return { head, sub: sub.slice(0, 140) + (sub.length > 140 ? '…' : '') };
+  }
+
   function renderBookList() {
     const list = $('bookList');
     if (state.books.length === 0) {
       list.innerHTML = '<div class="card" style="color:var(--text-secondary);font-size:13.5px;">还没有教材草稿。</div>';
       return;
     }
-    list.innerHTML = state.books.map((b) => `
-      <div class="book-row ${b.id === state.selectedId ? 'selected' : ''}" data-book-id="${esc(b.id)}">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <span class="badge badge-${esc(b.subjectId)}">${esc(stageName(b.stage))} · ${esc(b.gradeLabel || '通用')}</span>
-          <span class="badge ${b.publishedVersion > 0 ? 'badge-good' : 'badge-neutral'}">${b.publishedVersion > 0 ? `v${b.publishedVersion} 已发布` : '草稿'}</span>
+    list.innerHTML = state.books.map((b) => {
+      const isArchived = b.status === 'archived';
+      const statusBadge = isArchived
+        ? '<span class="badge badge-neutral">已下架</span>'
+        : b.publishedVersion > 0
+          ? `<span class="badge badge-good">已上架 v${b.publishedVersion}</span>`
+          : '<span class="badge badge-neutral">草稿</span>';
+      return `
+        <div class="book-row ${b.id === state.selectedId ? 'selected' : ''}" data-book-id="${esc(b.id)}" style="${isArchived ? 'opacity:0.68;' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span class="badge badge-${esc(b.subjectId)}">${esc(stageName(b.stage))} · ${esc(b.gradeLabel || '通用')}</span>
+            ${statusBadge}
+          </div>
+          <div style="font-weight:600;font-size:15px;">${esc(b.title)}</div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">${b.cardCount} 张有效卡片</div>
         </div>
-        <div style="font-weight:600;font-size:15px;">${esc(b.title)}</div>
-        <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">${b.cardCount} 张有效卡片</div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
     list.querySelectorAll('[data-book-id]').forEach((el) => {
       el.addEventListener('click', () => loadDraft(el.dataset.bookId));
     });
@@ -132,91 +163,161 @@
     if (!d) return;
     const tb = d.textbook;
     const nodes = d.nodes || [];
+    const nodeMap = new Map(nodes.map((n) => [n.id, n.title]));
     const cards = (d.cards || []).filter((c) => !c.archived);
+    const isArchived = tb.status === 'archived';
 
     $('editorPane').innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px;flex-wrap:wrap;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
         <div>
           <span class="badge badge-${esc(tb.subjectId)}">${esc(stageName(tb.stage))} · ${esc(tb.gradeLabel || '通用')}</span>
+          <span class="badge ${isArchived ? 'badge-neutral' : 'badge-good'}" style="margin-left:6px;">
+            ${isArchived ? '已下架（学生端隐藏）' : tb.publishedVersion > 0 ? `已上架 · v${tb.publishedVersion}` : '草稿'}
+          </span>
           <h2 style="font-size:20px;margin-top:8px;">${esc(tb.title)}</h2>
           <p style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">
-            当前发布版本：v${tb.publishedVersion} · 有效卡片：${cards.length} 张
+            共 ${nodes.length} 个章节 · 有效卡片：${cards.length} 张
           </p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-soft" id="exportTemplateBtn" type="button">导出稳定 ID 模板</button>
+          <button class="btn btn-soft" id="toggleEditToolsBtn" type="button">+ 新增 / 批量导入</button>
+          <button class="btn ${isArchived ? 'btn-primary' : 'btn-soft'}" id="toggleStatusBtn" type="button" ${isArchived && tb.publishedVersion === 0 ? 'disabled' : ''}>
+            ${isArchived ? '重新上架' : '下架教材'}
+          </button>
           <button class="btn btn-good" id="publishBtn" type="button">发布新版本 (v${tb.publishedVersion + 1})</button>
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px;">
-        <form id="addNodeForm" style="padding:14px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
-          <div style="font-weight:600;font-size:14px;margin-bottom:10px;">新增目录节点（单元/课次/分组）</div>
-          <div class="field">
-            <label>节点名称</label>
-            <input id="nodeTitle" required placeholder="如：第一单元 · 第2课" />
-          </div>
-          <button class="btn btn-soft" type="submit" style="width:100%;">添加目录</button>
-        </form>
-
-        <form id="addCardForm" style="padding:14px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
-          <div style="font-weight:600;font-size:14px;margin-bottom:10px;">快速新增卡片</div>
-          <div class="field">
-            <label>所属目录</label>
-            <select id="cardNodeId" required>
-              ${nodes.map((n) => `<option value="${esc(n.id)}">${esc(n.title)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="field">
-            <label>卡片模板</label>
-            <select id="cardTemplate">
-              <option value="word">拼音字词卡</option>
-              <option value="english">英语词句卡</option>
-              <option value="qa">通用问答/概念卡</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>正面（拼音 / 中文词义 / 问题）</label>
-            <input id="cardPrompt" required placeholder="如：ruì bù kě dāng" />
-          </div>
-          <div class="field">
-            <label>背面（汉字 / 英文单词 / 答案）</label>
-            <input id="cardAnswer" required placeholder="如：锐不可当" />
-          </div>
-          <div class="field">
-            <label>释义或例句（可选）</label>
-            <input id="cardExtra" placeholder="如：形容勇往直前的气势" />
-          </div>
-          <button class="btn btn-primary" type="submit" style="width:100%;" ${nodes.length === 0 ? 'disabled' : ''}>添加卡片</button>
-        </form>
-      </div>
-
-      <div style="padding:14px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);margin-bottom:18px;">
-        <div style="font-weight:600;font-size:14px;margin-bottom:6px;">JSON 批量导入（带稳定 ID 预览与提交）</div>
-        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
-          带 <code>itemId</code> 的行按 ID 更新（改错字保留孩子进度）；不带 ID 按 <code>nodeId + businessKey</code> 识别新增或更新。
-        </p>
-        <textarea id="batchJsonInput" rows="3" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border-strong);font-family:monospace;font-size:12px;" placeholder='[{"nodeId":"...","templateType":"word","businessKey":"示例","prompt":{"pinyin":"shì lì"},"answer":{"hanzi":"示例","meaning":"例子"}}]'></textarea>
-        <div style="display:flex;gap:8px;margin-top:8px;">
-          <button class="btn btn-soft" id="importPreviewBtn" type="button">预览变更</button>
-          <button class="btn btn-primary" id="importCommitBtn" type="button">确认批量导入</button>
-        </div>
-        <div id="importPreviewBox" style="font-size:12.5px;color:var(--text-secondary);margin-top:8px;"></div>
-      </div>
-
-      <h3 style="font-size:15px;margin-bottom:10px;">当前有效卡片（${cards.length}）</h3>
-      <div>
-        ${cards.length === 0 ? '<p style="color:var(--text-secondary);font-size:13.5px;">暂无卡片。</p>' : cards.map((c) => `
-          <div class="list-item">
-            <div>
-              <div style="font-weight:600;font-size:14px;">${esc(JSON.stringify(c.prompt))}</div>
-              <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">${esc(JSON.stringify(c.answer))}</div>
+      <!-- Collapsible Editing & Batch Import Tools -->
+      <div id="editToolsPanel" class="hidden" style="margin-bottom:18px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+          <form id="addNodeForm" style="padding:14px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
+            <div style="font-weight:600;font-size:14px;margin-bottom:10px;">新增目录节点（单元/课次/分组）</div>
+            <div class="field">
+              <label>节点名称</label>
+              <input id="nodeTitle" required placeholder="如：第一单元 · 第2课" />
             </div>
-            <span class="badge badge-neutral">${esc(c.templateType)} · ${esc(c.id)}</span>
+            <button class="btn btn-soft" type="submit" style="width:100%;">添加目录</button>
+          </form>
+
+          <form id="addCardForm" style="padding:14px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
+            <div style="font-weight:600;font-size:14px;margin-bottom:10px;">快速新增卡片</div>
+            <div class="field">
+              <label>所属目录</label>
+              <select id="cardNodeId" required>
+                ${nodes.map((n) => `<option value="${esc(n.id)}">${esc(n.title)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label>卡片模板</label>
+              <select id="cardTemplate">
+                <option value="word">拼音字词卡</option>
+                <option value="english">英语词句卡</option>
+                <option value="qa">通用问答/概念卡</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>正面（拼音 / 中文词义 / 问题）</label>
+              <input id="cardPrompt" required placeholder="如：ruì bù kě dāng" />
+            </div>
+            <div class="field">
+              <label>背面（汉字 / 英文单词 / 答案）</label>
+              <input id="cardAnswer" required placeholder="如：锐不可当" />
+            </div>
+            <div class="field">
+              <label>释义或例句（可选）</label>
+              <input id="cardExtra" placeholder="如：形容勇往直前的气势" />
+            </div>
+            <button class="btn btn-primary" type="submit" style="width:100%;" ${nodes.length === 0 ? 'disabled' : ''}>添加卡片</button>
+          </form>
+        </div>
+
+        <div style="padding:14px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+            <div style="font-weight:600;font-size:14px;">JSON / CSV 批量导入（带稳定 ID 预览与提交）</div>
+            <button class="btn btn-soft" id="exportTemplateBtn" type="button" style="min-height:30px;font-size:12px;">导出稳定 ID 模板</button>
           </div>
-        `).join('')}
+          <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
+            带 <code>itemId</code> 的行按 ID 更新（改错字保留孩子进度）；不带 ID 按 <code>nodeId + businessKey</code> 识别新增或更新。
+          </p>
+          <textarea id="batchJsonInput" rows="3" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border-strong);font-family:monospace;font-size:12px;" placeholder='[{"nodeId":"...","templateType":"word","businessKey":"示例","prompt":{"pinyin":"shì lì"},"answer":{"hanzi":"示例","meaning":"例子"}}]'></textarea>
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button class="btn btn-soft" id="importPreviewBtn" type="button">预览变更</button>
+            <button class="btn btn-primary" id="importCommitBtn" type="button">确认批量导入</button>
+          </div>
+          <div id="importPreviewBox" style="font-size:12.5px;color:var(--text-secondary);margin-top:8px;"></div>
+        </div>
       </div>
+
+      <!-- Immediately Visible Readable Card Browser -->
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
+        <h3 id="cardListHeading" style="font-size:15px;margin-right:auto;">当前有效卡片（${cards.length}）</h3>
+        <select id="filterNodeSelect" style="height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-paper);font-size:13px;">
+          <option value="">全部章节 (${nodes.length})</option>
+          ${nodes.map((n) => `<option value="${esc(n.id)}">${esc(n.title)}</option>`).join('')}
+        </select>
+        <input id="filterCardSearch" type="text" placeholder="搜索词条 / 释义…" style="height:36px;width:200px;padding:0 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-paper);font-size:13px;" />
+      </div>
+      <div id="cardListContainer"></div>
     `;
+
+    function renderCardRows() {
+      const nodeFilter = $('filterNodeSelect').value;
+      const kw = $('filterCardSearch').value.trim().toLowerCase();
+      const filtered = cards.filter((c) => {
+        if (nodeFilter && c.nodeId !== nodeFilter) return false;
+        if (!kw) return true;
+        const r = formatCardReadable(c);
+        return (r.head + ' ' + r.sub + ' ' + c.id).toLowerCase().includes(kw);
+      });
+      $('cardListHeading').textContent = `当前有效卡片（显示 ${filtered.length} / ${cards.length}）`;
+      const container = $('cardListContainer');
+      if (filtered.length === 0) {
+        container.innerHTML = '<p style="color:var(--text-secondary);font-size:13.5px;padding:12px 0;">暂无匹配卡片。</p>';
+        return;
+      }
+      container.innerHTML = filtered.map((c, idx) => {
+        const r = formatCardReadable(c);
+        const unitName = nodeMap.get(c.nodeId) || '';
+        return `
+          <div class="list-item">
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:600;font-size:14.5px;color:var(--text-primary);">
+                <span style="color:var(--text-muted);font-weight:500;margin-right:6px;">#${idx + 1}</span>${esc(r.head)}
+              </div>
+              ${r.sub ? `<div style="font-size:13px;color:var(--text-secondary);margin-top:4px;line-height:1.5;">${esc(r.sub)}</div>` : ''}
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
+              ${unitName ? `<span class="badge badge-neutral">${esc(unitName)}</span>` : ''}
+              <span style="font-size:11px;color:var(--text-muted);">${esc(c.templateType)} · ${esc(c.id)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+    renderCardRows();
+
+    $('filterNodeSelect').addEventListener('change', renderCardRows);
+    $('filterCardSearch').addEventListener('input', renderCardRows);
+    $('toggleEditToolsBtn').addEventListener('click', () => $('editToolsPanel').classList.toggle('hidden'));
+
+    $('toggleStatusBtn').addEventListener('click', async () => {
+      const nextStatus = isArchived ? 'published' : 'archived';
+      const actionLabel = isArchived ? '重新上架' : '下架';
+      if (!isArchived && !window.confirm(`确认下架《${tb.title}》？\n下架后学生端下次同步将自动隐藏该教材（已学记录保留），随时可重新上架。`)) {
+        return;
+      }
+      try {
+        await apiFetch(`/api/v1/admin/content/textbooks/${encodeURIComponent(tb.id)}/status`, {
+          method: 'POST',
+          body: { status: nextStatus },
+        });
+        showFlash(`已${actionLabel}《${tb.title}》`);
+        await loadBooks();
+      } catch (err) {
+        showFlash(err.message, true);
+      }
+    });
 
     $('exportTemplateBtn').addEventListener('click', () => {
       const tpl = cards.map((c) => ({
@@ -614,15 +715,17 @@
     showFlash('已安全退出登录');
   });
 
-  $('seedBtn').addEventListener('click', async () => {
-    try {
-      const res = await apiFetch('/api/v1/admin/content/seed-demo', { method: 'POST' });
-      showFlash(`示例教材已初始化并发布（${res.seeded.length} 本）`);
-      await switchAdminTab('content');
-    } catch (err) {
-      showFlash(err.message, true);
-    }
-  });
+  if ($('seedBtn')) {
+    $('seedBtn').addEventListener('click', async () => {
+      try {
+        const res = await apiFetch('/api/v1/admin/content/seed-demo', { method: 'POST' });
+        showFlash(`示例教材已初始化并发布（${res.seeded.length} 本）`);
+        await switchAdminTab('content');
+      } catch (err) {
+        showFlash(err.message, true);
+      }
+    });
+  }
 
   $('toggleCreateBookBtn').addEventListener('click', () => $('createBookForm').classList.toggle('hidden'));
 
