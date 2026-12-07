@@ -1165,7 +1165,13 @@ export default function TodayScreen() {
                         <TactilePressable
                           onPress={(e) => {
                             e.stopPropagation?.();
-                            setRevealedPoemAuthor((v) => !v);
+                            durationTrackerRef.current.recordInteraction();
+                            const nextAuthor = !revealedPoemAuthor;
+                            setRevealedPoemAuthor(nextAuthor);
+                            const poemLines = Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]) : [];
+                            if (!flipped && nextAuthor && poemLines.every((_, i) => Boolean(revealedPoemLines[i]))) {
+                              handleFlipCard();
+                            }
                           }}
                           style={[
                             styles.poemAuthorPill,
@@ -1254,7 +1260,8 @@ export default function TodayScreen() {
                                 durationTrackerRef.current.recordInteraction();
                                 const next = { ...revealedPoemLines, [idx]: !revealedPoemLines[idx] };
                                 setRevealedPoemLines(next);
-                                if (!flipped && next[idx] && lines.every((_, i) => Boolean(next[i]))) {
+                                const authorReady = !card.prompt.author || revealedPoemAuthor;
+                                if (!flipped && next[idx] && authorReady && lines.every((_, i) => Boolean(next[i]))) {
                                   handleFlipCard();
                                 }
                               }}
