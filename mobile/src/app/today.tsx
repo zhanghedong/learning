@@ -2998,37 +2998,38 @@ export default function TodayScreen() {
         isLandscapePad={isLandscapePad}
         theme={theme}
         title="积分与兑换记录"
+        heightRatio={0.76}
         onClose={() => setHistoryModalOpen(false)}
+        headerExtra={
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {(
+              [
+                { key: 'all', label: '全部明细' },
+                { key: 'redemptions', label: '兑换记录' },
+              ] as const
+            ).map((item) => {
+              const active = historyFilter === item.key;
+              return (
+                <TactilePressable
+                  key={item.key}
+                  onPress={() => setHistoryFilter(item.key)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 8,
+                    borderRadius: radii.md,
+                    alignItems: 'center',
+                    backgroundColor: active ? theme.subjectChinese : theme.bgSubtle,
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: active ? '#FFFFFF' : theme.textSecondary }}>
+                    {item.label}
+                  </Text>
+                </TactilePressable>
+              );
+            })}
+          </View>
+        }
       >
-            {/* Filter Pills */}
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {(
-                [
-                  { key: 'all', label: '全部明细' },
-                  { key: 'redemptions', label: '兑换记录' },
-                ] as const
-              ).map((item) => {
-                const active = historyFilter === item.key;
-                return (
-                  <TactilePressable
-                    key={item.key}
-                    onPress={() => setHistoryFilter(item.key)}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 8,
-                      borderRadius: radii.md,
-                      alignItems: 'center',
-                      backgroundColor: active ? theme.subjectChinese : theme.bgSubtle,
-                    }}
-                  >
-                    <Text style={{ fontSize: 14, fontWeight: '600', color: active ? '#FFFFFF' : theme.textSecondary }}>
-                      {item.label}
-                    </Text>
-                  </TactilePressable>
-                );
-              })}
-            </View>
-
             <View>
               {historyFilter === 'all' ? (
                 (rewardsData?.ledger ?? []).length === 0 ? (

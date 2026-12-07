@@ -32,6 +32,10 @@ interface BottomSheetDrawerProps {
   theme: ThemeColors;
   title: string;
   subtitle?: string;
+  /** Optional fixed height ratio (0..1) on phone/portrait so tab switches inside the sheet never resize the drawer */
+  heightRatio?: number;
+  /** Optional fixed sub-header rendered below title and above the ScrollView (e.g. segmented tabs) */
+  headerExtra?: React.ReactNode;
   onClose: () => void;
   /** Optional fixed footer pinned below the scroll area (e.g. Cancel / Save buttons) */
   footer?: React.ReactNode;
@@ -53,6 +57,8 @@ export function BottomSheetDrawer({
   theme,
   title,
   subtitle,
+  heightRatio,
+  headerExtra,
   onClose,
   footer,
   children,
@@ -215,6 +221,7 @@ export function BottomSheetDrawer({
         <Animated.View
           style={[
             isLandscapePad ? styles.panelRight : styles.panelBottom,
+            !isLandscapePad && heightRatio ? { height: Math.round(screenH * heightRatio) } : null,
             { backgroundColor: theme.bgSurface, borderColor: theme.border },
             panelStyle,
           ]}
@@ -256,12 +263,17 @@ export function BottomSheetDrawer({
             </View>
           </View>
 
+          {headerExtra ? (
+            <View style={styles.headerExtra}>{headerExtra}</View>
+          ) : null}
+
           <ScrollView
-            style={styles.scroll}
+            style={[styles.scroll, (!isLandscapePad && heightRatio) || isLandscapePad ? { flex: 1 } : null]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
               styles.scrollContent,
+              headerExtra ? { paddingTop: 10 } : null,
               { paddingBottom: footer ? 18 : Math.max(28, insets.bottom + 18) },
             ]}
           >
@@ -373,6 +385,11 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 13.5,
     lineHeight: 19,
+  },
+  headerExtra: {
+    paddingHorizontal: 22,
+    paddingTop: 14,
+    paddingBottom: 4,
   },
   scroll: {
     flexGrow: 0,
