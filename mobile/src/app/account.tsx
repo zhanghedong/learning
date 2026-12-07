@@ -12,6 +12,13 @@ type Mode = 'login' | 'register' | 'reset';
 export default function Account() {
   const router = useRouter();
   const auth = useAuth();
+  const goHome = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  };
   const [mode, setMode] = useState<Mode>('login');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -63,7 +70,7 @@ export default function Account() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
           <View style={styles.topRow}>
-            <TactilePressable style={styles.btnSoft} onPress={() => router.replace('/')}>
+            <TactilePressable style={styles.btnSoft} onPress={goHome}>
               <FlatIcon name="close" size={15} color={colors.textPrimary} />
               <Text style={styles.btnSoftText}>返回今日复习</Text>
             </TactilePressable>
@@ -101,7 +108,7 @@ export default function Account() {
                   <Text style={{ color: colors.stateForgot, fontSize: 13.5 }}>这是初始密码，请先在下方修改密码。</Text>
                 )}
                 <View style={{ flexDirection: 'row', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
-                  <TactilePressable style={styles.btnPrimary} onPress={() => router.replace('/')}>
+                  <TactilePressable style={styles.btnPrimary} onPress={goHome}>
                     <Text style={styles.btnPrimaryText}>回到今日复习</Text>
                   </TactilePressable>
                   <TactilePressable
