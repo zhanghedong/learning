@@ -131,12 +131,12 @@ export default function Account() {
                 {user.mustChangePassword && (
                   <Text style={{ color: theme.stateForgot, fontSize: 13.5 }}>这是初始密码，请先在下方修改密码。</Text>
                 )}
-                <View style={{ flexDirection: 'row', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
-                  <TactilePressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={goHome}>
+                <View style={styles.actionRow}>
+                  <TactilePressable style={[styles.btnPrimary, styles.actionBtn, { backgroundColor: theme.subjectChinese }]} onPress={goHome}>
                     <Text style={styles.btnPrimaryText}>回到今日复习</Text>
                   </TactilePressable>
                   <TactilePressable
-                    style={[...btnSoftSurfaceStyle, disabled && styles.dim]}
+                    style={[...btnSoftSurfaceStyle, styles.actionBtn, disabled && styles.dim]}
                     disabled={disabled}
                     onPress={() => void auth.logout(true)}
                   >
@@ -296,25 +296,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     fontSize: 17,
   },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 6,
+  },
+  actionBtn: {
+    flex: 1,
+  },
   btnPrimary: {
     height: 48,
     borderRadius: radii.md,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
   },
-  btnPrimaryText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
+  btnPrimaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
   btnSoft: {
-    height: 42,
+    height: 48,
     borderRadius: radii.md,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     gap: 6,
   },
-  btnSoftText: { fontSize: 15.5, fontWeight: '500' },
+  btnSoftText: { fontSize: 16, fontWeight: '600' },
   dim: { opacity: 0.45 },
   serverPill: {
     alignSelf: 'flex-start',
