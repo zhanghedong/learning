@@ -16,6 +16,7 @@ import {
   Sun,
   User,
   Volume2,
+  VolumeX,
   X,
 } from 'lucide-react-native';
 import { colors } from '../theme/tokens';
@@ -26,6 +27,7 @@ export type FlatIconName =
   | 'user'
   | 'play'
   | 'volume'
+  | 'volumeOff'
   | 'close'
   | 'check'
   | 'checkCircle'
@@ -69,6 +71,8 @@ export function FlatIcon({
       return <Play size={size} color={color} strokeWidth={strokeWidth} fill={color} />;
     case 'volume':
       return <Volume2 size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'volumeOff':
+      return <VolumeX size={size} color={color} strokeWidth={strokeWidth} />;
     case 'close':
       return <X size={size} color={color} strokeWidth={strokeWidth} />;
     case 'check':

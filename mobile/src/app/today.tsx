@@ -1,10 +1,14 @@
 import { useRouter } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -64,6 +68,7 @@ import { speakSafe } from '../utils/tts';
 
 const EASE_OUT = ReanimatedEasing.bezier(0.23, 1, 0.32, 1);
 const APP_LOGO = require('../../assets/icon.png');
+const AUTO_SPEAK_PREF_KEY = 'review_pref_auto_speak_v1';
 
 type MainTab = 'today' | 'library' | 'notebook' | 'rewards';
 type StageFilter = 'all' | 'primary' | 'junior' | 'senior' | 'extra';
@@ -191,6 +196,27 @@ export default function TodayScreen() {
   const [rewardsData, setRewardsData] = useState<RewardSummaryResponse | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackNote, setFeedbackNote] = useState('');
+  const [autoSpeak, setAutoSpeak] = useState(true);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    SecureStore.getItemAsync(AUTO_SPEAK_PREF_KEY)
+      .then((val) => {
+        if (val === '0') setAutoSpeak(false);
+        else if (val === '1') setAutoSpeak(true);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const toggleAutoSpeak = useCallback(() => {
+    setAutoSpeak((prev) => {
+      const next = !prev;
+      if (Platform.OS !== 'web') {
+        SecureStore.setItemAsync(AUTO_SPEAK_PREF_KEY, next ? '1' : '0').catch(() => undefined);
+      }
+      return next;
+    });
+  }, []);
 
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -714,16 +740,16 @@ export default function TodayScreen() {
     }
   }, [flipped]);
 
-  // Auto-speak English word when flipping to reveal answer on 汉译英 cards
+  // Auto-speak English word when flipping to reveal answer on 汉译英 cards (controlled by global autoSpeak toggle)
   useEffect(() => {
-    if (!studying || sessionDone || !flipped) return;
+    if (!autoSpeak || !studying || sessionDone || !flipped) return;
     const card = sessionCards[sessionIndex];
     if (!card || card.templateType !== 'english') return;
     const backWord = String(card.answer.word ?? card.answer.en ?? '').trim();
     if (backWord) {
       triggerSpeakEnglish(backWord);
     }
-  }, [studying, sessionDone, flipped, sessionIndex, sessionCards, triggerSpeakEnglish]);
+  }, [autoSpeak, studying, sessionDone, flipped, sessionIndex, sessionCards, triggerSpeakEnglish]);
 
   const handleSpeakCard = async (card: LocalCard) => {
     let text = '';
@@ -806,14 +832,17 @@ export default function TodayScreen() {
           {/* Top Progress Bar */}
           <View style={styles.studyTopBar}>
             <TactilePressable
-              style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
+              accessibilityLabel="返回"
+              haptic="none"
+              hitSlop={10}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 6, paddingRight: 8 }}
               onPress={() => {
                 setStudying(false);
                 if (auth.session && auth.base && pendingOutbox > 0) void handleSync(true);
               }}
             >
-              <FlatIcon name="close" size={16} color={theme.textPrimary} />
-              <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>结束</Text>
+              <FlatIcon name="back" size={22} color={theme.textPrimary} strokeWidth={2.1} />
+              <Text style={{ fontSize: 16, fontWeight: '600', color: theme.textPrimary }}>返回</Text>
             </TactilePressable>
             <View style={styles.progressWrap}>
               <View style={[styles.progressTrack, { backgroundColor: theme.bgSubtle }]}>
@@ -825,11 +854,20 @@ export default function TodayScreen() {
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <TactilePressable
-                style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
-                accessibilityLabel="朗读"
-                onPress={() => card && void handleSpeakCard(card)}
+                style={[
+                  styles.iconBtn,
+                  autoSpeak
+                    ? { backgroundColor: theme.subjectChineseBg, borderColor: theme.stateGoodBorder }
+                    : { backgroundColor: theme.bgSurface, borderColor: theme.border },
+                ]}
+                accessibilityLabel={autoSpeak ? '自动朗读：已开启' : '自动朗读：已关闭'}
+                onPress={toggleAutoSpeak}
               >
-                <FlatIcon name="volume" size={18} color={theme.textSecondary} />
+                <FlatIcon
+                  name={autoSpeak ? 'volume' : 'volumeOff'}
+                  size={18}
+                  color={autoSpeak ? theme.subjectChinese : theme.textMuted}
+                />
               </TactilePressable>
               <TactilePressable
                 style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
@@ -841,29 +879,93 @@ export default function TodayScreen() {
             </View>
           </View>
 
-          <Modal visible={feedbackOpen} transparent animationType="fade" onRequestClose={() => setFeedbackOpen(false)}>
-            <View style={styles.modalMask}>
-              <View style={[styles.cardBox, { width: '90%', maxWidth: 440, backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-                <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>标疑 / 纠错反馈</Text>
+          <Modal
+            visible={feedbackOpen}
+            transparent
+            animationType="fade"
+            onRequestClose={() => {
+              Keyboard.dismiss();
+              setFeedbackOpen(false);
+            }}
+          >
+            <KeyboardAvoidingView
+              style={styles.modalMask}
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            >
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                onPress={() => Keyboard.dismiss()}
+              />
+              <Pressable
+                onPress={() => Keyboard.dismiss()}
+                style={[
+                  styles.cardBox,
+                  {
+                    width: '100%',
+                    maxWidth: 440,
+                    backgroundColor: theme.bgSurface,
+                    borderColor: theme.border,
+                    borderWidth: themeMode === 'dark' ? 1 : 0,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                  <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>标疑 / 纠错反馈</Text>
+                  <TactilePressable
+                    accessibilityLabel="关闭反馈"
+                    haptic="none"
+                    hitSlop={8}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setFeedbackOpen(false);
+                    }}
+                  >
+                    <FlatIcon name="close" size={20} color={theme.textSecondary} />
+                  </TactilePressable>
+                </View>
                 <Text style={[styles.pageSub, { marginBottom: 12, color: theme.textSecondary }]}>提交后会推送到家长电脑后台集中核对，不影响当前复习。</Text>
                 <TextInput
-                  style={[styles.input, { backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
+                  style={[
+                    styles.input,
+                    {
+                      minHeight: 88,
+                      textAlignVertical: 'top',
+                      backgroundColor: theme.bgPaper,
+                      borderColor: theme.borderStrong,
+                      color: theme.textPrimary,
+                    },
+                  ]}
                   placeholder="补充说明（可选，例如：课本第 5 页注音不同）"
                   placeholderTextColor={theme.textMuted}
                   value={feedbackNote}
                   onChangeText={setFeedbackNote}
                   multiline
+                  returnKeyType="done"
+                  blurOnSubmit
+                  onSubmitEditing={() => Keyboard.dismiss()}
                 />
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-                  <TactilePressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setFeedbackOpen(false)}>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+                  <TactilePressable
+                    style={[styles.btnSoft, { flex: 1, height: 46, backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setFeedbackOpen(false);
+                    }}
+                  >
                     <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>取消</Text>
                   </TactilePressable>
-                  <TactilePressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => card && void handleSubmitFeedback(card)}>
+                  <TactilePressable
+                    style={[styles.btnPrimary, { flex: 1, height: 46, backgroundColor: theme.subjectChinese }]}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      if (card) void handleSubmitFeedback(card);
+                    }}
+                  >
                     <Text style={styles.btnPrimaryText}>提交反馈</Text>
                   </TactilePressable>
                 </View>
-              </View>
-            </View>
+              </Pressable>
+            </KeyboardAvoidingView>
           </Modal>
 
           {/* Zero-Jump Fixed-Height Flashcard */}
@@ -907,9 +1009,6 @@ export default function TodayScreen() {
                           <Animated.View
                             style={[
                               {
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                gap: 10,
                                 paddingHorizontal: 14,
                                 paddingVertical: 6,
                               },
@@ -919,32 +1018,12 @@ export default function TodayScreen() {
                             <Text style={[styles.promptMain, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary }]}>
                               {frontEn}
                             </Text>
-                            <View
-                              style={{
-                                width: 34,
-                                height: 34,
-                                borderRadius: 17,
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                backgroundColor: isSpeakingWord ? theme.subjectEnglish : theme.subjectEnglishBg,
-                              }}
-                            >
-                              <FlatIcon name="volume" size={18} color={isSpeakingWord ? '#FFFFFF' : theme.subjectEnglish} />
-                            </View>
                           </Animated.View>
-                          <Text style={[styles.promptHint, { color: theme.textSecondary, opacity: flipped ? 0 : 1 }]}>
-                            先在脑中回忆中文词义
-                          </Text>
                         </Pressable>
                       );
                     }
                     return (
-                      <>
-                        <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{String(card.prompt.zh ?? '')}</Text>
-                        <Text style={[styles.promptHint, { color: theme.textSecondary, opacity: flipped ? 0 : 1 }]}>
-                          先在脑中拼读英文单词
-                        </Text>
-                      </>
+                      <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{String(card.prompt.zh ?? '')}</Text>
                     );
                   })()}
                   {card.templateType === 'poem' && (
@@ -1087,7 +1166,7 @@ export default function TodayScreen() {
                       </View>
                     );
                   })() : !flipped ? (
-                    <Text style={styles.placeholderText}>先在脑中回忆，点击卡片或下方按钮核对答案</Text>
+                    <Text style={[styles.placeholderText, { color: theme.textMuted }]}>先在脑中回忆，点击卡片核对答案</Text>
                   ) : card.templateType === 'word' ? (
                     <Animated.View style={[{ width: '100%', maxWidth: 560, alignItems: 'center' }, answerAnimatedStyle]}>
                       <Text style={[styles.ansHanzi, { color: theme.textPrimary }, settings.stagePreset === 'primary' && { fontSize: 64 }]}>
@@ -1117,9 +1196,6 @@ export default function TodayScreen() {
                           <Animated.View
                             style={[
                               {
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                gap: 12,
                                 paddingHorizontal: 16,
                                 paddingVertical: 6,
                               },
@@ -1129,18 +1205,6 @@ export default function TodayScreen() {
                             <Text style={[styles.ansWord, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary, marginBottom: 0 }]}>
                               {backWord}
                             </Text>
-                            <View
-                              style={{
-                                width: 36,
-                                height: 36,
-                                borderRadius: 18,
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                backgroundColor: isSpeakingWord ? theme.subjectEnglish : theme.subjectEnglishBg,
-                              }}
-                            >
-                              <FlatIcon name="volume" size={19} color={isSpeakingWord ? '#FFFFFF' : theme.subjectEnglish} />
-                            </View>
                           </Animated.View>
                         ) : null}
                         {Boolean(card.answer.pos || card.answer.phonetic) && (
@@ -1179,16 +1243,9 @@ export default function TodayScreen() {
             )}
           </View>
 
-          {/* Fixed 68px Bottom Action Bar (Zero Jump) */}
+          {/* Fixed 68px Bottom Action Bar (Zero Jump; rating buttons appear after flipping) */}
           <View style={styles.studyActions}>
-            {!flipped ? (
-              <TactilePressable
-                style={[styles.flipBtn, { backgroundColor: theme.bgSurface }]}
-                onPress={handleFlipCard}
-              >
-                <Text style={[styles.flipBtnText, { color: theme.subjectChinese }]}>点击翻面 · 查看答案</Text>
-              </TactilePressable>
-            ) : (
+            {flipped && (
               <>
                 <TactilePressable
                   style={[styles.rateBtn, { backgroundColor: theme.stateForgotBg }]}
