@@ -4,13 +4,20 @@
     "slug": "review-mobile",
     "version": "0.1.0",
     "scheme": "review",
+    "icon": "./assets/icon.png",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F7F4ED"
+    },
     "platforms": [
       "ios",
       "android"
     ],
     "ios": {
+      "icon": "./assets/icon.png",
       "supportsTablet": true,
       "isTabletOnly": false,
       "bundleIdentifier": "me.studynote.review",
@@ -25,9 +32,11 @@
       }
     },
     "android": {
+      "icon": "./assets/icon.png",
       "package": "me.studynote.review",
       "adaptiveIcon": {
-        "backgroundColor": "#F7F4ED"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#2B6149"
       }
     },
     "plugins": [
