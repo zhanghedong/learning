@@ -379,6 +379,18 @@ export default function TodayScreen() {
     [activeCards, states, effectiveSettings, today],
   );
 
+  const enabledBooks = useMemo(() => {
+    const enabledSet = new Set(settings.enabledTextbooks);
+    if (enabledSet.has('__none__')) return [];
+    if (enabledSet.size === 0) return activeBooks;
+    return activeBooks.filter((b) => enabledSet.has(b.id));
+  }, [activeBooks, settings.enabledTextbooks]);
+
+  const enabledSubjects = useMemo(() => {
+    const ids = new Set(enabledBooks.map((b) => b.subjectId));
+    return activeSubjects.filter((s) => ids.has(s.id));
+  }, [activeSubjects, enabledBooks]);
+
   const enabledTotalCards = useMemo(() => {
     const enabledSet = new Set(settings.enabledTextbooks);
     const noneEnabled = enabledSet.has('__none__');
@@ -1176,7 +1188,7 @@ export default function TodayScreen() {
                   </View>
 
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
-                    {activeSubjects.map((sub) => {
+                    {enabledSubjects.map((sub) => {
                       const pal = getSubjectPalette(sub.colorKey, theme);
                       return (
                         <View key={sub.id} style={[styles.badge, { backgroundColor: pal.bg }]}>
@@ -1261,31 +1273,44 @@ export default function TodayScreen() {
 
               {/* Bottom Textbooks Scope Grid */}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>当前新卡来源（跨学段 / 课外）</Text>
+                <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>
+                  当前在学教材（已勾选 {enabledBooks.length} 本）
+                </Text>
                 <Pressable onPress={() => setTab('library')}>
                   <Text style={{ fontSize: 15, color: theme.subjectChinese, fontWeight: '600' }}>管理全部教材 →</Text>
                 </Pressable>
               </View>
               <View style={styles.scopeGrid}>
-                {activeBooks.slice(0, 4).map((b) => {
-                  const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId, theme);
-                  return (
-                    <Pressable
-                      key={b.id}
-                      style={[styles.scopeTile, { backgroundColor: theme.bgSurface, borderColor: theme.border, width: isLandscapePad ? '31.5%' : isPhone ? '100%' : '48%' }]}
-                      onPress={() => { setSelectedBookId(b.id); setExpandedCardId(null); setDrawerBookId(b.id); setTab('library'); }}
-                    >
-                      <View style={styles.bookRow}>
-                        <View style={[styles.badge, { backgroundColor: pal.bg }]}>
-                          <Text style={[styles.badgeText, { color: pal.fg }]}>{subjectMap.get(b.subjectId)?.name ?? b.subjectId}</Text>
+                {enabledBooks.length === 0 ? (
+                  <Pressable
+                    style={[styles.cardBox, { width: '100%', backgroundColor: theme.bgSurface, borderColor: theme.border, padding: 20 }]}
+                    onPress={() => setTab('library')}
+                  >
+                    <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
+                      暂未勾选在学教材，点此前往「教材课外」开启需要学习的课本。
+                    </Text>
+                  </Pressable>
+                ) : (
+                  enabledBooks.map((b) => {
+                    const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId, theme);
+                    return (
+                      <Pressable
+                        key={b.id}
+                        style={[styles.scopeTile, { backgroundColor: theme.bgSurface, borderColor: theme.border, width: isLandscapePad ? '31.5%' : isPhone ? '100%' : '48%' }]}
+                        onPress={() => { setSelectedBookId(b.id); setExpandedCardId(null); setDrawerBookId(b.id); setTab('library'); }}
+                      >
+                        <View style={styles.bookRow}>
+                          <View style={[styles.badge, { backgroundColor: pal.bg }]}>
+                            <Text style={[styles.badgeText, { color: pal.fg }]}>{subjectMap.get(b.subjectId)?.name ?? b.subjectId}</Text>
+                          </View>
+                          <Text style={styles.metaText}>{STAGE_LABELS[b.stage]} · {b.gradeLabel || '通用'}</Text>
                         </View>
-                        <Text style={styles.metaText}>{STAGE_LABELS[b.stage]} · {b.gradeLabel || '通用'}</Text>
-                      </View>
-                      <Text style={[styles.bookTitle, { color: theme.textPrimary }]} numberOfLines={1}>{b.title}</Text>
-                      <Text style={[styles.bookMeta, { color: theme.textSecondary }]}>本地 v{b.localVersion} · 共 {b.cardCount} 张卡</Text>
-                    </Pressable>
-                  );
-                })}
+                        <Text style={[styles.bookTitle, { color: theme.textPrimary }]} numberOfLines={1}>{b.title}</Text>
+                        <Text style={[styles.bookMeta, { color: theme.textSecondary }]}>本地 v{b.localVersion} · 共 {b.cardCount} 张卡</Text>
+                      </Pressable>
+                    );
+                  })
+                )}
               </View>
             </View>
           ) : tab === 'notebook' ? (
