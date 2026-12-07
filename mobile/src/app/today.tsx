@@ -45,6 +45,7 @@ import { ElasticSegmentedControl } from '../components/ElasticSegmentedControl';
 import { FlatIcon } from '../components/FlatIcon';
 import { FloatingNav, type FloatingNavItem } from '../components/FloatingNav';
 import { TactilePressable } from '../components/TactilePressable';
+import { TextbookDrawer } from '../components/TextbookDrawer';
 import {
   buildDailyQueue,
   previewRatingSubtitles,
@@ -2093,103 +2094,69 @@ export default function TodayScreen() {
       </Modal>
 
       {/* Textbook Directory Drawer (Right Drawer on Pad Landscape, Bottom Sheet on Portrait/Phone) */}
-      <Modal
+      <TextbookDrawer
         visible={Boolean(drawerBook)}
-        transparent
-        animationType={isLandscapePad ? 'fade' : 'slide'}
-        onRequestClose={() => setDrawerBookId(null)}
+        isLandscapePad={isLandscapePad}
+        theme={theme}
+        stageBadgeText={drawerBook ? `${STAGE_LABELS[drawerBook.stage]} · ${drawerBook.gradeLabel || '通用'}` : ''}
+        stageBadgeBg={drawerBook ? getSubjectPalette(subjectMap.get(drawerBook.subjectId)?.colorKey ?? drawerBook.subjectId, theme).bg : theme.bgSubtle}
+        stageBadgeFg={drawerBook ? getSubjectPalette(subjectMap.get(drawerBook.subjectId)?.colorKey ?? drawerBook.subjectId, theme).fg : theme.textSecondary}
+        cardCountText={drawerBook ? `共 ${drawerBook.cardCount} 张卡` : ''}
+        title={drawerBook?.title ?? ''}
+        onClose={() => setDrawerBookId(null)}
       >
-        <View style={[styles.drawerOverlay, isLandscapePad ? styles.drawerOverlayRight : styles.drawerOverlayBottom]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setDrawerBookId(null)} />
-          {drawerBook && (
-            <View
-              style={[
-                isLandscapePad ? styles.drawerPanelRight : styles.drawerPanelBottom,
-                { backgroundColor: theme.bgSurface, borderColor: theme.border },
-              ]}
-            >
-              {!isLandscapePad && <View style={[styles.sheetHandle, { backgroundColor: theme.borderStrong }]} />}
-              <View style={styles.drawerHeader}>
-                <View style={{ flex: 1, paddingRight: 12 }}>
-                  <View style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
-                    <View style={[styles.badge, { backgroundColor: getSubjectPalette(subjectMap.get(drawerBook.subjectId)?.colorKey ?? drawerBook.subjectId, theme).bg }]}>
-                      <Text style={[styles.badgeText, { color: getSubjectPalette(subjectMap.get(drawerBook.subjectId)?.colorKey ?? drawerBook.subjectId, theme).fg }]}>
-                        {STAGE_LABELS[drawerBook.stage]} · {drawerBook.gradeLabel || '通用'}
+        {drawerBookNodes.map((n) => {
+          const nodeCards = activeCards.filter((c) => c.nodeId === n.id);
+          return (
+            <View key={n.id} style={[styles.nodeGroup, { borderColor: theme.border, marginBottom: 0 }]}>
+              <View style={[styles.nodeHeader, { backgroundColor: theme.bgSubtle }]}>
+                <Text style={[styles.nodeTitle, { color: theme.textPrimary }]}>{n.title}（{nodeCards.length}）</Text>
+              </View>
+              {nodeCards.map((c) => {
+                const isExpanded = expandedCardId === c.id;
+                const label = String(c.answer.hanzi ?? c.answer.word ?? c.prompt.title ?? c.prompt.question ?? c.id);
+                const sub = String(c.prompt.pinyin ?? c.prompt.zh ?? c.prompt.author ?? '');
+                return (
+                  <TactilePressable
+                    key={c.id}
+                    style={[styles.drawerCardItem, { borderTopColor: theme.border }]}
+                    onPress={() => setExpandedCardId(isExpanded ? null : c.id)}
+                  >
+                    <View style={styles.bookRow}>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={[styles.nodeCardText, { color: theme.textPrimary }]}>{label}</Text>
+                        {Boolean(sub) && <Text style={[styles.bookMeta, { color: theme.textSecondary, marginTop: 2 }]}>{sub}</Text>}
+                      </View>
+                      <Text style={styles.metaText}>
+                        {states[c.id]?.box ? `档位 ${states[c.id].box}` : isExpanded ? '收起' : '展开'}
                       </Text>
                     </View>
-                    <View style={[styles.badge, { backgroundColor: theme.bgSubtle }]}>
-                      <Text style={[styles.badgeText, { color: theme.textSecondary }]}>共 {drawerBook.cardCount} 张卡</Text>
-                    </View>
-                  </View>
-                  <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 2 }]}>{drawerBook.title}</Text>
-                  <Text style={[styles.bookMeta, { color: theme.textSecondary }]}>点击任意词条展开临时翻看（不改变正式复习日期）</Text>
-                </View>
-                <TactilePressable
-                  accessibilityLabel="关闭目录抽屉"
-                  style={[styles.utilIconBtn, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
-                  onPress={() => setDrawerBookId(null)}
-                >
-                  <FlatIcon name="close" size={18} color={theme.textPrimary} />
-                </TactilePressable>
-              </View>
-
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 14 }}>
-                {drawerBookNodes.map((n) => {
-                  const nodeCards = activeCards.filter((c) => c.nodeId === n.id);
-                  return (
-                    <View key={n.id} style={[styles.nodeGroup, { borderColor: theme.border, marginBottom: 0 }]}>
-                      <View style={[styles.nodeHeader, { backgroundColor: theme.bgSubtle }]}>
-                        <Text style={[styles.nodeTitle, { color: theme.textPrimary }]}>{n.title}（{nodeCards.length}）</Text>
+                    {isExpanded && (
+                      <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper, marginTop: 10, gap: 8 }]}>
+                        {c.templateType === 'poem' && Array.isArray(c.prompt.lines) && (
+                          <Text style={{ fontSize: 15, lineHeight: 24, color: theme.textPrimary }}>
+                            {(c.prompt.lines as string[]).join('\n')}
+                          </Text>
+                        )}
+                        <Text style={{ fontSize: 13.5, lineHeight: 21, color: theme.textSecondary }}>
+                          {String(c.answer.meaning ?? c.answer.keywordNote ?? c.answer.example ?? c.answer.answer ?? '暂无补充释义')}
+                        </Text>
+                        <TactilePressable
+                          style={[styles.btnSoft, { alignSelf: 'flex-start', height: 34, paddingHorizontal: 12, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+                          onPress={() => void handleSpeakCard(c)}
+                        >
+                          <FlatIcon name="volume" size={14} color={theme.textPrimary} />
+                          <Text style={[styles.btnSoftText, { color: theme.textPrimary, fontSize: 12.5 }]}>朗读</Text>
+                        </TactilePressable>
                       </View>
-                      {nodeCards.map((c) => {
-                        const isExpanded = expandedCardId === c.id;
-                        const label = String(c.answer.hanzi ?? c.answer.word ?? c.prompt.title ?? c.prompt.question ?? c.id);
-                        const sub = String(c.prompt.pinyin ?? c.prompt.zh ?? c.prompt.author ?? '');
-                        return (
-                          <TactilePressable
-                            key={c.id}
-                            style={[styles.drawerCardItem, { borderTopColor: theme.border }]}
-                            onPress={() => setExpandedCardId(isExpanded ? null : c.id)}
-                          >
-                            <View style={styles.bookRow}>
-                              <View style={{ flex: 1, paddingRight: 8 }}>
-                                <Text style={[styles.nodeCardText, { color: theme.textPrimary }]}>{label}</Text>
-                                {Boolean(sub) && <Text style={[styles.bookMeta, { color: theme.textSecondary, marginTop: 2 }]}>{sub}</Text>}
-                              </View>
-                              <Text style={styles.metaText}>
-                                {states[c.id]?.box ? `档位 ${states[c.id].box}` : isExpanded ? '收起' : '展开'}
-                              </Text>
-                            </View>
-                            {isExpanded && (
-                              <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper, marginTop: 10, gap: 8 }]}>
-                                {c.templateType === 'poem' && Array.isArray(c.prompt.lines) && (
-                                  <Text style={{ fontSize: 15, lineHeight: 24, color: theme.textPrimary }}>
-                                    {(c.prompt.lines as string[]).join('\n')}
-                                  </Text>
-                                )}
-                                <Text style={{ fontSize: 13.5, lineHeight: 21, color: theme.textSecondary }}>
-                                  {String(c.answer.meaning ?? c.answer.keywordNote ?? c.answer.example ?? c.answer.answer ?? '暂无补充释义')}
-                                </Text>
-                                <TactilePressable
-                                  style={[styles.btnSoft, { alignSelf: 'flex-start', height: 34, paddingHorizontal: 12, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
-                                  onPress={() => void handleSpeakCard(c)}
-                                >
-                                  <FlatIcon name="volume" size={14} color={theme.textPrimary} />
-                                  <Text style={[styles.btnSoftText, { color: theme.textPrimary, fontSize: 12.5 }]}>朗读</Text>
-                                </TactilePressable>
-                              </View>
-                            )}
-                          </TactilePressable>
-                        );
-                      })}
-                    </View>
-                  );
-                })}
-              </ScrollView>
+                    )}
+                  </TactilePressable>
+                );
+              })}
             </View>
-          )}
-        </View>
-      </Modal>
+          );
+        })}
+      </TextbookDrawer>
     </SafeAreaView>
   );
 }

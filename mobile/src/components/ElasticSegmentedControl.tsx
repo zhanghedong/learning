@@ -136,7 +136,7 @@ export function ElasticSegmentedControl<T extends string>({
               onLayout={(e) => handleItemLayout(opt.key, e)}
             >
               <TactilePressable
-                haptic="selection"
+                haptic="none"
                 pressScale={0.96}
                 pressOpacity={0.9}
                 onPress={() => onSelect(opt.key)}
