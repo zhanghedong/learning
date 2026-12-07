@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../auth/AuthProvider';
-import { FlatIcon } from '../components/FlatIcon';
+import { BackButton } from '../components/BackButton';
 import { TactilePressable } from '../components/TactilePressable';
 import { useTheme } from '../theme/ThemeProvider';
 import { radii, spacing } from '../theme/tokens';
@@ -87,19 +87,9 @@ export default function Account() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
           <View style={styles.topRow}>
-            <TactilePressable
-              accessibilityLabel="返回"
-              style={[
-                styles.backIconBtn,
-                { backgroundColor: theme.bgSurface },
-                isDark && { borderWidth: 1, borderColor: theme.border, shadowOpacity: 0 },
-              ]}
-              onPress={goHome}
-            >
-              <FlatIcon name="back" size={22} color={theme.textPrimary} />
-            </TactilePressable>
-            <Text style={[styles.title, { color: theme.textPrimary }]}>账号</Text>
+            <BackButton onPress={goHome} />
           </View>
+          <Text style={[styles.title, { color: theme.textPrimary }]}>账号</Text>
 
           <Text style={[styles.sub, { color: theme.textSecondary }]}>登录后将自动在后台同步教材、复习进度、个人词本与积分，无需手动配置服务器或点击同步。</Text>
 

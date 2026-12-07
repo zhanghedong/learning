@@ -49,6 +49,7 @@ import {
 } from '../api/learningApi';
 import { useAuth } from '../auth/AuthProvider';
 import { AddTextbookDrawer } from '../components/AddTextbookDrawer';
+import { BackButton } from '../components/BackButton';
 import { FlatIcon } from '../components/FlatIcon';
 import { FloatingNav, type FloatingNavItem } from '../components/FloatingNav';
 import { TactilePressable } from '../components/TactilePressable';
@@ -1025,15 +1026,12 @@ export default function TodayScreen() {
     if (sessionDone) {
       return (
         <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
-          <View style={styles.studyWrap}>
+          <View style={[styles.studyWrap, isPhone && { paddingHorizontal: 16 }]}>
             <View style={styles.studyTopBar}>
-              <TactilePressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setStudying(false)}>
-                <FlatIcon name="close" size={16} color={theme.textPrimary} />
-                <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>返回首页</Text>
-              </TactilePressable>
+              <BackButton onPress={() => setStudying(false)} />
             </View>
             <View style={styles.studyCenter}>
-              <View style={[styles.cardBox, { maxWidth: 540, width: '100%', alignItems: 'center', padding: 32, backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+              <View style={[styles.cardBox, { maxWidth: 540, width: '100%', alignItems: 'center', padding: isPhone ? 26 : 32, backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
                 <View style={[styles.doneIconCircle, { backgroundColor: theme.stateGoodBg }]}>
                   <FlatIcon name="check" size={26} color={theme.stateGood} />
                 </View>
@@ -1043,7 +1041,7 @@ export default function TodayScreen() {
                 <Text style={[styles.doneSub, { color: theme.textSecondary }]}>
                   本轮完成 {sessionCards.length} 张卡片。
                   {isStarterMode
-                    ? '登录后可自动同步八上全部教材与积分。'
+                    ? '登录后可自动同步全部教材与积分。'
                     : syncing
                       ? '正在后台自动同步进度…'
                       : pendingOutbox > 0
@@ -1053,11 +1051,26 @@ export default function TodayScreen() {
                 <View style={{ width: '100%', gap: 12, marginTop: 24 }}>
                   {!isReinforce && forgotCards.length > 0 && (
                     <TactilePressable style={[styles.btnPrimary, { backgroundColor: theme.subjectPoem }]} onPress={() => startSession(true)}>
-                      <Text style={styles.btnPrimaryText}>轻量巩固刚才「忘了」的 {forgotCards.length} 张卡</Text>
+                      <Text style={styles.btnPrimaryText}>巩固刚才「忘了」的 {forgotCards.length} 张卡</Text>
                     </TactilePressable>
                   )}
-                  <TactilePressable style={[styles.btnSoft, { justifyContent: 'center', height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setStudying(false)}>
-                    <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>回到今日首页</Text>
+                  <TactilePressable
+                    style={[
+                      !isReinforce && forgotCards.length > 0
+                        ? [styles.btnSoft, { justifyContent: 'center', height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]
+                        : [styles.btnPrimary, { backgroundColor: theme.subjectChinese }],
+                    ]}
+                    onPress={() => setStudying(false)}
+                  >
+                    <Text
+                      style={
+                        !isReinforce && forgotCards.length > 0
+                          ? [styles.btnSoftText, { color: theme.textPrimary }]
+                          : styles.btnPrimaryText
+                      }
+                    >
+                      回到今日首页
+                    </Text>
                   </TactilePressable>
                 </View>
               </View>
@@ -1079,19 +1092,12 @@ export default function TodayScreen() {
         <View style={[styles.studyWrap, isPhone && { paddingHorizontal: 16 }]}>
           {/* Top Progress Bar */}
           <View style={styles.studyTopBar}>
-            <TactilePressable
-              accessibilityLabel="返回"
-              haptic="none"
-              hitSlop={10}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 6, paddingRight: 8 }}
+            <BackButton
               onPress={() => {
                 setStudying(false);
                 if (auth.session && auth.base && pendingOutbox > 0) void handleSync(true);
               }}
-            >
-              <FlatIcon name="back" size={22} color={theme.textPrimary} strokeWidth={2.1} />
-              <Text style={{ fontSize: 16, fontWeight: '600', color: theme.textPrimary }}>返回</Text>
-            </TactilePressable>
+            />
             <View style={styles.progressWrap}>
               <View style={[styles.progressTrack, { backgroundColor: theme.bgSubtle }]}>
                 <Animated.View style={[styles.progressFill, { backgroundColor: theme.stateGood }, progressAnimatedStyle]} />
