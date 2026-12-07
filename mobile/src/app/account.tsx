@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../auth/AuthProvider';
 import { FlatIcon } from '../components/FlatIcon';
+import { TactilePressable } from '../components/TactilePressable';
 import { colors, radii, spacing } from '../theme/tokens';
 
 type Mode = 'login' | 'register' | 'reset';
@@ -62,10 +63,10 @@ export default function Account() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
           <View style={styles.topRow}>
-            <Pressable style={styles.btnSoft} onPress={() => router.replace('/')}>
+            <TactilePressable style={styles.btnSoft} onPress={() => router.replace('/')}>
               <FlatIcon name="close" size={15} color={colors.textPrimary} />
               <Text style={styles.btnSoftText}>返回今日复习</Text>
-            </Pressable>
+            </TactilePressable>
           </View>
 
           <Text style={styles.title}>账号</Text>
@@ -100,16 +101,16 @@ export default function Account() {
                   <Text style={{ color: colors.stateForgot, fontSize: 13.5 }}>这是初始密码，请先在下方修改密码。</Text>
                 )}
                 <View style={{ flexDirection: 'row', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
-                  <Pressable style={styles.btnPrimary} onPress={() => router.replace('/')}>
+                  <TactilePressable style={styles.btnPrimary} onPress={() => router.replace('/')}>
                     <Text style={styles.btnPrimaryText}>回到今日复习</Text>
-                  </Pressable>
-                  <Pressable
+                  </TactilePressable>
+                  <TactilePressable
                     style={[styles.btnSoft, disabled && styles.dim]}
                     disabled={disabled}
                     onPress={() => void auth.logout(true)}
                   >
                     <Text style={styles.btnSoftText}>退出登录</Text>
-                  </Pressable>
+                  </TactilePressable>
                 </View>
               </View>
 
@@ -139,7 +140,7 @@ export default function Account() {
                   editable={!disabled}
                   style={styles.input}
                 />
-                <Pressable
+                <TactilePressable
                   style={[styles.btnSoft, (!oldPassword || [...password].length < 6 || disabled) && styles.dim]}
                   disabled={!oldPassword || [...password].length < 6 || disabled}
                   onPress={() =>
@@ -150,7 +151,7 @@ export default function Account() {
                   }
                 >
                   <Text style={styles.btnSoftText}>修改密码并重新登录</Text>
-                </Pressable>
+                </TactilePressable>
               </View>
             </>
           ) : (
@@ -170,13 +171,13 @@ export default function Account() {
               />
               {mode !== 'login' && (
                 <>
-                  <Pressable
+                  <TactilePressable
                     style={[styles.btnSoft, (!!cooldown || !identifier.trim() || !auth.base || disabled) && styles.dim]}
                     disabled={!!cooldown || !identifier.trim() || !auth.base || disabled}
                     onPress={() => void sendCode()}
                   >
                     <Text style={styles.btnSoftText}>{cooldown ? `${cooldown} 秒后重发` : '发送验证码'}</Text>
-                  </Pressable>
+                  </TactilePressable>
                   <TextInput
                     accessibilityLabel="验证码"
                     placeholder="6 位验证码"
@@ -202,7 +203,7 @@ export default function Account() {
                 editable={!disabled}
                 style={styles.input}
               />
-              <Pressable
+              <TactilePressable
                 style={[
                   styles.btnPrimary,
                   (!auth.base || !identifier.trim() || [...password].length < 6 || disabled) && styles.dim,
@@ -211,7 +212,7 @@ export default function Account() {
                 onPress={() => void submit()}
               >
                 <Text style={styles.btnPrimaryText}>{auth.busy ? '登录中…' : '登录并自动同步'}</Text>
-              </Pressable>
+              </TactilePressable>
               <Text style={styles.note}>
                 默认支持 11 位中国大陆手机号（自动补 +86）或邮箱；家长可在网页后台「账号管理」创建孩子账号。
               </Text>

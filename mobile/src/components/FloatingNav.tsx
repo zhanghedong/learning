@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FlatIcon, type FlatIconName } from './FlatIcon';
+import { TactilePressable } from './TactilePressable';
 import { radii, type ThemeColors } from '../theme/tokens';
 
 export interface FloatingNavItem<T extends string> {
@@ -76,7 +77,6 @@ export function FloatingNav<T extends string>({
 
   const isDark = theme.bgSurface.toLowerCase().startsWith('#1') || theme.bgSurface.toLowerCase().startsWith('#2');
   const translucentDockBg = isDark ? 'rgba(34, 38, 46, 0.84)' : 'rgba(255, 253, 249, 0.86)';
-  const translucentBorder = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(35, 38, 43, 0.09)';
 
   return (
     <View
@@ -93,7 +93,7 @@ export function FloatingNav<T extends string>({
           dockStyle,
           {
             backgroundColor: translucentDockBg,
-            borderColor: translucentBorder,
+            borderWidth: 0,
             flexDirection: isVertical ? 'column' : 'row',
           },
         ]}
@@ -118,8 +118,10 @@ export function FloatingNav<T extends string>({
         {items.map((item) => {
           const active = item.key === activeKey;
           return (
-            <Pressable
+            <TactilePressable
               key={item.key}
+              pressScale={0.93}
+              pressOpacity={0.85}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               onPress={() => onSelect(item.key)}
@@ -151,7 +153,7 @@ export function FloatingNav<T extends string>({
               >
                 {item.label}
               </Text>
-            </Pressable>
+            </TactilePressable>
           );
         })}
       </View>

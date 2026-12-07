@@ -35,6 +35,7 @@ import {
 import { useAuth } from '../auth/AuthProvider';
 import { FlatIcon } from '../components/FlatIcon';
 import { FloatingNav, type FloatingNavItem } from '../components/FloatingNav';
+import { TactilePressable } from '../components/TactilePressable';
 import {
   buildDailyQueue,
   previewRatingSubtitles,
@@ -679,10 +680,10 @@ export default function TodayScreen() {
         <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
           <View style={styles.studyWrap}>
             <View style={styles.studyTopBar}>
-              <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setStudying(false)}>
+              <TactilePressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setStudying(false)}>
                 <FlatIcon name="close" size={16} color={theme.textPrimary} />
                 <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>返回首页</Text>
-              </Pressable>
+              </TactilePressable>
             </View>
             <View style={styles.studyCenter}>
               <View style={[styles.cardBox, { maxWidth: 540, width: '100%', alignItems: 'center', padding: 32, backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
@@ -704,13 +705,13 @@ export default function TodayScreen() {
                 </Text>
                 <View style={{ width: '100%', gap: 12, marginTop: 24 }}>
                   {!isReinforce && forgotCards.length > 0 && (
-                    <Pressable style={[styles.btnPrimary, { backgroundColor: theme.subjectPoem }]} onPress={() => startSession(true)}>
+                    <TactilePressable style={[styles.btnPrimary, { backgroundColor: theme.subjectPoem }]} onPress={() => startSession(true)}>
                       <Text style={styles.btnPrimaryText}>轻量巩固刚才「忘了」的 {forgotCards.length} 张卡</Text>
-                    </Pressable>
+                    </TactilePressable>
                   )}
-                  <Pressable style={[styles.btnSoft, { justifyContent: 'center', height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setStudying(false)}>
+                  <TactilePressable style={[styles.btnSoft, { justifyContent: 'center', height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setStudying(false)}>
                     <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>回到今日首页</Text>
-                  </Pressable>
+                  </TactilePressable>
                 </View>
               </View>
             </View>
@@ -731,7 +732,7 @@ export default function TodayScreen() {
         <View style={[styles.studyWrap, isPhone && { paddingHorizontal: 16 }]}>
           {/* Top Progress Bar */}
           <View style={styles.studyTopBar}>
-            <Pressable
+            <TactilePressable
               style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
               onPress={() => {
                 setStudying(false);
@@ -740,7 +741,7 @@ export default function TodayScreen() {
             >
               <FlatIcon name="close" size={16} color={theme.textPrimary} />
               <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>结束</Text>
-            </Pressable>
+            </TactilePressable>
             <View style={styles.progressWrap}>
               <View style={[styles.progressTrack, { backgroundColor: theme.bgSubtle }]}>
                 <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: theme.stateGood }]} />
@@ -750,20 +751,20 @@ export default function TodayScreen() {
               </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable
+              <TactilePressable
                 style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
                 accessibilityLabel="朗读"
                 onPress={() => card && void handleSpeakCard(card)}
               >
                 <FlatIcon name="volume" size={18} color={theme.textSecondary} />
-              </Pressable>
-              <Pressable
+              </TactilePressable>
+              <TactilePressable
                 style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
                 accessibilityLabel="标疑反馈"
                 onPress={() => setFeedbackOpen(true)}
               >
                 <FlatIcon name="flag" size={18} color={theme.textSecondary} />
-              </Pressable>
+              </TactilePressable>
             </View>
           </View>
 
@@ -781,12 +782,12 @@ export default function TodayScreen() {
                   multiline
                 />
                 <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
-                  <Pressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setFeedbackOpen(false)}>
+                  <TactilePressable style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]} onPress={() => setFeedbackOpen(false)}>
                     <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>取消</Text>
-                  </Pressable>
-                  <Pressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => card && void handleSubmitFeedback(card)}>
+                  </TactilePressable>
+                  <TactilePressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => card && void handleSubmitFeedback(card)}>
                     <Text style={styles.btnPrimaryText}>提交反馈</Text>
-                  </Pressable>
+                  </TactilePressable>
                 </View>
               </View>
             </View>
@@ -836,8 +837,6 @@ export default function TodayScreen() {
                               gap: 10,
                               paddingHorizontal: 14,
                               paddingVertical: 6,
-                              borderRadius: radii.md,
-                              backgroundColor: isSpeakingWord ? theme.subjectEnglishBg : 'transparent',
                               transform: [{ scale: speakPulse }],
                             }}
                           >
@@ -876,7 +875,7 @@ export default function TodayScreen() {
                     <>
                       <Text style={[styles.poemTitle, { color: theme.textPrimary }]}>{String(card.prompt.title ?? '')}</Text>
                       {Boolean(card.prompt.author) && (
-                        <Pressable
+                        <TactilePressable
                           onPress={(e) => {
                             e.stopPropagation?.();
                             setRevealedPoemAuthor((v) => !v);
@@ -896,7 +895,7 @@ export default function TodayScreen() {
                           >
                             {flipped || revealedPoemAuthor ? String(card.prompt.author) : '点击揭晓朝代与作者'}
                           </Text>
-                        </Pressable>
+                        </TactilePressable>
                       )}
                     </>
                   )}
@@ -935,7 +934,7 @@ export default function TodayScreen() {
                         {lines.map((line, idx) => {
                           const visible = flipped || Boolean(revealedPoemLines[idx]);
                           return (
-                            <Pressable
+                            <TactilePressable
                               key={idx}
                               style={[
                                 styles.poemLineBox,
@@ -977,7 +976,7 @@ export default function TodayScreen() {
                                   第 {idx + 1} 句 · 点击揭晓
                                 </Text>
                               )}
-                            </Pressable>
+                            </TactilePressable>
                           );
                         })}
 
@@ -1047,8 +1046,6 @@ export default function TodayScreen() {
                               gap: 12,
                               paddingHorizontal: 16,
                               paddingVertical: 6,
-                              borderRadius: radii.md,
-                              backgroundColor: isSpeakingWord ? theme.subjectEnglishBg : 'transparent',
                               transform: [{ scale: speakPulse }],
                             }}
                           >
@@ -1106,23 +1103,23 @@ export default function TodayScreen() {
           {/* Fixed 64px Bottom Action Bar (Zero Jump) */}
           <View style={styles.studyActions}>
             {!flipped ? (
-              <Pressable style={styles.flipBtn} onPress={() => setFlipped(true)}>
+              <TactilePressable style={styles.flipBtn} onPress={() => setFlipped(true)}>
                 <Text style={styles.flipBtnText}>点击翻面 / 查看答案</Text>
-              </Pressable>
+              </TactilePressable>
             ) : (
               <>
-                <Pressable style={[styles.rateBtn, styles.rateForgot]} onPress={() => void handleRate('forgot')}>
+                <TactilePressable style={[styles.rateBtn, styles.rateForgot]} onPress={() => void handleRate('forgot')}>
                   <Text style={[styles.rateMain, { color: colors.stateForgot }]}>忘了</Text>
                   <Text style={[styles.rateSub, { color: colors.stateForgot }]}>{ratingSubs.forgot}</Text>
-                </Pressable>
-                <Pressable style={[styles.rateBtn, styles.rateFuzzy]} onPress={() => void handleRate('fuzzy')}>
+                </TactilePressable>
+                <TactilePressable style={[styles.rateBtn, styles.rateFuzzy]} onPress={() => void handleRate('fuzzy')}>
                   <Text style={[styles.rateMain, { color: colors.stateFuzzy }]}>模糊</Text>
                   <Text style={[styles.rateSub, { color: colors.stateFuzzy }]}>{ratingSubs.fuzzy}</Text>
-                </Pressable>
-                <Pressable style={[styles.rateBtn, styles.rateGood]} onPress={() => void handleRate('good')}>
+                </TactilePressable>
+                <TactilePressable style={[styles.rateBtn, styles.rateGood]} onPress={() => void handleRate('good')}>
                   <Text style={[styles.rateMain, { color: colors.stateGood }]}>记得</Text>
                   <Text style={[styles.rateSub, { color: colors.stateGood }]}>{ratingSubs.good}</Text>
-                </Pressable>
+                </TactilePressable>
               </>
             )}
           </View>
@@ -1198,16 +1195,16 @@ export default function TodayScreen() {
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: isPhone ? 8 : 10 }}>
         {!isPhone && (
-          <Pressable
+          <TactilePressable
             style={[styles.badge, { backgroundColor: theme.accentGoldBg, paddingVertical: 8, paddingHorizontal: 14 }]}
             onPress={() => handleTabSelect('rewards')}
           >
             <Text style={{ color: theme.accentGold, fontSize: 13, fontWeight: '700' }}>
               可用积分 {rewardsData?.balance ?? queueInfo.doneToday}
             </Text>
-          </Pressable>
+          </TactilePressable>
         )}
-        <Pressable
+        <TactilePressable
           accessibilityLabel="切换深浅色主题"
           style={[
             styles.utilIconBtn,
@@ -1217,8 +1214,8 @@ export default function TodayScreen() {
           onPress={() => setThemeMode((m) => (m === 'light' ? 'dark' : 'light'))}
         >
           <FlatIcon name={themeMode === 'light' ? 'moon' : 'sun'} size={isPhone ? 16 : 18} color={theme.textSecondary} />
-        </Pressable>
-        <Pressable
+        </TactilePressable>
+        <TactilePressable
           accessibilityLabel="账号设置"
           style={[
             styles.utilIconBtn,
@@ -1228,7 +1225,7 @@ export default function TodayScreen() {
           onPress={() => router.push('/account')}
         >
           <FlatIcon name="user" size={isPhone ? 16 : 18} color={theme.textSecondary} />
-        </Pressable>
+        </TactilePressable>
       </View>
     </View>
   );
@@ -1280,18 +1277,18 @@ export default function TodayScreen() {
                         {settings.stagePreset === 'primary' ? '小学低中段' : settings.stagePreset === 'senior' ? '高中 · 课外冲刺' : '初中 · 八年级上'}
                       </Text>
                     </View>
-                    <Pressable
+                    <TactilePressable
                       style={[styles.badge, { backgroundColor: theme.bgSubtle, borderWidth: 1, borderColor: theme.border, flexDirection: 'row', alignItems: 'center', gap: 5 }]}
                       onPress={openGoalModal}
                     >
                       <Text style={[styles.badgeText, isPhone && { fontSize: 12.5 }, { color: theme.textPrimary }]}>
                         每日 {settings.dailyLimit} 张（新卡 {settings.newLimit}）· 调整
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                     {isStarterMode && (
-                      <Pressable style={[styles.badge, { backgroundColor: theme.accentGoldBg }]} onPress={() => router.push('/account')}>
+                      <TactilePressable style={[styles.badge, { backgroundColor: theme.accentGoldBg }]} onPress={() => router.push('/account')}>
                         <Text style={[styles.badgeText, isPhone && { fontSize: 12.5 }, { color: theme.accentGold }]}>本地演示中 · 点此登录自动同步全册</Text>
-                      </Pressable>
+                      </TactilePressable>
                     )}
                   </View>
                   <Text style={[styles.pageTitle, isPhone && { fontSize: 24, lineHeight: 32 }, { color: theme.textPrimary }]}>{getTimeGreeting()}</Text>
@@ -1306,14 +1303,14 @@ export default function TodayScreen() {
                 <View style={[styles.cardBox, isPhone && { padding: 20 }, { flex: 1.4, backgroundColor: theme.bgSurface, borderColor: theme.border, justifyContent: 'space-between' }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <Text style={{ fontSize: isPhone ? 15 : 16, fontWeight: '600', color: theme.textSecondary }}>今日正式复习队列</Text>
-                    <Pressable
+                    <TactilePressable
                       onPress={openGoalModal}
                       style={[styles.badge, { backgroundColor: theme.subjectChineseBg }]}
                     >
                       <Text style={[styles.badgeText, isPhone && { fontSize: 12.5 }, { color: theme.subjectChinese }]}>
                         共 {enabledTotalCards} 张 · 预计 {formatRoundEstimate(enabledTotalCards, settings.newLimit)}过一轮
                       </Text>
-                    </Pressable>
+                    </TactilePressable>
                   </View>
                   <View
                     style={[
@@ -1350,7 +1347,7 @@ export default function TodayScreen() {
 
                   <View style={{ flexDirection: 'row', gap: isPhone ? 10 : 12, flexWrap: 'wrap', alignItems: 'center' }}>
                     {queueInfo.queue.length > 0 ? (
-                      <Pressable
+                      <TactilePressable
                         style={[
                           styles.heroActionBtn,
                           isPhone && { flex: 1, minWidth: 0, paddingHorizontal: 16, height: 46 },
@@ -1360,9 +1357,9 @@ export default function TodayScreen() {
                       >
                         <FlatIcon name="play" size={15} color="#FFFFFF" />
                         <Text style={[styles.heroActionText, isPhone && { fontSize: 15.5 }, { color: '#FFFFFF' }]}>开始今日复习</Text>
-                      </Pressable>
+                      </TactilePressable>
                     ) : activeCards.length === 0 ? (
-                      <Pressable
+                      <TactilePressable
                         style={[
                           styles.heroActionBtn,
                           isPhone && { flex: 1, minWidth: 0, height: 46 },
@@ -1371,7 +1368,7 @@ export default function TodayScreen() {
                         onPress={() => setTab('library')}
                       >
                         <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: '#FFFFFF' }]}>去选择教材</Text>
-                      </Pressable>
+                      </TactilePressable>
                     ) : (
                       <>
                         <View
@@ -1385,7 +1382,7 @@ export default function TodayScreen() {
                           <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: theme.stateGood }]}>今日目标已完成</Text>
                         </View>
                         {unlearnedAvailableCount > 0 && (
-                          <Pressable
+                          <TactilePressable
                             style={[
                               styles.heroActionBtn,
                               isPhone && { flex: 1, minWidth: 0, paddingHorizontal: 12, height: 46 },
@@ -1394,9 +1391,9 @@ export default function TodayScreen() {
                             onPress={handleAddExtraNewCards}
                           >
                             <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: theme.subjectChinese }]}>加学 5 张新卡</Text>
-                          </Pressable>
+                          </TactilePressable>
                         )}
-                        <Pressable
+                        <TactilePressable
                           style={[
                             styles.heroActionBtn,
                             isPhone && { flex: 1, minWidth: 0, paddingHorizontal: 12, height: 46 },
@@ -1405,7 +1402,7 @@ export default function TodayScreen() {
                           onPress={handleFreePractice}
                         >
                           <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: theme.textPrimary }]}>自由巩固一轮</Text>
-                        </Pressable>
+                        </TactilePressable>
                       </>
                     )}
                   </View>
@@ -1455,25 +1452,25 @@ export default function TodayScreen() {
                 <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>
                   当前在学教材（已勾选 {enabledBooks.length} 本）
                 </Text>
-                <Pressable onPress={() => setTab('library')}>
+                <TactilePressable onPress={() => setTab('library')}>
                   <Text style={{ fontSize: 15, color: theme.subjectChinese, fontWeight: '600' }}>管理全部教材 →</Text>
-                </Pressable>
+                </TactilePressable>
               </View>
               <View style={styles.scopeGrid}>
                 {enabledBooks.length === 0 ? (
-                  <Pressable
+                  <TactilePressable
                     style={[styles.cardBox, { width: '100%', backgroundColor: theme.bgSurface, borderColor: theme.border, padding: 20 }]}
                     onPress={() => setTab('library')}
                   >
                     <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
                       暂未勾选在学教材，点此前往「教材课外」开启需要学习的课本。
                     </Text>
-                  </Pressable>
+                  </TactilePressable>
                 ) : (
                   enabledBooks.map((b) => {
                     const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId, theme);
                     return (
-                      <Pressable
+                      <TactilePressable
                         key={b.id}
                         style={[styles.scopeTile, { backgroundColor: theme.bgSurface, borderColor: theme.border, width: isLandscapePad ? '31.5%' : isPhone ? '100%' : '48%' }]}
                         onPress={() => { setSelectedBookId(b.id); setExpandedCardId(null); setDrawerBookId(b.id); setTab('library'); }}
@@ -1486,7 +1483,7 @@ export default function TodayScreen() {
                         </View>
                         <Text style={[styles.bookTitle, { color: theme.textPrimary }]} numberOfLines={1}>{b.title}</Text>
                         <Text style={[styles.bookMeta, { color: theme.textSecondary }]}>本地 v{b.localVersion} · 共 {b.cardCount} 张卡</Text>
-                      </Pressable>
+                      </TactilePressable>
                     );
                   })
                 )}
@@ -1523,10 +1520,10 @@ export default function TodayScreen() {
                   value={newNote}
                   onChangeText={setNewNote}
                 />
-                <Pressable style={[styles.btnPrimary, { alignSelf: 'flex-start' }]} onPress={() => void handleSavePersonalCard()}>
+                <TactilePressable style={[styles.btnPrimary, { alignSelf: 'flex-start' }]} onPress={() => void handleSavePersonalCard()}>
                   <FlatIcon name="plus" size={16} color="#FFFFFF" />
                   <Text style={styles.btnPrimaryText}>保存到词本</Text>
-                </Pressable>
+                </TactilePressable>
               </View>
               <View style={[styles.cardBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
                 {personalCards.length === 0 ? (
@@ -1549,13 +1546,13 @@ export default function TodayScreen() {
                   <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>家庭积分屋</Text>
                   <Text style={[styles.pageSub, { color: theme.textSecondary }]}>诚实完成正式复习即可攒分；兑换由家长后台核销</Text>
                 </View>
-                <Pressable
+                <TactilePressable
                   style={styles.btnSoft}
                   onPress={() => auth.session && auth.base && fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined)}
                 >
                   <FlatIcon name="refresh" size={16} color={colors.textPrimary} />
                   <Text style={styles.btnSoftText}>刷新余额</Text>
-                </Pressable>
+                </TactilePressable>
               </View>
               <View style={[styles.cardBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
                 <Text style={[styles.pageSub, { color: theme.textSecondary }]}>当前可用积分</Text>
@@ -1574,9 +1571,9 @@ export default function TodayScreen() {
                       <Text style={[styles.bookTitle, { color: theme.textPrimary }]}>{rw.title}</Text>
                       <Text style={styles.metaText}>{rw.limitLabel}</Text>
                     </View>
-                    <Pressable style={[styles.btnSoft, { backgroundColor: theme.accentGoldBg }]} onPress={() => void handleRedeem(rw.id)}>
+                    <TactilePressable style={[styles.btnSoft, { backgroundColor: theme.accentGoldBg }]} onPress={() => void handleRedeem(rw.id)}>
                       <Text style={{ color: theme.accentGold, fontWeight: '700' }}>{rw.cost} 分兑换</Text>
-                    </Pressable>
+                    </TactilePressable>
                   </View>
                 ))}
               </View>
@@ -1592,7 +1589,7 @@ export default function TodayScreen() {
 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {(Object.keys(STAGE_LABELS) as StageFilter[]).map((st) => (
-                  <Pressable
+                  <TactilePressable
                     key={st}
                     style={[styles.stagePill, stageFilter === st && styles.stagePillActive]}
                     onPress={() => setStageFilter(st)}
@@ -1600,7 +1597,7 @@ export default function TodayScreen() {
                     <Text style={[styles.stagePillText, stageFilter === st && styles.stagePillTextActive]}>
                       {STAGE_LABELS[st]}
                     </Text>
-                  </Pressable>
+                  </TactilePressable>
                 ))}
               </ScrollView>
 
@@ -1615,7 +1612,7 @@ export default function TodayScreen() {
                     const noneEnabled = settings.enabledTextbooks.includes('__none__');
                     const enabled = !noneEnabled && (settings.enabledTextbooks.length === 0 || settings.enabledTextbooks.includes(b.id));
                     return (
-                      <Pressable
+                      <TactilePressable
                         key={b.id}
                         style={[
                           styles.bookCard,
@@ -1648,7 +1645,7 @@ export default function TodayScreen() {
                           本地 v{b.localVersion} · 共 {b.cardCount} 张卡 · {enabled ? '已加入新卡来源' : '仅保留已学到期卡'}
                         </Text>
                         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 6 }}>
-                          <Pressable
+                          <TactilePressable
                             style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, height: 36, paddingHorizontal: 14 }]}
                             onPress={() => {
                               setSelectedBookId(b.id);
@@ -1658,9 +1655,9 @@ export default function TodayScreen() {
                           >
                             <FlatIcon name="book" size={14} color={theme.textPrimary} />
                             <Text style={[styles.btnSoftText, { color: theme.textPrimary, fontSize: 13 }]}>查看目录</Text>
-                          </Pressable>
+                          </TactilePressable>
                         </View>
-                      </Pressable>
+                      </TactilePressable>
                     );
                   })
                 )}
@@ -1694,9 +1691,9 @@ export default function TodayScreen() {
           <View style={[styles.cardBox, { width: '100%', maxWidth: 480, backgroundColor: theme.bgSurface, borderColor: theme.border, gap: 16 }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>每日学习卡片设置</Text>
-              <Pressable onPress={() => setGoalModalOpen(false)} hitSlop={8}>
+              <TactilePressable onPress={() => setGoalModalOpen(false)} hitSlop={8}>
                 <FlatIcon name="close" size={20} color={theme.textSecondary} />
-              </Pressable>
+              </TactilePressable>
             </View>
 
             {/* Live Round Estimate Summary */}
@@ -1723,7 +1720,7 @@ export default function TodayScreen() {
                 每日总学习上限（到期复习 + 新卡）
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Pressable
+                <TactilePressable
                   style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
                   onPress={() => {
                     const next = Math.max(5, draftDailyLimit - 5);
@@ -1732,7 +1729,7 @@ export default function TodayScreen() {
                   }}
                 >
                   <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>-5</Text>
-                </Pressable>
+                </TactilePressable>
                 <TextInput
                   value={String(draftDailyLimit)}
                   onChangeText={(v) => {
@@ -1748,18 +1745,18 @@ export default function TodayScreen() {
                   keyboardType="number-pad"
                   style={[styles.input, { flex: 1, textAlign: 'center', fontWeight: '700', fontSize: 18, backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
                 />
-                <Pressable
+                <TactilePressable
                   style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
                   onPress={() => setDraftDailyLimit(Math.min(200, draftDailyLimit + 5))}
                 >
                   <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>+5</Text>
-                </Pressable>
+                </TactilePressable>
               </View>
               <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                 {[15, 25, 40, 60, 100].map((v) => {
                   const active = draftDailyLimit === v;
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={v}
                       onPress={() => {
                         setDraftDailyLimit(v);
@@ -1771,7 +1768,7 @@ export default function TodayScreen() {
                       ]}
                     >
                       <Text style={[styles.stagePillText, { color: active ? '#FFFFFF' : theme.textPrimary }]}>{v} 张</Text>
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </View>
@@ -1783,12 +1780,12 @@ export default function TodayScreen() {
                 每日新卡上限（决定过一轮的速度）
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Pressable
+                <TactilePressable
                   style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
                   onPress={() => setDraftNewLimit(Math.max(0, draftNewLimit - 5))}
                 >
                   <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>-5</Text>
-                </Pressable>
+                </TactilePressable>
                 <TextInput
                   value={String(draftNewLimit)}
                   onChangeText={(v) => {
@@ -1803,7 +1800,7 @@ export default function TodayScreen() {
                   keyboardType="number-pad"
                   style={[styles.input, { flex: 1, textAlign: 'center', fontWeight: '700', fontSize: 18, backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
                 />
-                <Pressable
+                <TactilePressable
                   style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
                   onPress={() => {
                     const next = Math.min(100, draftNewLimit + 5);
@@ -1812,13 +1809,13 @@ export default function TodayScreen() {
                   }}
                 >
                   <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>+5</Text>
-                </Pressable>
+                </TactilePressable>
               </View>
               <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                 {[5, 10, 15, 20, 30].map((v) => {
                   const active = draftNewLimit === v;
                   return (
-                    <Pressable
+                    <TactilePressable
                       key={v}
                       onPress={() => {
                         setDraftNewLimit(v);
@@ -1830,25 +1827,25 @@ export default function TodayScreen() {
                       ]}
                     >
                       <Text style={[styles.stagePillText, { color: active ? '#FFFFFF' : theme.textPrimary }]}>{v} 张</Text>
-                    </Pressable>
+                    </TactilePressable>
                   );
                 })}
               </View>
             </View>
 
             <View style={{ flexDirection: 'row', gap: 12, marginTop: 4 }}>
-              <Pressable
+              <TactilePressable
                 style={[styles.heroActionBtn, { flex: 1, minWidth: 0, backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
                 onPress={() => setGoalModalOpen(false)}
               >
                 <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>取消</Text>
-              </Pressable>
-              <Pressable
+              </TactilePressable>
+              <TactilePressable
                 style={[styles.heroActionBtn, { flex: 1, minWidth: 0, backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]}
                 onPress={() => void handleSaveDailyGoal()}
               >
                 <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>保存并生效</Text>
-              </Pressable>
+              </TactilePressable>
             </View>
           </View>
         </View>
@@ -1886,13 +1883,13 @@ export default function TodayScreen() {
                   <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 2 }]}>{drawerBook.title}</Text>
                   <Text style={[styles.bookMeta, { color: theme.textSecondary }]}>点击任意词条展开临时翻看（不改变正式复习日期）</Text>
                 </View>
-                <Pressable
+                <TactilePressable
                   accessibilityLabel="关闭目录抽屉"
                   style={[styles.utilIconBtn, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
                   onPress={() => setDrawerBookId(null)}
                 >
                   <FlatIcon name="close" size={18} color={theme.textPrimary} />
-                </Pressable>
+                </TactilePressable>
               </View>
 
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 14 }}>
@@ -1908,7 +1905,7 @@ export default function TodayScreen() {
                         const label = String(c.answer.hanzi ?? c.answer.word ?? c.prompt.title ?? c.prompt.question ?? c.id);
                         const sub = String(c.prompt.pinyin ?? c.prompt.zh ?? c.prompt.author ?? '');
                         return (
-                          <Pressable
+                          <TactilePressable
                             key={c.id}
                             style={[styles.drawerCardItem, { borderTopColor: theme.border }]}
                             onPress={() => setExpandedCardId(isExpanded ? null : c.id)}
@@ -1932,16 +1929,16 @@ export default function TodayScreen() {
                                 <Text style={{ fontSize: 13.5, lineHeight: 21, color: theme.textSecondary }}>
                                   {String(c.answer.meaning ?? c.answer.keywordNote ?? c.answer.example ?? c.answer.answer ?? '暂无补充释义')}
                                 </Text>
-                                <Pressable
+                                <TactilePressable
                                   style={[styles.btnSoft, { alignSelf: 'flex-start', height: 34, paddingHorizontal: 12, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
                                   onPress={() => void handleSpeakCard(c)}
                                 >
                                   <FlatIcon name="volume" size={14} color={theme.textPrimary} />
                                   <Text style={[styles.btnSoftText, { color: theme.textPrimary, fontSize: 12.5 }]}>朗读</Text>
-                                </Pressable>
+                                </TactilePressable>
                               </View>
                             )}
-                          </Pressable>
+                          </TactilePressable>
                         );
                       })}
                     </View>
