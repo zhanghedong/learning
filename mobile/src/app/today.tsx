@@ -49,8 +49,10 @@ import {
   type WeeklyDurationPoint,
 } from '../api/learningApi';
 import { useAuth } from '../auth/AuthProvider';
+import { AccountSheetContent } from '../components/AccountSheetContent';
 import { AddTextbookDrawer } from '../components/AddTextbookDrawer';
 import { BackButton } from '../components/BackButton';
+import { BottomSheetDrawer } from '../components/BottomSheetDrawer';
 import { FlatIcon } from '../components/FlatIcon';
 import { FloatingNav, type FloatingNavItem } from '../components/FloatingNav';
 import { TactilePressable } from '../components/TactilePressable';
@@ -246,6 +248,7 @@ export default function TodayScreen() {
   const [redeemingWish, setRedeemingWish] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<'all' | 'redemptions'>('all');
+  const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
   const [todayDurationMs, setTodayDurationMs] = useState(0);
   const [weeklyDurations, setWeeklyDurations] = useState<WeeklyDurationPoint[]>([]);
   const durationTrackerRef = useRef(new CardDurationTracker());
@@ -1923,7 +1926,7 @@ export default function TodayScreen() {
               {isStarterMode && (
                 <TactilePressable
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}
-                  onPress={() => router.push('/account')}
+                  onPress={() => setAccountDrawerOpen(true)}
                 >
                   <Text style={{ fontSize: 13.5, color: theme.accentGold, fontWeight: '600' }}>
                     当前为演示模式 · 登录同步全部教材 →
@@ -2428,16 +2431,14 @@ export default function TodayScreen() {
               auth.session?.user.phone ||
               '未登录 · 演示模式';
             const accountSub = auth.session
-              ? auth.session.user.role === 'parent'
-                ? '家长账号 · 云端自动同步'
-                : '学生账号 · 云端自动同步'
+              ? '已登录 · 云端自动同步'
               : '登录账号以多端同步学习进度与积分';
             return (
             <View style={{ gap: isPhone ? 16 : 20, paddingTop: isPhone ? 4 : 8 }}>
               {/* Account Card */}
               <TactilePressable
                 haptic="none"
-                onPress={() => router.push('/account')}
+                onPress={() => setAccountDrawerOpen(true)}
                 style={[
                   styles.cardBox,
                   isPhone && { padding: 20 },
@@ -2623,48 +2624,30 @@ export default function TodayScreen() {
         )}
       </View>
 
-      {/* Daily Card Goal Config Modal */}
-      <Modal
+      {/* Daily Card Goal Config Drawer */}
+      <BottomSheetDrawer
         visible={goalModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setGoalModalOpen(false)}
+        isLandscapePad={isLandscapePad}
+        theme={theme}
+        title="每日目标"
+        onClose={() => setGoalModalOpen(false)}
+        footer={
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <TactilePressable
+              style={[styles.heroActionBtn, { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
+              onPress={() => setGoalModalOpen(false)}
+            >
+              <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>取消</Text>
+            </TactilePressable>
+            <TactilePressable
+              style={[styles.heroActionBtn, { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]}
+              onPress={() => void handleSaveDailyGoal()}
+            >
+              <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>保存</Text>
+            </TactilePressable>
+          </View>
+        }
       >
-        <View style={styles.modalMask}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setGoalModalOpen(false)} />
-          <View
-            style={[
-              styles.cardBox,
-              {
-                width: '100%',
-                maxWidth: 440,
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
-                borderWidth: themeMode === 'dark' ? 1 : 0,
-                padding: 22,
-                gap: 18,
-              },
-            ]}
-          >
-            {/* Header */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={{ fontSize: 20, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.3 }}>每日目标</Text>
-              <TactilePressable
-                accessibilityLabel="关闭"
-                onPress={() => setGoalModalOpen(false)}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 16,
-                  backgroundColor: theme.bgSubtle,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <FlatIcon name="close" size={16} color={theme.textSecondary} />
-              </TactilePressable>
-            </View>
-
             {/* Compact 2-Column Live Estimate */}
             <View
               style={{
@@ -2900,75 +2883,33 @@ export default function TodayScreen() {
               </View>
             </View>
 
-            {/* Footer Actions */}
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              <TactilePressable
-                style={[styles.heroActionBtn, { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
-                onPress={() => setGoalModalOpen(false)}
-              >
-                <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>取消</Text>
-              </TactilePressable>
-              <TactilePressable
-                style={[styles.heroActionBtn, { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]}
-                onPress={() => void handleSaveDailyGoal()}
-              >
-                <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>保存</Text>
-              </TactilePressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      </BottomSheetDrawer>
 
-      {/* Wish Goal Config Modal */}
-      <Modal
+      {/* Wish Goal Config Drawer */}
+      <BottomSheetDrawer
         visible={wishModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setWishModalOpen(false)}
+        isLandscapePad={isLandscapePad}
+        theme={theme}
+        title="心愿目标"
+        subtitle="随时可调整目标和所需积分"
+        onClose={() => setWishModalOpen(false)}
+        footer={
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <TactilePressable
+              style={[styles.heroActionBtn, { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
+              onPress={() => setWishModalOpen(false)}
+            >
+              <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>取消</Text>
+            </TactilePressable>
+            <TactilePressable
+              style={[styles.heroActionBtn, { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]}
+              onPress={() => void handleSaveWishGoal()}
+            >
+              <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>保存</Text>
+            </TactilePressable>
+          </View>
+        }
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalMask}
-        >
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => {
-              Keyboard.dismiss();
-              setWishModalOpen(false);
-            }}
-          />
-          <View
-            style={[
-              styles.cardBox,
-              {
-                width: '100%',
-                maxWidth: 440,
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
-                borderWidth: themeMode === 'dark' ? 1 : 0,
-                padding: 22,
-                gap: 18,
-              },
-            ]}
-          >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={{ fontSize: 20, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.3 }}>心愿目标</Text>
-              <TactilePressable
-                accessibilityLabel="关闭"
-                onPress={() => setWishModalOpen(false)}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 16,
-                  backgroundColor: theme.bgSubtle,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <FlatIcon name="close" size={16} color={theme.textSecondary} />
-              </TactilePressable>
-            </View>
-
             <View style={{ gap: 8 }}>
               <Text style={{ fontSize: 13.5, fontWeight: '600', color: theme.textSecondary }}>想兑换什么心愿</Text>
               <TextInput
@@ -3049,69 +2990,16 @@ export default function TodayScreen() {
                 <Text style={{ fontSize: 13, color: theme.textMuted }}>清空当前心愿</Text>
               </TactilePressable>
             )}
+      </BottomSheetDrawer>
 
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              <TactilePressable
-                style={[styles.heroActionBtn, { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
-                onPress={() => setWishModalOpen(false)}
-              >
-                <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>取消</Text>
-              </TactilePressable>
-              <TactilePressable
-                style={[styles.heroActionBtn, { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]}
-                onPress={() => void handleSaveWishGoal()}
-              >
-                <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>保存</Text>
-              </TactilePressable>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* Points & Redemption History Modal */}
-      <Modal
+      {/* Points & Redemption History Drawer */}
+      <BottomSheetDrawer
         visible={historyModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setHistoryModalOpen(false)}
+        isLandscapePad={isLandscapePad}
+        theme={theme}
+        title="积分与兑换记录"
+        onClose={() => setHistoryModalOpen(false)}
       >
-        <View style={styles.modalMask}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setHistoryModalOpen(false)} />
-          <View
-            style={[
-              styles.cardBox,
-              {
-                width: '100%',
-                maxWidth: 480,
-                maxHeight: '78%',
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
-                borderWidth: themeMode === 'dark' ? 1 : 0,
-                padding: 20,
-                gap: 14,
-              },
-            ]}
-          >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={{ fontSize: 19, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.3 }}>
-                积分与兑换记录
-              </Text>
-              <TactilePressable
-                accessibilityLabel="关闭"
-                onPress={() => setHistoryModalOpen(false)}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 16,
-                  backgroundColor: theme.bgSubtle,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <FlatIcon name="close" size={16} color={theme.textSecondary} />
-              </TactilePressable>
-            </View>
-
             {/* Filter Pills */}
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {(
@@ -3141,7 +3029,7 @@ export default function TodayScreen() {
               })}
             </View>
 
-            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+            <View>
               {historyFilter === 'all' ? (
                 (rewardsData?.ledger ?? []).length === 0 ? (
                   <Text style={{ fontSize: 14, color: theme.textMuted, textAlign: 'center', paddingVertical: 36 }}>
@@ -3217,10 +3105,19 @@ export default function TodayScreen() {
                   </View>
                 ))
               )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+            </View>
+      </BottomSheetDrawer>
+
+      {/* Account Drawer */}
+      <BottomSheetDrawer
+        visible={accountDrawerOpen}
+        isLandscapePad={isLandscapePad}
+        theme={theme}
+        title="账号"
+        onClose={() => setAccountDrawerOpen(false)}
+      >
+        <AccountSheetContent inSheet onDone={() => setAccountDrawerOpen(false)} />
+      </BottomSheetDrawer>
 
       {/* Add Textbook Picker Drawer */}
       <AddTextbookDrawer
