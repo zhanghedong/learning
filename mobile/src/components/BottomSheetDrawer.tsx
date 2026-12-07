@@ -268,7 +268,7 @@ export function BottomSheetDrawer({
           ) : null}
 
           <ScrollView
-            style={[styles.scroll, (!isLandscapePad && heightRatio) || isLandscapePad ? { flex: 1 } : null]}
+            style={(!isLandscapePad && heightRatio) || isLandscapePad ? styles.scrollFlex : styles.scroll}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
@@ -394,6 +394,9 @@ const styles = StyleSheet.create({
   scroll: {
     flexGrow: 0,
     flexShrink: 1,
+  },
+  scrollFlex: {
+    flex: 1,
   },
   scrollContent: {
     paddingHorizontal: 22,
