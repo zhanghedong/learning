@@ -970,22 +970,24 @@ export default function TodayScreen() {
               </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TactilePressable
-                style={[
-                  styles.iconBtn,
-                  autoSpeak
-                    ? { backgroundColor: theme.subjectChineseBg, borderColor: theme.stateGoodBorder }
-                    : { backgroundColor: theme.bgSurface, borderColor: theme.border },
-                ]}
-                accessibilityLabel={autoSpeak ? '自动朗读：已开启' : '自动朗读：已关闭'}
-                onPress={toggleAutoSpeak}
-              >
-                <FlatIcon
-                  name={autoSpeak ? 'volume' : 'volumeOff'}
-                  size={18}
-                  color={autoSpeak ? theme.subjectChinese : theme.textMuted}
-                />
-              </TactilePressable>
+              {card?.templateType === 'english' && (
+                <TactilePressable
+                  style={[
+                    styles.iconBtn,
+                    autoSpeak
+                      ? { backgroundColor: theme.subjectChineseBg, borderColor: theme.stateGoodBorder }
+                      : { backgroundColor: theme.bgSurface, borderColor: theme.border },
+                  ]}
+                  accessibilityLabel={autoSpeak ? '自动朗读：已开启' : '自动朗读：已关闭'}
+                  onPress={toggleAutoSpeak}
+                >
+                  <FlatIcon
+                    name={autoSpeak ? 'volume' : 'volumeOff'}
+                    size={18}
+                    color={autoSpeak ? theme.subjectChinese : theme.textMuted}
+                  />
+                </TactilePressable>
+              )}
               <TactilePressable
                 style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
                 accessibilityLabel="标疑反馈"
