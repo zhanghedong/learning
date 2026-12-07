@@ -41,6 +41,7 @@ import {
   type RewardSummaryResponse,
 } from '../api/learningApi';
 import { useAuth } from '../auth/AuthProvider';
+import { ElasticSegmentedControl } from '../components/ElasticSegmentedControl';
 import { FlatIcon } from '../components/FlatIcon';
 import { FloatingNav, type FloatingNavItem } from '../components/FloatingNav';
 import { TactilePressable } from '../components/TactilePressable';
@@ -1712,27 +1713,24 @@ export default function TodayScreen() {
             </View>
             );
           })() : (
-            <View style={{ gap: 16 }}>
-                <View style={styles.headerRow}>
+            <View style={{ gap: isPhone ? 14 : 18 }}>
+              <View style={styles.headerRow}>
                 <View>
-                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>教材与课外专栏</Text>
-                  <Text style={[styles.pageSub, { color: theme.textSecondary }]}>开关控制新卡来源；点击任意卡片可临时翻看（不改复习日期）</Text>
+                  <Text style={[styles.pageTitle, isPhone && { fontSize: 25, lineHeight: 33 }, { color: theme.textPrimary }]}>
+                    教材与课外专栏
+                  </Text>
                 </View>
               </View>
 
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {(Object.keys(STAGE_LABELS) as StageFilter[]).map((st) => (
-                  <TactilePressable
-                    key={st}
-                    style={[styles.stagePill, stageFilter === st && styles.stagePillActive]}
-                    onPress={() => setStageFilter(st)}
-                  >
-                    <Text style={[styles.stagePillText, stageFilter === st && styles.stagePillTextActive]}>
-                      {STAGE_LABELS[st]}
-                    </Text>
-                  </TactilePressable>
-                ))}
-              </ScrollView>
+              <ElasticSegmentedControl
+                options={(Object.keys(STAGE_LABELS) as StageFilter[]).map((st) => ({
+                  key: st,
+                  label: STAGE_LABELS[st],
+                }))}
+                activeKey={stageFilter}
+                onSelect={setStageFilter}
+                theme={theme}
+              />
 
               <View style={styles.scopeGrid}>
                 {filteredBooks.length === 0 ? (
