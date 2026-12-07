@@ -1589,46 +1589,129 @@ export default function TodayScreen() {
                 )}
               </View>
             </View>
-          ) : tab === 'rewards' ? (
-            <View style={{ gap: 16 }}>
+          ) : tab === 'rewards' ? (() => {
+            const balance = rewardsData?.balance ?? 0;
+            const weekDone = rewardsData?.weekDaysDone ?? 0;
+            const weekPct = Math.min(100, Math.round((weekDone / 5) * 100));
+            return (
+            <View style={{ gap: isPhone ? 16 : 20 }}>
               <View style={styles.headerRow}>
-                <View>
-                  <Text style={[styles.pageTitle, { color: theme.textPrimary }]}>家庭积分屋</Text>
-                  <Text style={[styles.pageSub, { color: theme.textSecondary }]}>诚实完成正式复习即可攒分；兑换由家长后台核销</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.pageTitle, isPhone && { fontSize: 25, lineHeight: 33 }, { color: theme.textPrimary }]}>
+                    家庭积分屋
+                  </Text>
+                  <Text style={[styles.pageSub, isPhone && { fontSize: 14, lineHeight: 20 }, { color: theme.textSecondary }]}>
+                    诚实复习每卡 +1 分 · 家长后台核销兑换
+                  </Text>
                 </View>
-                <TactilePressable
-                  style={styles.btnSoft}
-                  onPress={() => auth.session && auth.base && fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined)}
-                >
-                  <FlatIcon name="refresh" size={16} color={colors.textPrimary} />
-                  <Text style={styles.btnSoftText}>刷新余额</Text>
-                </TactilePressable>
               </View>
-              <View style={[styles.cardBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-                <Text style={[styles.pageSub, { color: theme.textSecondary }]}>当前可用积分</Text>
-                <Text style={{ fontSize: 40, fontWeight: '800', color: theme.accentGold, marginVertical: 6 }}>
-                  {rewardsData?.balance ?? 0} 分
-                </Text>
-                <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
-                  本周已坚持 {rewardsData?.weekDaysDone ?? 0} / 5 天（达标 5 天自动奖 +20 分）
-                </Text>
-              </View>
-              <View style={[styles.cardBox, { backgroundColor: theme.bgSurface, borderColor: theme.border, gap: 12 }]}>
-                <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>家庭奖励清单</Text>
-                {(rewardsData?.rewards ?? []).map((rw) => (
-                  <View key={rw.id} style={styles.nodeCardRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.bookTitle, { color: theme.textPrimary }]}>{rw.title}</Text>
-                      <Text style={styles.metaText}>{rw.limitLabel}</Text>
-                    </View>
-                    <TactilePressable style={[styles.btnSoft, { backgroundColor: theme.accentGoldBg }]} onPress={() => void handleRedeem(rw.id)}>
-                      <Text style={{ color: theme.accentGold, fontWeight: '700' }}>{rw.cost} 分兑换</Text>
-                    </TactilePressable>
+
+              {/* Balance Hero Card */}
+              <View style={[styles.cardBox, isPhone && { padding: 22 }, { backgroundColor: theme.bgSurface, gap: 14 }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 15, fontWeight: '600', color: theme.textSecondary }}>当前可用积分</Text>
+                  <TactilePressable
+                    haptic="selection"
+                    accessibilityLabel="刷新余额"
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 17,
+                      backgroundColor: theme.bgSubtle,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    onPress={() => auth.session && auth.base && fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined)}
+                  >
+                    <FlatIcon name="refresh" size={16} color={theme.textSecondary} />
+                  </TactilePressable>
+                </View>
+
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                  <Text style={{ fontSize: 44, fontWeight: '800', color: theme.accentGold, fontVariant: ['tabular-nums'], lineHeight: 50 }}>
+                    {balance}
+                  </Text>
+                  <Text style={{ fontSize: 18, fontWeight: '700', color: theme.accentGold }}>分</Text>
+                </View>
+
+                <View style={{ gap: 8 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 13.5, color: theme.textSecondary, fontVariant: ['tabular-nums'] }}>
+                      本周已坚持 {weekDone} / 5 天
+                    </Text>
+                    <Text style={{ fontSize: 13.5, fontWeight: '600', color: theme.subjectChinese }}>
+                      达标自动奖 +20 分
+                    </Text>
                   </View>
-                ))}
+                  <View style={[styles.progressTrack, { height: 6, backgroundColor: theme.bgSubtle }]}>
+                    <View style={[styles.progressFill, { width: `${weekPct}%`, backgroundColor: theme.subjectChinese }]} />
+                  </View>
+                </View>
+              </View>
+
+              {/* Rewards Catalog Card */}
+              <View style={[styles.cardBox, isPhone && { padding: 20 }, { backgroundColor: theme.bgSurface, gap: 4 }]}>
+                <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 6, fontSize: 18 }]}>
+                  家庭奖励清单
+                </Text>
+                {(rewardsData?.rewards ?? []).length === 0 ? (
+                  <Text style={[styles.bodyText, { color: theme.textSecondary, paddingVertical: 8 }]}>
+                    暂未配置奖励项，家长可在管理后台添加。
+                  </Text>
+                ) : (
+                  (rewardsData?.rewards ?? []).map((rw, idx) => {
+                    const affordable = balance >= rw.cost;
+                    return (
+                      <View
+                        key={rw.id}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 14,
+                          paddingVertical: 14,
+                          borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                          borderTopColor: theme.border,
+                        }}
+                      >
+                        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                          <Text style={[styles.bookTitle, { color: theme.textPrimary, fontSize: 16, lineHeight: 22 }]}>
+                            {rw.title}
+                          </Text>
+                          <Text style={{ fontSize: 13, color: theme.textMuted }}>{rw.limitLabel}</Text>
+                        </View>
+                        <TactilePressable
+                          haptic={affordable ? 'medium' : 'light'}
+                          style={{
+                            height: 38,
+                            paddingHorizontal: 14,
+                            borderRadius: radii.pill,
+                            backgroundColor: affordable ? theme.subjectChinese : theme.accentGoldBg,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                          onPress={() => void handleRedeem(rw.id)}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: '700',
+                              color: affordable ? '#FFFFFF' : theme.accentGold,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                          >
+                            {affordable ? `${rw.cost} 分兑换` : `${rw.cost} 分`}
+                          </Text>
+                        </TactilePressable>
+                      </View>
+                    );
+                  })
+                )}
               </View>
             </View>
-          ) : (
+            );
+          })() : (
             <View style={{ gap: 16 }}>
                 <View style={styles.headerRow}>
                 <View>
