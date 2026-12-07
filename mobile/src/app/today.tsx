@@ -8,10 +8,11 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Modal,
-  PanResponder,
   Platform,
   Pressable,
   ScrollView,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   StyleSheet,
   Switch,
   Text,
@@ -187,34 +188,48 @@ export default function TodayScreen() {
   const [tab, setTab] = useState<MainTab>('today');
   const { themeMode, theme, toggleTheme } = useTheme();
   const [stageFilter, setStageFilter] = useState<StageFilter>('all');
-  const stageFilterRef = useRef<StageFilter>(stageFilter);
-  stageFilterRef.current = stageFilter;
-  const tabRef = useRef<MainTab>(tab);
-  tabRef.current = tab;
-
   const stageOrder = useMemo(() => Object.keys(STAGE_LABELS) as StageFilter[], []);
-  const stageSwipeResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_evt, gesture) => {
-          if (tabRef.current !== 'library') return false;
-          return Math.abs(gesture.dx) > 16 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.4;
-        },
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderRelease: (_evt, gesture) => {
-          if (tabRef.current !== 'library') return;
-          const idx = stageOrder.indexOf(stageFilterRef.current);
-          if (idx < 0) return;
-          if ((gesture.dx < -42 || gesture.vx < -0.45) && idx < stageOrder.length - 1) {
-            setStageFilter(stageOrder[idx + 1]);
-          } else if ((gesture.dx > 42 || gesture.vx > 0.45) && idx > 0) {
-            setStageFilter(stageOrder[idx - 1]);
-          }
-        },
-      }),
-    [stageOrder],
+  const stagePagerRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const [pagerWidth, setPagerWidth] = useState(0);
+
+  const handleSelectStage = useCallback(
+    (nextStage: StageFilter) => {
+      setStageFilter(nextStage);
+      const idx = stageOrder.indexOf(nextStage);
+      if (idx >= 0 && pagerWidth > 0) {
+        stagePagerRef.current?.scrollTo({ x: idx * pagerWidth, animated: true });
+      }
+    },
+    [stageOrder, pagerWidth],
   );
+
+  const syncStageFromOffset = useCallback(
+    (offsetX: number) => {
+      if (pagerWidth <= 0) return;
+      const idx = Math.max(0, Math.min(stageOrder.length - 1, Math.round(offsetX / pagerWidth)));
+      const nextStage = stageOrder[idx];
+      if (nextStage && nextStage !== stageFilter) {
+        setStageFilter(nextStage);
+      }
+    },
+    [pagerWidth, stageOrder, stageFilter],
+  );
+
+  const handlePagerMomentumEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      syncStageFromOffset(e.nativeEvent.contentOffset.x);
+    },
+    [syncStageFromOffset],
+  );
+
+  // Keep pager aligned to active stage when entering Library tab or rotating device
+  useEffect(() => {
+    if (tab !== 'library' || pagerWidth <= 0) return;
+    const idx = stageOrder.indexOf(stageFilter);
+    if (idx >= 0) {
+      stagePagerRef.current?.scrollTo({ x: idx * pagerWidth, animated: false });
+    }
+  }, [tab, pagerWidth, stageOrder]);
   const [selectedBookId, setSelectedBookId] = useState<string>('');
 
   // Phase 2 state: Notebook, Rewards, Feedback modal
@@ -1410,38 +1425,161 @@ export default function TodayScreen() {
         )}
 
         <View style={{ flex: 1 }}>
-          {/* Fixed top stage filter bar on Library tab (never scrolls away) */}
-          {tab === 'library' && (
-            <View
-              style={{
-                width: '100%',
-                maxWidth: 1080,
-                alignSelf: 'center',
-                paddingHorizontal: isPhone ? 16 : 28,
-                paddingTop: isPhone ? 10 : 18,
-                paddingBottom: 10,
-                backgroundColor: theme.bgPaper,
-              }}
-            >
-              <ElasticSegmentedControl
-                options={stageOrder.map((st) => ({
-                  key: st,
-                  label: STAGE_LABELS[st],
-                }))}
-                activeKey={stageFilter}
-                onSelect={setStageFilter}
-                theme={theme}
-              />
-            </View>
-          )}
+          {tab === 'library' ? (
+            <>
+              {/* Fixed top stage filter bar on Library tab (never scrolls away) */}
+              <View
+                style={{
+                  width: '100%',
+                  maxWidth: 1080,
+                  alignSelf: 'center',
+                  paddingHorizontal: isPhone ? 16 : 28,
+                  paddingTop: isPhone ? 10 : 18,
+                  paddingBottom: 10,
+                  backgroundColor: theme.bgPaper,
+                }}
+              >
+                <ElasticSegmentedControl
+                  options={stageOrder.map((st) => ({
+                    key: st,
+                    label: STAGE_LABELS[st],
+                  }))}
+                  activeKey={stageFilter}
+                  onSelect={handleSelectStage}
+                  theme={theme}
+                />
+              </View>
 
-          <View style={{ flex: 1 }} {...(tab === 'library' ? stageSwipeResponder.panHandlers : {})}>
+              {loading ? (
+                <ActivityIndicator size="large" color={theme.subjectChinese} style={{ marginTop: 60 }} />
+              ) : (
+                <View
+                  style={{ flex: 1 }}
+                  onLayout={(e) => {
+                    const w = Math.round(e.nativeEvent.layout.width);
+                    if (w > 0 && w !== pagerWidth) setPagerWidth(w);
+                  }}
+                >
+                  {pagerWidth > 0 && (
+                    <ScrollView
+                      ref={stagePagerRef}
+                      horizontal
+                      pagingEnabled
+                      directionalLockEnabled
+                      showsHorizontalScrollIndicator={false}
+                      decelerationRate="fast"
+                      onMomentumScrollEnd={handlePagerMomentumEnd}
+                      style={{ flex: 1 }}
+                    >
+                      {stageOrder.map((st) => {
+                        const stageBooks = activeBooks.filter((b) => st === 'all' || b.stage === st);
+                        return (
+                          <ScrollView
+                            key={st}
+                            style={{ width: pagerWidth, flex: 1 }}
+                            contentContainerStyle={[
+                              styles.mainInner,
+                              isPhone && { paddingHorizontal: 16, paddingTop: 6 },
+                              !isPhone && { paddingTop: 8 },
+                              !isLandscapePad && { paddingBottom: isPhone ? 104 : 120 },
+                            ]}
+                          >
+                            <View style={styles.scopeGrid}>
+                              {stageBooks.length === 0 ? (
+                                <View style={[styles.cardBox, { width: '100%', backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                                  <Text style={[styles.bodyText, { color: theme.textSecondary }]}>当前学段暂无已下载教材，登录后将自动同步。</Text>
+                                </View>
+                              ) : (
+                                stageBooks.map((b) => {
+                                  const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId, theme);
+                                  const noneEnabled = settings.enabledTextbooks.includes('__none__');
+                                  const enabled = !noneEnabled && (settings.enabledTextbooks.length === 0 || settings.enabledTextbooks.includes(b.id));
+                                  const prog = bookProgressMap.get(b.id) ?? { total: b.cardCount, learned: 0 };
+                                  const totalCount = prog.total || b.cardCount;
+                                  const learnedCount = Math.min(prog.learned, totalCount);
+                                  const pct = totalCount > 0 ? Math.round((learnedCount / totalCount) * 100) : 0;
+                                  const isCompleted = totalCount > 0 && learnedCount >= totalCount;
+                                  return (
+                                    <TactilePressable
+                                      key={b.id}
+                                      style={[
+                                        styles.bookCard,
+                                        {
+                                          backgroundColor: theme.bgSurface,
+                                          borderColor: theme.border,
+                                          width: isPhone ? '100%' : '48.5%',
+                                        },
+                                      ]}
+                                      onPress={() => {
+                                        setSelectedBookId(b.id);
+                                        setExpandedCardId(null);
+                                        setDrawerBookId(b.id);
+                                      }}
+                                    >
+                                      <View style={styles.bookRow}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, flexWrap: 'wrap' }}>
+                                          <View style={[styles.badge, { backgroundColor: pal.bg }]}>
+                                            <Text style={[styles.badgeText, { color: pal.fg }]}>
+                                              {STAGE_LABELS[b.stage]} · {b.gradeLabel || '通用'}
+                                            </Text>
+                                          </View>
+                                          {isCompleted && (
+                                            <View style={[styles.badge, { backgroundColor: theme.stateGoodBg, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                                              <FlatIcon name="checkCircle" size={13} color={theme.stateGood} strokeWidth={2.2} />
+                                              <Text style={[styles.badgeText, { color: theme.stateGood }]}>已学完</Text>
+                                            </View>
+                                          )}
+                                        </View>
+                                        <Switch
+                                          value={enabled}
+                                          onValueChange={() => void toggleTextbookEnabled(b.id)}
+                                          trackColor={{ false: theme.borderStrong, true: theme.stateGood }}
+                                        />
+                                      </View>
+
+                                      <Text style={[styles.bookTitle, { color: theme.textPrimary, fontSize: 16 }]}>{b.title}</Text>
+
+                                      {/* Textbook Learning Progress */}
+                                      <View style={{ gap: 6, marginTop: 2 }}>
+                                        <View style={{ height: 5, borderRadius: 3, backgroundColor: theme.bgSubtle, overflow: 'hidden' }}>
+                                          <View
+                                            style={{
+                                              height: '100%',
+                                              width: `${pct}%`,
+                                              borderRadius: 3,
+                                              backgroundColor: isCompleted ? theme.stateGood : pal.fg,
+                                            }}
+                                          />
+                                        </View>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                          <Text style={[styles.bookMeta, { color: isCompleted ? theme.stateGood : theme.textSecondary, fontVariant: ['tabular-nums'], fontWeight: isCompleted ? '600' : '400' }]}>
+                                            已学 {learnedCount} / {totalCount} 张 · {pct}%
+                                          </Text>
+                                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                            <Text style={{ fontSize: 12.5, fontWeight: '600', color: theme.textSecondary }}>查看目录</Text>
+                                            <FlatIcon name="chevronRight" size={14} color={theme.textMuted} />
+                                          </View>
+                                        </View>
+                                      </View>
+                                    </TactilePressable>
+                                  );
+                                })
+                              )}
+                            </View>
+                          </ScrollView>
+                        );
+                      })}
+                    </ScrollView>
+                  )}
+                </View>
+              )}
+            </>
+          ) : (
             <ScrollView
               style={styles.main}
               contentContainerStyle={[
                 styles.mainInner,
-                isPhone && { paddingHorizontal: 16, paddingTop: tab === 'library' ? 6 : 10 },
-                !isPhone && tab === 'library' && { paddingTop: 8 },
+                isPhone && { paddingHorizontal: 16, paddingTop: 10 },
                 !isLandscapePad && { paddingBottom: isPhone ? 104 : 120 },
               ]}
             >
@@ -1821,95 +1959,10 @@ export default function TodayScreen() {
               </View>
             </View>
             );
-          })() : (
-            <View style={{ gap: isPhone ? 14 : 18 }}>
-              <View style={styles.scopeGrid}>
-                {filteredBooks.length === 0 ? (
-                  <View style={[styles.cardBox, { width: '100%', backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-                    <Text style={[styles.bodyText, { color: theme.textSecondary }]}>当前学段暂无已下载教材，登录后将自动同步。</Text>
-                  </View>
-                ) : (
-                  filteredBooks.map((b) => {
-                    const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId, theme);
-                    const noneEnabled = settings.enabledTextbooks.includes('__none__');
-                    const enabled = !noneEnabled && (settings.enabledTextbooks.length === 0 || settings.enabledTextbooks.includes(b.id));
-                    const prog = bookProgressMap.get(b.id) ?? { total: b.cardCount, learned: 0 };
-                    const totalCount = prog.total || b.cardCount;
-                    const learnedCount = Math.min(prog.learned, totalCount);
-                    const pct = totalCount > 0 ? Math.round((learnedCount / totalCount) * 100) : 0;
-                    const isCompleted = totalCount > 0 && learnedCount >= totalCount;
-                    return (
-                      <TactilePressable
-                        key={b.id}
-                        style={[
-                          styles.bookCard,
-                          {
-                            backgroundColor: theme.bgSurface,
-                            borderColor: theme.border,
-                            width: isPhone ? '100%' : '48.5%',
-                          },
-                        ]}
-                        onPress={() => {
-                          setSelectedBookId(b.id);
-                          setExpandedCardId(null);
-                          setDrawerBookId(b.id);
-                        }}
-                      >
-                        <View style={styles.bookRow}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, flexWrap: 'wrap' }}>
-                            <View style={[styles.badge, { backgroundColor: pal.bg }]}>
-                              <Text style={[styles.badgeText, { color: pal.fg }]}>
-                                {STAGE_LABELS[b.stage]} · {b.gradeLabel || '通用'}
-                              </Text>
-                            </View>
-                            {isCompleted && (
-                              <View style={[styles.badge, { backgroundColor: theme.stateGoodBg, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
-                                <FlatIcon name="checkCircle" size={13} color={theme.stateGood} strokeWidth={2.2} />
-                                <Text style={[styles.badgeText, { color: theme.stateGood }]}>已学完</Text>
-                              </View>
-                            )}
-                          </View>
-                          <Switch
-                            value={enabled}
-                            onValueChange={() => void toggleTextbookEnabled(b.id)}
-                            trackColor={{ false: theme.borderStrong, true: theme.stateGood }}
-                          />
-                        </View>
-
-                        <Text style={[styles.bookTitle, { color: theme.textPrimary, fontSize: 16 }]}>{b.title}</Text>
-
-                        {/* Textbook Learning Progress */}
-                        <View style={{ gap: 6, marginTop: 2 }}>
-                          <View style={{ height: 5, borderRadius: 3, backgroundColor: theme.bgSubtle, overflow: 'hidden' }}>
-                            <View
-                              style={{
-                                height: '100%',
-                                width: `${pct}%`,
-                                borderRadius: 3,
-                                backgroundColor: isCompleted ? theme.stateGood : pal.fg,
-                              }}
-                            />
-                          </View>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Text style={[styles.bookMeta, { color: isCompleted ? theme.stateGood : theme.textSecondary, fontVariant: ['tabular-nums'], fontWeight: isCompleted ? '600' : '400' }]}>
-                              已学 {learnedCount} / {totalCount} 张 · {pct}%
-                            </Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                              <Text style={{ fontSize: 12.5, fontWeight: '600', color: theme.textSecondary }}>查看目录</Text>
-                              <FlatIcon name="chevronRight" size={14} color={theme.textMuted} />
-                            </View>
-                          </View>
-                        </View>
-                      </TactilePressable>
-                    );
-                  })
-                )}
-              </View>
-            </View>
-          )}
+          })() : null}
           </View>
             </ScrollView>
-          </View>
+          )}
         </View>
 
         {!isLandscapePad && (
