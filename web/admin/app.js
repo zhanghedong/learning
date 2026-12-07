@@ -525,7 +525,7 @@
   $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     clearFlash();
-    state.apiBase = $('apiBase').value.trim().replace(/\/$/, '');
+    state.apiBase = '';
     try {
       const res = await apiFetch('/api/v1/auth/login', {
         method: 'POST',
