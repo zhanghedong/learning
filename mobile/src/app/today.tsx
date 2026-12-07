@@ -2317,13 +2317,15 @@ export default function TodayScreen() {
                             {[c.answer.pos, c.answer.phonetic].filter(Boolean).join('  ')}
                           </Text>
                         )}
-                        <TactilePressable
-                          style={[styles.btnSoft, { alignSelf: 'flex-start', height: 34, paddingHorizontal: 12, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
-                          onPress={() => void handleSpeakCard(c)}
-                        >
-                          <FlatIcon name="volume" size={14} color={theme.textPrimary} />
-                          <Text style={[styles.btnSoftText, { color: theme.textPrimary, fontSize: 12.5 }]}>朗读</Text>
-                        </TactilePressable>
+                        {c.templateType === 'english' && (
+                          <TactilePressable
+                            style={[styles.btnSoft, { alignSelf: 'flex-start', height: 34, paddingHorizontal: 12, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+                            onPress={() => void handleSpeakCard(c)}
+                          >
+                            <FlatIcon name="volume" size={14} color={theme.textPrimary} />
+                            <Text style={[styles.btnSoftText, { color: theme.textPrimary, fontSize: 12.5 }]}>朗读</Text>
+                          </TactilePressable>
+                        )}
                       </View>
                     )}
                   </TactilePressable>
