@@ -1,6 +1,7 @@
 import { BlurView } from 'expo-blur';
 import React, { useEffect } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -46,11 +47,14 @@ export function FloatingNav<T extends string>({
     items.findIndex((item) => item.key === activeKey),
   );
 
+  const insets = useSafeAreaInsets();
   const isVertical = orientation === 'vertical';
   const dockPadding = !isVertical && compact ? 4 : DOCK_PADDING;
   const itemWidth = isVertical ? 74 : compact ? 86 : 118;
-  const itemHeight = isVertical ? 66 : compact ? 46 : 54;
+  const itemHeight = isVertical ? 66 : compact ? 44 : 54;
   const step = isVertical ? itemHeight : itemWidth;
+  // Sit sleek and low near the home indicator (content scrolls cleanly underneath to the screen edge)
+  const bottomOffset = compact ? Math.max(10, insets.bottom - 14) : Math.max(16, insets.bottom);
 
   const offset = useSharedValue(activeIndex * step);
 
@@ -84,7 +88,9 @@ export function FloatingNav<T extends string>({
       };
 
   const isDark = theme.bgSurface.toLowerCase().startsWith('#1') || theme.bgSurface.toLowerCase().startsWith('#2');
-  const glassTintOverlay = isDark ? 'rgba(26, 30, 36, 0.58)' : 'rgba(255, 254, 250, 0.68)';
+  // Liquid Glass tint + subtle specular inner rim
+  const glassTintOverlay = isDark ? 'rgba(26, 30, 36, 0.52)' : 'rgba(255, 254, 250, 0.58)';
+  const specularRim = isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.72)';
 
   return (
     <View
@@ -92,13 +98,24 @@ export function FloatingNav<T extends string>({
       style={
         isVertical
           ? styles.verticalOuter
-          : [styles.horizontalOuter, compact && { bottom: 10 }]
+          : [styles.horizontalOuter, { bottom: bottomOffset }]
       }
     >
       {/* Outer shadow wrapper (no overflow:hidden so iOS shadow renders cleanly) */}
       <View style={[styles.dockShadow, dockSize]}>
-        {/* Inner clipped frosted-glass capsule */}
-        <View style={[styles.dockClip, dockSize, { padding: dockPadding, flexDirection: isVertical ? 'column' : 'row' }]}>
+        {/* Inner clipped Liquid Glass capsule */}
+        <View
+          style={[
+            styles.dockClip,
+            dockSize,
+            {
+              padding: dockPadding,
+              flexDirection: isVertical ? 'column' : 'row',
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: specularRim,
+            },
+          ]}
+        >
           <BlurView
             intensity={isDark ? 55 : 75}
             tint={isDark ? 'dark' : 'light'}

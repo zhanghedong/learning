@@ -230,8 +230,9 @@ export default function TodayScreen() {
   const speakPulse = useSharedValue(1);
   const cardEnterX = useSharedValue(0);
   const cardEnterOpacity = useSharedValue(1);
+  const cardFlipScale = useSharedValue(1);
   const answerOpacity = useSharedValue(0);
-  const answerY = useSharedValue(8);
+  const answerY = useSharedValue(10);
   const progressPct = useSharedValue(0);
   const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -240,7 +241,7 @@ export default function TodayScreen() {
   }));
   const cardEnterAnimatedStyle = useAnimatedStyle(() => ({
     opacity: cardEnterOpacity.get(),
-    transform: [{ translateX: cardEnterX.get() }],
+    transform: [{ translateX: cardEnterX.get() }, { scale: cardFlipScale.get() }],
   }));
   const answerAnimatedStyle = useAnimatedStyle(() => ({
     opacity: answerOpacity.get(),
@@ -685,19 +686,26 @@ export default function TodayScreen() {
     progressPct.set(withTiming(targetPct, { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
   }, [studying, sessionDone, sessionIndex, sessionCards.length, cardEnterX, cardEnterOpacity, progressPct]);
 
-  // UI-thread answer reveal animation on flip
+  // UI-thread answer reveal & tactile flip micro-pulse
   useEffect(() => {
     if (!studying || sessionDone) return;
     if (flipped) {
+      cardFlipScale.set(
+        withSequence(
+          withTiming(0.985, { duration: 90, easing: EASE_OUT, reduceMotion: ReduceMotion.System }),
+          withSpring(1, { duration: 240, dampingRatio: 0.88, reduceMotion: ReduceMotion.System }),
+        ),
+      );
       answerOpacity.set(0);
-      answerY.set(8);
-      answerOpacity.set(withTiming(1, { duration: 180, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
-      answerY.set(withTiming(0, { duration: 180, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+      answerY.set(10);
+      answerOpacity.set(withTiming(1, { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+      answerY.set(withTiming(0, { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
     } else {
+      cardFlipScale.set(1);
       answerOpacity.set(0);
-      answerY.set(8);
+      answerY.set(10);
     }
-  }, [studying, sessionDone, flipped, sessionIndex, answerOpacity, answerY]);
+  }, [studying, sessionDone, flipped, sessionIndex, cardFlipScale, answerOpacity, answerY]);
 
   const handleFlipCard = useCallback(() => {
     if (!flipped) {
@@ -924,18 +932,18 @@ export default function TodayScreen() {
                               <FlatIcon name="volume" size={18} color={isSpeakingWord ? '#FFFFFF' : theme.subjectEnglish} />
                             </View>
                           </Animated.View>
-                          {!flipped && (
-                            <Text style={[styles.promptHint, { color: theme.textSecondary }]}>先在脑中回忆中文词义</Text>
-                          )}
+                          <Text style={[styles.promptHint, { color: theme.textSecondary, opacity: flipped ? 0 : 1 }]}>
+                            先在脑中回忆中文词义
+                          </Text>
                         </Pressable>
                       );
                     }
                     return (
                       <>
                         <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{String(card.prompt.zh ?? '')}</Text>
-                        {!flipped && (
-                          <Text style={[styles.promptHint, { color: theme.textSecondary }]}>先在脑中拼读英文单词</Text>
-                        )}
+                        <Text style={[styles.promptHint, { color: theme.textSecondary, opacity: flipped ? 0 : 1 }]}>
+                          先在脑中拼读英文单词
+                        </Text>
                       </>
                     );
                   })()}
@@ -1171,25 +1179,37 @@ export default function TodayScreen() {
             )}
           </View>
 
-          {/* Fixed 64px Bottom Action Bar (Zero Jump) */}
+          {/* Fixed 68px Bottom Action Bar (Zero Jump) */}
           <View style={styles.studyActions}>
             {!flipped ? (
-              <TactilePressable style={styles.flipBtn} onPress={handleFlipCard}>
-                <Text style={styles.flipBtnText}>点击翻面 / 查看答案</Text>
+              <TactilePressable
+                style={[styles.flipBtn, { backgroundColor: theme.bgSurface }]}
+                onPress={handleFlipCard}
+              >
+                <Text style={[styles.flipBtnText, { color: theme.subjectChinese }]}>点击翻面 · 查看答案</Text>
               </TactilePressable>
             ) : (
               <>
-                <TactilePressable style={[styles.rateBtn, styles.rateForgot]} onPress={() => void handleRate('forgot')}>
-                  <Text style={[styles.rateMain, { color: colors.stateForgot }]}>忘了</Text>
-                  <Text style={[styles.rateSub, { color: colors.stateForgot }]}>{ratingSubs.forgot}</Text>
+                <TactilePressable
+                  style={[styles.rateBtn, { backgroundColor: theme.stateForgotBg }]}
+                  onPress={() => void handleRate('forgot')}
+                >
+                  <Text style={[styles.rateMain, { color: theme.stateForgot }]}>忘了</Text>
+                  <Text style={[styles.rateSub, { color: theme.stateForgot, opacity: 0.78 }]}>{ratingSubs.forgot}</Text>
                 </TactilePressable>
-                <TactilePressable style={[styles.rateBtn, styles.rateFuzzy]} onPress={() => void handleRate('fuzzy')}>
-                  <Text style={[styles.rateMain, { color: colors.stateFuzzy }]}>模糊</Text>
-                  <Text style={[styles.rateSub, { color: colors.stateFuzzy }]}>{ratingSubs.fuzzy}</Text>
+                <TactilePressable
+                  style={[styles.rateBtn, { backgroundColor: theme.stateFuzzyBg }]}
+                  onPress={() => void handleRate('fuzzy')}
+                >
+                  <Text style={[styles.rateMain, { color: theme.stateFuzzy }]}>模糊</Text>
+                  <Text style={[styles.rateSub, { color: theme.stateFuzzy, opacity: 0.78 }]}>{ratingSubs.fuzzy}</Text>
                 </TactilePressable>
-                <TactilePressable style={[styles.rateBtn, styles.rateGood]} onPress={() => void handleRate('good')}>
-                  <Text style={[styles.rateMain, { color: colors.stateGood }]}>记得</Text>
-                  <Text style={[styles.rateSub, { color: colors.stateGood }]}>{ratingSubs.good}</Text>
+                <TactilePressable
+                  style={[styles.rateBtn, { backgroundColor: theme.subjectChinese }]}
+                  onPress={() => void handleRate('good')}
+                >
+                  <Text style={[styles.rateMain, { color: '#FFFFFF' }]}>记得</Text>
+                  <Text style={[styles.rateSub, { color: 'rgba(255,255,255,0.82)' }]}>{ratingSubs.good}</Text>
                 </TactilePressable>
               </>
             )}
@@ -1243,6 +1263,16 @@ export default function TodayScreen() {
           </TactilePressable>
         )}
         <TactilePressable
+          accessibilityLabel="每日学习目标设置"
+          style={[
+            styles.utilIconBtn,
+            { backgroundColor: theme.bgSurface },
+          ]}
+          onPress={openGoalModal}
+        >
+          <FlatIcon name="sliders" size={17} color={theme.textPrimary} />
+        </TactilePressable>
+        <TactilePressable
           accessibilityLabel="切换深浅色主题"
           style={[
             styles.utilIconBtn,
@@ -1267,7 +1297,7 @@ export default function TodayScreen() {
   );
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
       <View style={[styles.shell, !isLandscapePad && { flexDirection: 'column' }]}>
         {isLandscapePad && (
           <FloatingNav
@@ -1284,7 +1314,7 @@ export default function TodayScreen() {
           contentContainerStyle={[
             styles.mainInner,
             isPhone && { paddingHorizontal: 16, paddingTop: 10 },
-            !isLandscapePad && { paddingBottom: isPhone ? 88 : 112 },
+            !isLandscapePad && { paddingBottom: isPhone ? 104 : 120 },
           ]}
         >
           {UtilityBar}
@@ -1305,20 +1335,10 @@ export default function TodayScreen() {
             return (
             <View style={{ gap: isPhone ? 16 : 22 }}>
               <View style={styles.headerRow}>
-                <View style={{ flex: 1, gap: 6 }}>
+                <View style={{ flex: 1, gap: 4 }}>
                   <Text style={[styles.pageTitle, isPhone && { fontSize: 25, lineHeight: 33 }, { color: theme.textPrimary }]}>
                     {getTimeGreeting()}
                   </Text>
-                  <TactilePressable
-                    onPress={openGoalModal}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 2 }}
-                  >
-                    <FlatIcon name="sliders" size={14} color={theme.subjectChinese} />
-                    <Text style={{ fontSize: 14, color: theme.textSecondary, fontWeight: '500' }}>
-                      每日 {settings.dailyLimit} 张（新卡 {settings.newLimit}）· 共 {enabledTotalCards} 张 · 预计 {formatRoundEstimate(enabledTotalCards, settings.newLimit)}过一轮
-                    </Text>
-                    <FlatIcon name="chevronRight" size={14} color={theme.textMuted} />
-                  </TactilePressable>
                   {isStarterMode && (
                     <TactilePressable
                       style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2 }}
@@ -2144,10 +2164,13 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 720,
     backgroundColor: colors.bgSurface,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radii.xl,
     overflow: 'hidden',
+    shadowColor: '#1B2226',
+    shadowOpacity: 0.065,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 4,
   },
   cardMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
   badge: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: radii.pill },
@@ -2215,32 +2238,39 @@ const styles = StyleSheet.create({
   },
   poemNoteItem: { fontSize: 15.5, lineHeight: 24 },
 
-  studyActions: { width: '100%', maxWidth: 720, height: 66, alignSelf: 'center', marginTop: 16, flexDirection: 'row', gap: 12 },
+  studyActions: { width: '100%', maxWidth: 720, height: 68, alignSelf: 'center', marginTop: 16, flexDirection: 'row', gap: 10 },
   flipBtn: {
     flex: 1,
-    height: 66,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: colors.borderStrong,
+    height: 68,
+    borderRadius: 18,
     backgroundColor: colors.bgSurface,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#1B2226',
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
-  flipBtnText: { fontSize: 17.5, fontWeight: '600', color: colors.textPrimary },
+  flipBtnText: { fontSize: 17.5, fontWeight: '700', color: colors.subjectChinese },
   rateBtn: {
     flex: 1,
-    height: 66,
-    borderRadius: 16,
-    borderWidth: 1.5,
+    height: 68,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: 3,
+    shadowColor: '#1B2226',
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
-  rateForgot: { backgroundColor: colors.stateForgotBg, borderColor: colors.stateForgotBorder },
-  rateFuzzy: { backgroundColor: colors.stateFuzzyBg, borderColor: colors.stateFuzzyBorder },
-  rateGood: { backgroundColor: colors.stateGoodBg, borderColor: colors.stateGoodBorder },
+  rateForgot: { backgroundColor: colors.stateForgotBg },
+  rateFuzzy: { backgroundColor: colors.stateFuzzyBg },
+  rateGood: { backgroundColor: colors.subjectChinese },
   rateMain: { fontSize: 17.5, fontWeight: '700' },
-  rateSub: { fontSize: 13.5 },
+  rateSub: { fontSize: 12.5, fontWeight: '500' },
 
   doneIconCircle: {
     width: 56,
@@ -2269,11 +2299,14 @@ const styles = StyleSheet.create({
   libSplit: { flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
   bookCard: {
     backgroundColor: colors.bgSurface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    padding: 16,
+    borderRadius: radii.xl,
+    padding: 18,
     gap: 8,
+    shadowColor: '#1B2226',
+    shadowOpacity: 0.055,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   bookCardSelected: { borderColor: colors.subjectChinese },
   bookRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
