@@ -1,3 +1,4 @@
+import { BlurView } from 'expo-blur';
 import React, { useEffect } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -28,9 +29,9 @@ interface FloatingNavProps<T extends string> {
 const DOCK_PADDING = 6;
 
 /**
- * UI-thread Reanimated 4 Floating Pill Navigation with critically damped spring indicator.
- * - Horizontal mode (Pad Portrait / Phone): centered floating translucent bottom capsule.
- * - Vertical mode (Pad Landscape): floating translucent left rail capsule.
+ * UI-thread Reanimated 4 + native BlurView Frosted-Glass Floating Pill Navigation.
+ * - Horizontal mode (Pad Portrait / Phone): centered frosted-glass bottom capsule.
+ * - Vertical mode (Pad Landscape): floating frosted-glass left rail capsule.
  */
 export function FloatingNav<T extends string>({
   items,
@@ -47,8 +48,8 @@ export function FloatingNav<T extends string>({
 
   const isVertical = orientation === 'vertical';
   const dockPadding = !isVertical && compact ? 4 : DOCK_PADDING;
-  const itemWidth = isVertical ? 74 : compact ? 84 : 118;
-  const itemHeight = isVertical ? 66 : compact ? 44 : 54;
+  const itemWidth = isVertical ? 74 : compact ? 86 : 118;
+  const itemHeight = isVertical ? 66 : compact ? 46 : 54;
   const step = isVertical ? itemHeight : itemWidth;
 
   const offset = useSharedValue(activeIndex * step);
@@ -69,22 +70,21 @@ export function FloatingNav<T extends string>({
       : [{ translateX: offset.get() }],
   }));
 
-  const dockStyle = isVertical
+  const dockRadius = isVertical ? 26 : radii.pill;
+  const dockSize = isVertical
     ? {
         width: itemWidth + dockPadding * 2,
         height: itemHeight * items.length + dockPadding * 2,
-        borderRadius: 28,
-        padding: dockPadding,
+        borderRadius: dockRadius,
       }
     : {
         width: itemWidth * items.length + dockPadding * 2,
         height: itemHeight + dockPadding * 2,
-        borderRadius: radii.pill,
-        padding: dockPadding,
+        borderRadius: dockRadius,
       };
 
   const isDark = theme.bgSurface.toLowerCase().startsWith('#1') || theme.bgSurface.toLowerCase().startsWith('#2');
-  const translucentDockBg = isDark ? 'rgba(34, 38, 46, 0.84)' : 'rgba(255, 253, 249, 0.86)';
+  const glassTintOverlay = isDark ? 'rgba(26, 30, 36, 0.58)' : 'rgba(255, 254, 250, 0.68)';
 
   return (
     <View
@@ -92,79 +92,85 @@ export function FloatingNav<T extends string>({
       style={
         isVertical
           ? styles.verticalOuter
-          : [styles.horizontalOuter, compact && { bottom: 8 }]
+          : [styles.horizontalOuter, compact && { bottom: 10 }]
       }
     >
-      <View
-        style={[
-          styles.dock,
-          dockStyle,
-          {
-            backgroundColor: translucentDockBg,
-            borderWidth: 0,
-            flexDirection: isVertical ? 'column' : 'row',
-          },
-        ]}
-      >
-        {/* Sliding Active Background Pill (UI thread) */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.activePill,
-            {
-              top: dockPadding,
-              left: dockPadding,
-              width: itemWidth,
-              height: itemHeight,
-              borderRadius: isVertical ? 22 : radii.pill,
-              backgroundColor: theme.subjectChineseBg,
-            },
-            pillAnimatedStyle,
-          ]}
-        />
+      {/* Outer shadow wrapper (no overflow:hidden so iOS shadow renders cleanly) */}
+      <View style={[styles.dockShadow, dockSize]}>
+        {/* Inner clipped frosted-glass capsule */}
+        <View style={[styles.dockClip, dockSize, { padding: dockPadding, flexDirection: isVertical ? 'column' : 'row' }]}>
+          <BlurView
+            intensity={isDark ? 55 : 75}
+            tint={isDark ? 'dark' : 'light'}
+            experimentalBlurMethod="dimezisBlurView"
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: glassTintOverlay }]}
+          />
 
-        {items.map((item) => {
-          const active = item.key === activeKey;
-          return (
-            <TactilePressable
-              key={item.key}
-              pressScale={0.94}
-              pressOpacity={0.86}
-              haptic="selection"
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              onPress={() => onSelect(item.key)}
-              style={[
-                styles.item,
-                {
-                  width: itemWidth,
-                  height: itemHeight,
-                  flexDirection: isVertical || compact ? 'column' : 'row',
-                  gap: compact && !isVertical ? 2 : isVertical ? 4 : 7,
-                },
-              ]}
-            >
-              <FlatIcon
-                name={item.icon}
-                size={compact && !isVertical ? 17 : isVertical ? 20 : 19}
-                color={active ? theme.subjectChinese : theme.textSecondary}
-              />
-              <Text
-                numberOfLines={1}
+          {/* Sliding Active Background Pill (UI thread) */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.activePill,
+              {
+                top: dockPadding,
+                left: dockPadding,
+                width: itemWidth,
+                height: itemHeight,
+                borderRadius: isVertical ? 20 : radii.pill,
+                backgroundColor: theme.subjectChineseBg,
+              },
+              pillAnimatedStyle,
+            ]}
+          />
+
+          {items.map((item) => {
+            const active = item.key === activeKey;
+            return (
+              <TactilePressable
+                key={item.key}
+                pressScale={0.94}
+                pressOpacity={0.86}
+                haptic="selection"
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => onSelect(item.key)}
                 style={[
-                  styles.label,
+                  styles.item,
                   {
-                    color: active ? theme.subjectChinese : theme.textSecondary,
-                    fontWeight: active ? '700' : '500',
-                    fontSize: compact && !isVertical ? 10.5 : isVertical ? 12 : 14.5,
+                    width: itemWidth,
+                    height: itemHeight,
+                    flexDirection: isVertical || compact ? 'column' : 'row',
+                    gap: compact && !isVertical ? 2 : isVertical ? 4 : 7,
                   },
                 ]}
               >
-                {item.label}
-              </Text>
-            </TactilePressable>
-          );
-        })}
+                <FlatIcon
+                  name={item.icon}
+                  size={compact && !isVertical ? 18 : isVertical ? 20 : 19}
+                  color={active ? theme.subjectChinese : theme.textSecondary}
+                  strokeWidth={active ? 2.1 : 1.75}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.label,
+                    {
+                      color: active ? theme.subjectChinese : theme.textSecondary,
+                      fontWeight: active ? '700' : '500',
+                      fontSize: compact && !isVertical ? 10.5 : isVertical ? 12 : 14,
+                    },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </TactilePressable>
+            );
+          })}
+        </View>
       </View>
     </View>
   );
@@ -185,26 +191,25 @@ const styles = StyleSheet.create({
     paddingRight: 6,
     zIndex: 20,
   },
-  dock: {
-    padding: DOCK_PADDING,
-    borderWidth: 0,
-    position: 'relative',
+  dockShadow: {
     ...Platform.select({
       ios: {
-        shadowColor: '#23262B',
-        shadowOpacity: 0.09,
-        shadowRadius: 20,
+        shadowColor: '#1B2226',
+        shadowOpacity: 0.11,
+        shadowRadius: 24,
         shadowOffset: { width: 0, height: 10 },
       },
       android: {
-        elevation: 8,
+        elevation: 10,
       },
     }),
   },
+  dockClip: {
+    overflow: 'hidden',
+    position: 'relative',
+  },
   activePill: {
     position: 'absolute',
-    top: DOCK_PADDING,
-    left: DOCK_PADDING,
   },
   item: {
     alignItems: 'center',
