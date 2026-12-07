@@ -1252,7 +1252,11 @@ export default function TodayScreen() {
                               onPress={(e) => {
                                 e.stopPropagation?.();
                                 durationTrackerRef.current.recordInteraction();
-                                setRevealedPoemLines((prev) => ({ ...prev, [idx]: !prev[idx] }));
+                                const next = { ...revealedPoemLines, [idx]: !revealedPoemLines[idx] };
+                                setRevealedPoemLines(next);
+                                if (!flipped && next[idx] && lines.every((_, i) => Boolean(next[i]))) {
+                                  handleFlipCard();
+                                }
                               }}
                             >
                               {visible ? (
