@@ -1724,49 +1724,6 @@ export default function TodayScreen() {
                   </View>
                 </View>
               </View>
-
-              {/* Bottom Textbooks Scope Grid */}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0, fontSize: 18 }]}>
-                  在学教材（{enabledBooks.length}）
-                </Text>
-                <TactilePressable onPress={() => setTab('library')} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                  <Text style={{ fontSize: 14.5, color: theme.subjectChinese, fontWeight: '600' }}>全部教材</Text>
-                  <FlatIcon name="chevronRight" size={16} color={theme.subjectChinese} />
-                </TactilePressable>
-              </View>
-              <View style={styles.scopeGrid}>
-                {enabledBooks.length === 0 ? (
-                  <TactilePressable
-                    style={[styles.cardBox, { width: '100%', backgroundColor: theme.bgSurface, padding: 20 }]}
-                    onPress={() => setTab('library')}
-                  >
-                    <Text style={[styles.bodyText, { color: theme.textSecondary }]}>
-                      暂未开启在学教材，点此前往「教材」勾选需要学习的课本。
-                    </Text>
-                  </TactilePressable>
-                ) : (
-                  enabledBooks.map((b) => {
-                    const pal = getSubjectPalette(subjectMap.get(b.subjectId)?.colorKey ?? b.subjectId, theme);
-                    return (
-                      <TactilePressable
-                        key={b.id}
-                        style={[styles.scopeTile, { backgroundColor: theme.bgSurface, width: isLandscapePad ? '31.5%' : isPhone ? '100%' : '48%' }]}
-                        onPress={() => { setSelectedBookId(b.id); setExpandedCardId(null); setDrawerBookId(b.id); setTab('library'); }}
-                      >
-                        <View style={styles.bookRow}>
-                          <Text style={{ fontSize: 12.5, fontWeight: '700', color: pal.fg }}>
-                            {subjectMap.get(b.subjectId)?.name ?? b.subjectId}
-                          </Text>
-                          <Text style={styles.metaText}>{STAGE_LABELS[b.stage]} · {b.gradeLabel || '通用'}</Text>
-                        </View>
-                        <Text style={[styles.bookTitle, { color: theme.textPrimary }]} numberOfLines={1}>{b.title}</Text>
-                        <Text style={[styles.bookMeta, { color: theme.textSecondary }]}>共 {b.cardCount} 张卡 · v{b.localVersion}</Text>
-                      </TactilePressable>
-                    );
-                  })
-                )}
-              </View>
             </View>
             );
           })() : tab === 'notebook' ? (
