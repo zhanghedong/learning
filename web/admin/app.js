@@ -6,6 +6,7 @@
     token: '',
     user: null,
     activeTab: 'content',
+    subjectFilter: 'all',
     books: [],
     selectedId: '',
     draft: null,
@@ -87,15 +88,64 @@
     if (tab === 'users') await loadUsers();
   }
 
+  const SUBJECT_TABS = [
+    { key: 'all', label: '全部' },
+    { key: 'chinese', label: '语文字词' },
+    { key: 'poem', label: '古诗文' },
+    { key: 'english', label: '英语单词' },
+    { key: 'extra', label: '课外拓展' },
+  ];
+
+  function getFilteredBooks() {
+    if (state.subjectFilter === 'all') return state.books;
+    return state.books.filter((b) => b.subjectId === state.subjectFilter);
+  }
+
+  function renderSubjectTabs() {
+    const nav = $('subjectFilterTabs');
+    if (!nav) return;
+    nav.innerHTML = SUBJECT_TABS.map((t) => {
+      const count = t.key === 'all'
+        ? state.books.length
+        : state.books.filter((b) => b.subjectId === t.key).length;
+      const active = state.subjectFilter === t.key;
+      return `
+        <button type="button" class="subject-tab ${active ? 'active' : ''}" data-subject-tab="${esc(t.key)}">
+          <span>${esc(t.label)}</span>
+          <span class="subject-tab-count">${count}</span>
+        </button>
+      `;
+    }).join('');
+    nav.querySelectorAll('[data-subject-tab]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        state.subjectFilter = btn.dataset.subjectTab || 'all';
+        renderSubjectTabs();
+        const visibleBooks = getFilteredBooks();
+        if (visibleBooks.length > 0 && !visibleBooks.some((b) => b.id === state.selectedId)) {
+          await loadDraft(visibleBooks[0].id);
+        } else {
+          renderBookList();
+          if (visibleBooks.length === 0) {
+            $('editorPane').innerHTML = '<p style="color:var(--text-secondary);">当前学科下暂无教材，可点击「新建教材」添加。</p>';
+          }
+        }
+      });
+    });
+  }
+
   async function loadBooks() {
     const data = await apiFetch('/api/v1/admin/content/textbooks');
     state.books = data.textbooks || [];
-    if (!state.selectedId && state.books.length > 0) state.selectedId = state.books[0].id;
+    renderSubjectTabs();
+    const visibleBooks = getFilteredBooks();
+    if ((!state.selectedId || !visibleBooks.some((b) => b.id === state.selectedId)) && visibleBooks.length > 0) {
+      state.selectedId = visibleBooks[0].id;
+    }
     renderBookList();
-    if (state.selectedId) {
+    if (visibleBooks.length > 0 && state.selectedId) {
       await loadDraft(state.selectedId);
     } else {
-      $('editorPane').innerHTML = '<p style="color:var(--text-secondary);">暂无教材，请新建教材或点击右上角「初始化示例教材」。</p>';
+      $('editorPane').innerHTML = '<p style="color:var(--text-secondary);">当前学科下暂无教材，可点击「新建教材」添加。</p>';
     }
   }
 
@@ -131,11 +181,12 @@
 
   function renderBookList() {
     const list = $('bookList');
-    if (state.books.length === 0) {
-      list.innerHTML = '<div class="card" style="color:var(--text-secondary);font-size:13.5px;">还没有教材草稿。</div>';
+    const visibleBooks = getFilteredBooks();
+    if (visibleBooks.length === 0) {
+      list.innerHTML = '<div class="card" style="color:var(--text-secondary);font-size:13.5px;">该学科下暂无教材。</div>';
       return;
     }
-    list.innerHTML = state.books.map((b) => {
+    list.innerHTML = visibleBooks.map((b) => {
       const isArchived = b.status === 'archived';
       const statusBadge = isArchived
         ? '<span class="badge badge-neutral">已下架</span>'
@@ -174,7 +225,15 @@
           <span class="badge ${isArchived ? 'badge-neutral' : 'badge-good'}" style="margin-left:6px;">
             ${isArchived ? '已下架（学生端隐藏）' : tb.publishedVersion > 0 ? `已上架 · v${tb.publishedVersion}` : '草稿'}
           </span>
-          <h2 style="font-size:20px;margin-top:8px;">${esc(tb.title)}</h2>
+          <div id="titleViewRow" style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
+            <h2 style="font-size:20px;margin:0;">${esc(tb.title)}</h2>
+            <button class="btn btn-soft" id="editTitleBtn" type="button" style="min-height:30px;padding:0 10px;font-size:12.5px;">编辑标题</button>
+          </div>
+          <form id="editTitleForm" class="hidden" style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <input id="editTitleInput" type="text" required value="${esc(tb.title)}" style="height:36px;min-width:260px;flex:1;padding:0 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-paper);font-size:15px;font-weight:600;" />
+            <button class="btn btn-primary" type="submit" style="min-height:36px;padding:0 14px;font-size:13px;">保存</button>
+            <button class="btn btn-soft" id="cancelEditTitleBtn" type="button" style="min-height:36px;padding:0 12px;font-size:13px;">取消</button>
+          </form>
           <p style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">
             共 ${nodes.length} 个章节 · 有效卡片：${cards.length} 张
           </p>
@@ -300,6 +359,55 @@
     $('filterNodeSelect').addEventListener('change', renderCardRows);
     $('filterCardSearch').addEventListener('input', renderCardRows);
     $('toggleEditToolsBtn').addEventListener('click', () => $('editToolsPanel').classList.toggle('hidden'));
+
+    const titleViewRow = $('titleViewRow');
+    const editTitleForm = $('editTitleForm');
+    const editTitleInput = $('editTitleInput');
+    $('editTitleBtn').addEventListener('click', () => {
+      titleViewRow.classList.add('hidden');
+      editTitleForm.classList.remove('hidden');
+      editTitleInput.value = tb.title;
+      editTitleInput.focus();
+      editTitleInput.select();
+    });
+    const cancelTitleEdit = () => {
+      editTitleForm.classList.add('hidden');
+      titleViewRow.classList.remove('hidden');
+    };
+    $('cancelEditTitleBtn').addEventListener('click', cancelTitleEdit);
+    editTitleInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') cancelTitleEdit();
+    });
+    editTitleForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nextTitle = editTitleInput.value.trim();
+      if (!nextTitle) {
+        showFlash('教材标题不能为空', true);
+        return;
+      }
+      if (nextTitle === tb.title) {
+        cancelTitleEdit();
+        return;
+      }
+      try {
+        await apiFetch('/api/v1/admin/content/textbooks', {
+          method: 'POST',
+          body: {
+            id: tb.id,
+            subjectId: tb.subjectId,
+            stage: tb.stage,
+            gradeLabel: tb.gradeLabel || '',
+            publisher: tb.publisher || '',
+            title: nextTitle,
+            description: tb.description || '',
+          },
+        });
+        showFlash(`已更新教材标题为《${nextTitle}》`);
+        await loadBooks();
+      } catch (err) {
+        showFlash(err.message, true);
+      }
+    });
 
     $('toggleStatusBtn').addEventListener('click', async () => {
       const nextStatus = isArchived ? 'published' : 'archived';

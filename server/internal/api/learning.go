@@ -766,6 +766,50 @@ func (s *Server) adminUpsertTextbook(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return err
 	}
+	// Keep already-published version snapshots in sync when textbook metadata (especially title) is edited.
+	vRows, qErr := s.db.QueryContext(r.Context(), `
+		SELECT version, content_json FROM learning_textbook_versions WHERE textbook_id=?
+	`, in.ID)
+	if qErr == nil {
+		type verPatch struct {
+			version int
+			raw     string
+		}
+		var patches []verPatch
+		for vRows.Next() {
+			var ver int
+			var raw string
+			if scanErr := vRows.Scan(&ver, &raw); scanErr == nil {
+				patches = append(patches, verPatch{version: ver, raw: raw})
+			}
+		}
+		vRows.Close()
+		for _, p := range patches {
+			var snap PublishedTextbookSnapshot
+			if err := json.Unmarshal([]byte(p.raw), &snap); err != nil {
+				continue
+			}
+			if snap.Textbook.Title == in.Title && snap.Textbook.SubjectID == in.SubjectID &&
+				snap.Textbook.Stage == in.Stage && snap.Textbook.GradeLabel == in.GradeLabel &&
+				snap.Textbook.Description == in.Description {
+				continue
+			}
+			snap.Textbook.Title = in.Title
+			snap.Textbook.SubjectID = in.SubjectID
+			snap.Textbook.Stage = in.Stage
+			snap.Textbook.GradeLabel = in.GradeLabel
+			snap.Textbook.Description = in.Description
+			snap.Textbook.UpdatedAt = now
+			b, mErr := json.Marshal(snap)
+			if mErr != nil {
+				continue
+			}
+			sum := sha256.Sum256(b)
+			_, _ = s.db.ExecContext(r.Context(), `
+				UPDATE learning_textbook_versions SET content_json=?, sha256=? WHERE textbook_id=? AND version=?
+			`, string(b), hex.EncodeToString(sum[:]), in.ID, p.version)
+		}
+	}
 	return send(w, 200, map[string]any{"id": in.ID, "title": in.Title, "updatedAt": now})
 }
 
