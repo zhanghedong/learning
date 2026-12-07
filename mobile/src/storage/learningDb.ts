@@ -126,6 +126,8 @@ const DEFAULT_SETTINGS: LearnerSettings = {
   enabledTextbooks: [],
   disabledNodes: [],
   deferredCards: [],
+  wishTitle: '',
+  wishCost: 0,
 };
 
 function makeEventId(): string {

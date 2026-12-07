@@ -19,6 +19,7 @@ func (s *Server) phase2Routes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/v1/rewards/summary", s.wrap(s.getRewardsSummary))
 	mux.HandleFunc("POST /api/v1/rewards/redemptions", s.wrap(s.createRedemption))
+	mux.HandleFunc("POST /api/v1/rewards/redeem-wish", s.wrap(s.redeemWishGoal))
 
 	// Parent Admin Phase 2 routes
 	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/import", s.wrap(s.adminImportTextbookItems))
@@ -611,6 +612,81 @@ func (s *Server) createRedemption(w http.ResponseWriter, r *http.Request) error 
 		"rewardTitle": title,
 		"cost":        cost,
 		"status":      "pending",
+		"newBalance":  balance - cost,
+	})
+}
+
+func (s *Server) redeemWishGoal(w http.ResponseWriter, r *http.Request) error {
+	p, err := s.learningPrincipal(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Title string `json:"title"`
+		Cost  int    `json:"cost"`
+	}
+	if r.Body != nil {
+		_ = decode(w, r, &in)
+	}
+	title := strings.TrimSpace(in.Title)
+	cost := in.Cost
+
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if title == "" || cost <= 0 {
+		var savedTitle string
+		var savedCost int
+		err := tx.QueryRowContext(r.Context(), `
+			SELECT wish_title, wish_cost FROM learning_user_settings WHERE user_id=?
+		`, p.user.ID).Scan(&savedTitle, &savedCost)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if title == "" {
+			title = strings.TrimSpace(savedTitle)
+		}
+		if cost <= 0 {
+			cost = savedCost
+		}
+	}
+	if title == "" || cost <= 0 {
+		return bad("请先设定一个心愿名称与所需积分")
+	}
+
+	var balance int
+	if err := tx.QueryRowContext(r.Context(), `SELECT COALESCE(SUM(delta), 0) FROM reward_ledger WHERE user_id=?`, p.user.ID).Scan(&balance); err != nil {
+		return err
+	}
+	if balance < cost {
+		return bad(fmt.Sprintf("积分不足（当前 %d 分，需要 %d 分）", balance, cost))
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	rdID := "rd_" + randomToken()[:12]
+	if _, err := tx.ExecContext(r.Context(), `
+		INSERT INTO reward_redemptions (id, user_id, reward_id, reward_title, cost, status, created_at, decided_at, decided_by)
+		VALUES (?, ?, 'wish', ?, ?, 'fulfilled', ?, ?, ?)
+	`, rdID, p.user.ID, title, cost, now, now, p.user.ID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(r.Context(), `
+		INSERT INTO reward_ledger (id, user_id, source_event_id, delta, kind, reason, created_at)
+		VALUES (?, ?, ?, ?, 'redemption', ?, ?)
+	`, "lg_"+randomToken()[:12], p.user.ID, "redeem:"+rdID, -cost, "兑换心愿："+title, now); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return send(w, 200, map[string]any{
+		"id":          rdID,
+		"rewardTitle": title,
+		"cost":        cost,
+		"status":      "fulfilled",
 		"newBalance":  balance - cost,
 	})
 }

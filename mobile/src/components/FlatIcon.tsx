@@ -6,7 +6,9 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Flag,
+  Gift,
   Moon,
   NotebookPen,
   Play,
@@ -39,7 +41,9 @@ export type FlatIconName =
   | 'award'
   | 'flag'
   | 'sliders'
-  | 'plus';
+  | 'plus'
+  | 'gift'
+  | 'history';
 
 interface FlatIconProps {
   name: FlatIconName;
@@ -95,5 +99,9 @@ export function FlatIcon({
       return <SlidersHorizontal size={size} color={color} strokeWidth={strokeWidth} />;
     case 'plus':
       return <Plus size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'gift':
+      return <Gift size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'history':
+      return <Clock size={size} color={color} strokeWidth={strokeWidth} />;
   }
 }

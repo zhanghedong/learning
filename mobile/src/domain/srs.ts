@@ -36,6 +36,8 @@ export interface LearnerSettings {
   enabledTextbooks: string[];
   disabledNodes?: string[];
   deferredCards?: string[];
+  wishTitle?: string;
+  wishCost?: number;
 }
 
 export function addDays(ymd: string, days: number): string {

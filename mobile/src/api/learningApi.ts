@@ -193,3 +193,13 @@ export function createRewardRedemption(base: string, token: string, rewardId: st
     { method: 'POST' },
   );
 }
+
+export function redeemWishGoal(base: string, token: string, payload?: { title?: string; cost?: number }) {
+  return request<{ id: string; rewardTitle: string; cost: number; status: string; newBalance: number }>(
+    base,
+    '/rewards/redeem-wish',
+    payload ?? {},
+    token,
+    { method: 'POST' },
+  );
+}

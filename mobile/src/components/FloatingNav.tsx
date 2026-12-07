@@ -50,7 +50,15 @@ export function FloatingNav<T extends string>({
   const insets = useSafeAreaInsets();
   const isVertical = orientation === 'vertical';
   const dockPadding = !isVertical && compact ? 4 : DOCK_PADDING;
-  const itemWidth = isVertical ? 74 : compact ? 86 : 118;
+  const itemWidth = isVertical
+    ? 74
+    : compact
+      ? items.length >= 4
+        ? 76
+        : 86
+      : items.length >= 4
+        ? 108
+        : 118;
   const itemHeight = isVertical ? 66 : compact ? 44 : 54;
   const step = isVertical ? itemHeight : itemWidth;
   // Sit cleanly above home indicator on iOS, and with extra breathing room above Samsung/Android taskbar
