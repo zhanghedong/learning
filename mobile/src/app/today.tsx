@@ -1087,12 +1087,25 @@ export default function TodayScreen() {
 
           {/* Zero-Jump Fixed-Height Flashcard */}
           <View style={styles.studyCenter}>
-            {card && (
+            {card && (() => {
+              const cardPad = isPhone ? 20 : 32;
+              return (
               <Animated.View style={[{ width: '100%', alignItems: 'center' }, cardEnterAnimatedStyle]}>
               <View
-                style={[styles.flashcard, { height: fixedCardHeight, padding: isPhone ? 20 : 32, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+                style={[
+                  styles.flashcard,
+                  {
+                    height: fixedCardHeight,
+                    paddingHorizontal: 0,
+                    paddingTop: cardPad,
+                    paddingBottom: 0,
+                    backgroundColor: theme.bgSurface,
+                    borderColor: theme.border,
+                    overflow: 'hidden',
+                  },
+                ]}
               >
-                <Pressable onPress={handleFlipCard}>
+                <Pressable onPress={handleFlipCard} style={{ paddingHorizontal: cardPad }}>
                   <View style={styles.cardMetaRow}>
                     <View style={[styles.badge, { backgroundColor: palette.bg }]}>
                       <Text style={[styles.badgeText, { color: palette.fg }]}>{subInfo?.name ?? card.subjectId}</Text>
@@ -1186,12 +1199,22 @@ export default function TodayScreen() {
                   </View>
                 </Pressable>
 
-                <View style={[styles.divider, { backgroundColor: theme.border }, !flipped && { backgroundColor: 'transparent', borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: theme.border }]} />
+                <View
+                  style={[
+                    styles.divider,
+                    { backgroundColor: theme.border },
+                    !flipped && { backgroundColor: 'transparent', borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: theme.border },
+                  ]}
+                />
 
-                {/* Flex-1 Scrollable Answer Zone (direct child of View, never blocked by parent Pressable) */}
+                {/* Flex-1 Edge-to-Edge Scrollable Answer Zone (scrollbar sits at outer right edge of card, content glides cleanly to rounded bottom) */}
                 <ScrollView
                   style={styles.answerZone}
-                  contentContainerStyle={styles.answerZoneInner}
+                  contentContainerStyle={[
+                    styles.answerZoneInner,
+                    { paddingHorizontal: cardPad, paddingTop: 16, paddingBottom: cardPad + 8 },
+                  ]}
+                  scrollIndicatorInsets={{ top: 6, bottom: 14, right: 2 }}
                   showsVerticalScrollIndicator
                   nestedScrollEnabled
                   onScrollBeginDrag={() => durationTrackerRef.current.recordInteraction()}
@@ -1259,7 +1282,7 @@ export default function TodayScreen() {
                             {parsedNotes.notes.length > 0 && (
                               <View style={{ gap: 6 }}>
                                 <Text style={[styles.poemSectionLabel, { color: palette.fg }]}>重点释词</Text>
-                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderColor: theme.border }]}>
+                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderWidth: 0 }]}>
                                   {parsedNotes.notes.map((n, i) => (
                                     <Text key={i} style={[styles.poemNoteItem, { color: theme.textSecondary }]}>
                                       <Text style={{ fontWeight: '700', color: theme.textPrimary }}>【{n.term}】</Text>
@@ -1270,14 +1293,14 @@ export default function TodayScreen() {
                               </View>
                             )}
                             {Boolean(parsedNotes.fallback) && (
-                              <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderColor: theme.border }]}>
+                              <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderWidth: 0 }]}>
                                 <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>{parsedNotes.fallback}</Text>
                               </View>
                             )}
                             {Boolean(parsedNotes.translation) && (
                               <View style={{ gap: 6, marginTop: 4 }}>
                                 <Text style={[styles.poemSectionLabel, { color: theme.textSecondary }]}>白话译文</Text>
-                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderColor: theme.border }]}>
+                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderWidth: 0 }]}>
                                   <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>{parsedNotes.translation}</Text>
                                 </View>
                               </View>
@@ -1376,7 +1399,8 @@ export default function TodayScreen() {
                 </ScrollView>
               </View>
               </Animated.View>
-            )}
+              );
+            })()}
           </View>
 
           {/* Gentle rapid-tap brake notice (only shown when triggered by 3+ consecutive rapid taps) */}
@@ -2357,54 +2381,62 @@ export default function TodayScreen() {
                 const label = String(c.answer.hanzi ?? c.answer.word ?? c.prompt.title ?? c.prompt.question ?? c.id);
                 const sub = String(c.prompt.pinyin ?? c.prompt.zh ?? c.prompt.author ?? '');
                 return (
-                  <TactilePressable
+                  <View
                     key={c.id}
-                    style={[styles.drawerCardItem, { borderTopColor: theme.border }]}
-                    onPress={() => setExpandedCardId(isExpanded ? null : c.id)}
+                    style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border }}
                   >
-                    <View style={styles.bookRow}>
-                      <View style={{ flex: 1, paddingRight: 8 }}>
-                        <Text style={[styles.nodeCardText, { color: theme.textPrimary }]}>{label}</Text>
-                        {Boolean(sub) && <Text style={[styles.bookMeta, { color: theme.textSecondary, marginTop: 2 }]}>{sub}</Text>}
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.drawerCardItem,
+                        { borderTopWidth: 0 },
+                        pressed && { backgroundColor: theme.bgPaper },
+                      ]}
+                      onPress={() => setExpandedCardId(isExpanded ? null : c.id)}
+                    >
+                      <View style={styles.bookRow}>
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <Text style={[styles.nodeCardText, { color: theme.textPrimary }]}>{label}</Text>
+                          {Boolean(sub) && <Text style={[styles.bookMeta, { color: theme.textSecondary, marginTop: 2 }]}>{sub}</Text>}
+                        </View>
+                        <Text style={styles.metaText}>
+                          {states[c.id]?.box ? `档位 ${states[c.id].box}` : isExpanded ? '收起' : '展开'}
+                        </Text>
                       </View>
-                      <Text style={styles.metaText}>
-                        {states[c.id]?.box ? `档位 ${states[c.id].box}` : isExpanded ? '收起' : '展开'}
-                      </Text>
-                    </View>
-                    {isExpanded && (
-                      <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper, marginTop: 10, gap: 8 }]}>
-                        {c.templateType === 'poem' && Array.isArray(c.prompt.lines) && (
-                          <Text style={{ fontSize: 15, lineHeight: 24, color: theme.textPrimary }}>
-                            {(c.prompt.lines as string[]).join('\n')}
-                          </Text>
-                        )}
-                        {(() => {
-                          const extraText = String(c.answer.meaning ?? c.answer.keywordNote ?? c.answer.example ?? c.answer.answer ?? '').trim();
-                          const hasPhonetic = c.templateType === 'english' && Boolean(c.answer.pos || c.answer.phonetic);
-                          if (!extraText && hasPhonetic) return null;
-                          return (
-                            <Text style={{ fontSize: 13.5, lineHeight: 21, color: theme.textSecondary }}>
-                              {extraText || '暂无补充释义'}
+                      {isExpanded && (
+                        <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper, marginTop: 10, gap: 8 }]}>
+                          {c.templateType === 'poem' && Array.isArray(c.prompt.lines) && (
+                            <Text style={{ fontSize: 15, lineHeight: 24, color: theme.textPrimary }}>
+                              {(c.prompt.lines as string[]).join('\n')}
                             </Text>
-                          );
-                        })()}
-                        {c.templateType === 'english' && Boolean(c.answer.pos || c.answer.phonetic) && (
-                          <Text style={{ fontSize: 14, fontWeight: '500', color: theme.subjectEnglish, letterSpacing: 0.2 }}>
-                            {[c.answer.pos, c.answer.phonetic].filter(Boolean).join('  ')}
-                          </Text>
-                        )}
-                        {c.templateType === 'english' && (
-                          <TactilePressable
-                            style={[styles.btnSoft, { alignSelf: 'flex-start', height: 34, paddingHorizontal: 12, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
-                            onPress={() => void handleSpeakCard(c)}
-                          >
-                            <FlatIcon name="volume" size={14} color={theme.textPrimary} />
-                            <Text style={[styles.btnSoftText, { color: theme.textPrimary, fontSize: 12.5 }]}>朗读</Text>
-                          </TactilePressable>
-                        )}
-                      </View>
-                    )}
-                  </TactilePressable>
+                          )}
+                          {(() => {
+                            const extraText = String(c.answer.meaning ?? c.answer.keywordNote ?? c.answer.example ?? c.answer.answer ?? '').trim();
+                            const hasPhonetic = c.templateType === 'english' && Boolean(c.answer.pos || c.answer.phonetic);
+                            if (!extraText && hasPhonetic) return null;
+                            return (
+                              <Text style={{ fontSize: 13.5, lineHeight: 21, color: theme.textSecondary }}>
+                                {extraText || '暂无补充释义'}
+                              </Text>
+                            );
+                          })()}
+                          {c.templateType === 'english' && Boolean(c.answer.pos || c.answer.phonetic) && (
+                            <Text style={{ fontSize: 14, fontWeight: '500', color: theme.subjectEnglish, letterSpacing: 0.2 }}>
+                              {[c.answer.pos, c.answer.phonetic].filter(Boolean).join('  ')}
+                            </Text>
+                          )}
+                          {c.templateType === 'english' && (
+                            <TactilePressable
+                              style={[styles.btnSoft, { alignSelf: 'flex-start', height: 34, paddingHorizontal: 12, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+                              onPress={() => void handleSpeakCard(c)}
+                            >
+                              <FlatIcon name="volume" size={14} color={theme.textPrimary} />
+                              <Text style={[styles.btnSoftText, { color: theme.textPrimary, fontSize: 12.5 }]}>朗读</Text>
+                            </TactilePressable>
+                          )}
+                        </View>
+                      )}
+                    </Pressable>
+                  </View>
                 );
               })}
             </View>
