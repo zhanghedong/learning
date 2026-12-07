@@ -1237,7 +1237,7 @@ export default function TodayScreen() {
     <View style={[styles.utilityRow, isPhone && { marginBottom: 16 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
         <Image source={APP_LOGO} style={styles.brandLogo} />
-        <Text style={{ fontSize: 18, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.3 }}>Review</Text>
+        <Text style={{ fontSize: 18, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.3 }}>竹子</Text>
         {auth.session && (
           <View
             accessibilityLabel={syncing ? '同步中' : syncBadge === 'offline' ? '离线' : '已同步'}
