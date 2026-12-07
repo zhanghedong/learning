@@ -53,8 +53,13 @@ export function FloatingNav<T extends string>({
   const itemWidth = isVertical ? 74 : compact ? 86 : 118;
   const itemHeight = isVertical ? 66 : compact ? 44 : 54;
   const step = isVertical ? itemHeight : itemWidth;
-  // Sit sleek and low near the home indicator (content scrolls cleanly underneath to the screen edge)
-  const bottomOffset = compact ? Math.max(10, insets.bottom - 14) : Math.max(16, insets.bottom);
+  // Sit cleanly above home indicator on iOS, and with extra breathing room above Samsung/Android taskbar
+  const bottomOffset =
+    Platform.OS === 'android'
+      ? insets.bottom + (compact ? 18 : 28)
+      : compact
+        ? Math.max(10, insets.bottom - 14)
+        : Math.max(16, insets.bottom);
 
   const offset = useSharedValue(activeIndex * step);
 
@@ -88,8 +93,9 @@ export function FloatingNav<T extends string>({
       };
 
   const isDark = theme.bgSurface.toLowerCase().startsWith('#1') || theme.bgSurface.toLowerCase().startsWith('#2');
-  // Liquid Glass tint + subtle specular inner rim
+  // iOS uses native Liquid Glass BlurView; Android uses a crisp frosted surface to avoid dimezisBlurView white-box artifacts on landscape rails
   const glassTintOverlay = isDark ? 'rgba(26, 30, 36, 0.52)' : 'rgba(255, 254, 250, 0.58)';
+  const androidSurfaceBg = isDark ? 'rgba(30, 34, 39, 0.96)' : 'rgba(255, 253, 249, 0.96)';
   const specularRim = isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.72)';
 
   return (
@@ -102,7 +108,13 @@ export function FloatingNav<T extends string>({
       }
     >
       {/* Outer shadow wrapper (no overflow:hidden so iOS shadow renders cleanly) */}
-      <View style={[styles.dockShadow, dockSize]}>
+      <View
+        style={[
+          styles.dockShadow,
+          dockSize,
+          Platform.OS === 'android' && { backgroundColor: androidSurfaceBg },
+        ]}
+      >
         {/* Inner clipped Liquid Glass capsule */}
         <View
           style={[
@@ -111,21 +123,25 @@ export function FloatingNav<T extends string>({
             {
               padding: dockPadding,
               flexDirection: isVertical ? 'column' : 'row',
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: specularRim,
+              borderWidth: Platform.OS === 'android' ? 1 : StyleSheet.hairlineWidth,
+              borderColor: Platform.OS === 'android' ? theme.border : specularRim,
+              backgroundColor: Platform.OS === 'android' ? androidSurfaceBg : 'transparent',
             },
           ]}
         >
-          <BlurView
-            intensity={isDark ? 55 : 75}
-            tint={isDark ? 'dark' : 'light'}
-            experimentalBlurMethod="dimezisBlurView"
-            style={StyleSheet.absoluteFill}
-          />
-          <View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { backgroundColor: glassTintOverlay }]}
-          />
+          {Platform.OS === 'ios' && (
+            <>
+              <BlurView
+                intensity={isDark ? 55 : 75}
+                tint={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+              <View
+                pointerEvents="none"
+                style={[StyleSheet.absoluteFill, { backgroundColor: glassTintOverlay }]}
+              />
+            </>
+          )}
 
           {/* Sliding Active Background Pill (UI thread) */}
           <Animated.View
@@ -217,7 +233,7 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 10 },
       },
       android: {
-        elevation: 10,
+        elevation: 6,
       },
     }),
   },

@@ -1089,21 +1089,21 @@ export default function TodayScreen() {
           <View style={styles.studyCenter}>
             {card && (
               <Animated.View style={[{ width: '100%', alignItems: 'center' }, cardEnterAnimatedStyle]}>
-              <Pressable
+              <View
                 style={[styles.flashcard, { height: fixedCardHeight, padding: isPhone ? 20 : 32, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
-                onPress={handleFlipCard}
               >
-                <View style={styles.cardMetaRow}>
-                  <View style={[styles.badge, { backgroundColor: palette.bg }]}>
-                    <Text style={[styles.badgeText, { color: palette.fg }]}>{subInfo?.name ?? card.subjectId}</Text>
+                <Pressable onPress={handleFlipCard}>
+                  <View style={styles.cardMetaRow}>
+                    <View style={[styles.badge, { backgroundColor: palette.bg }]}>
+                      <Text style={[styles.badgeText, { color: palette.fg }]}>{subInfo?.name ?? card.subjectId}</Text>
+                    </View>
+                    <Text style={styles.metaText} numberOfLines={1}>
+                      {String(card.prompt.meta ?? '')}
+                    </Text>
                   </View>
-                  <Text style={styles.metaText} numberOfLines={1}>
-                    {String(card.prompt.meta ?? '')}
-                  </Text>
-                </View>
 
-                {/* Fixed-Height Prompt Zone (never shifts vertically on flip) */}
-                <View style={[styles.promptZone, card.templateType === 'poem' && styles.promptZoneCompact]}>
+                  {/* Fixed-Height Prompt Zone (never shifts vertically on flip) */}
+                  <View style={[styles.promptZone, card.templateType === 'poem' && styles.promptZoneCompact]}>
                   {card.templateType === 'word' && (
                     <>
                       <Text style={styles.promptPinyin}>{String(card.prompt.pinyin ?? '')}</Text>
@@ -1183,15 +1183,17 @@ export default function TodayScreen() {
                       )}
                     </>
                   )}
-                </View>
+                  </View>
+                </Pressable>
 
                 <View style={[styles.divider, { backgroundColor: theme.border }, !flipped && { backgroundColor: 'transparent', borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: theme.border }]} />
 
-                {/* Flex-1 Scrollable Answer Zone */}
+                {/* Flex-1 Scrollable Answer Zone (direct child of View, never blocked by parent Pressable) */}
                 <ScrollView
                   style={styles.answerZone}
                   contentContainerStyle={styles.answerZoneInner}
                   showsVerticalScrollIndicator
+                  nestedScrollEnabled
                   onScrollBeginDrag={() => durationTrackerRef.current.recordInteraction()}
                 >
                   {card.templateType === 'poem' ? (() => {
@@ -1224,6 +1226,7 @@ export default function TodayScreen() {
                               ]}
                               onPress={(e) => {
                                 e.stopPropagation?.();
+                                durationTrackerRef.current.recordInteraction();
                                 setRevealedPoemLines((prev) => ({ ...prev, [idx]: !prev[idx] }));
                               }}
                             >
@@ -1234,9 +1237,9 @@ export default function TodayScreen() {
                                     {
                                       color: theme.textPrimary,
                                       textAlign: isProse ? 'left' : 'center',
-                                      fontSize: isProse ? 20 : 23,
-                                      lineHeight: isProse ? 32 : 35,
-                                      letterSpacing: isProse ? 0.3 : 1,
+                                      fontSize: isProse ? 18 : 20,
+                                      lineHeight: isProse ? 28 : 28,
+                                      letterSpacing: isProse ? 0.3 : 0.8,
                                     },
                                   ]}
                                 >
@@ -1281,10 +1284,25 @@ export default function TodayScreen() {
                             )}
                           </View>
                         )}
+                        {!flipped && (
+                          <Pressable
+                            onPress={handleFlipCard}
+                            style={{ paddingVertical: 14, alignItems: 'center' }}
+                          >
+                            <Text style={{ fontSize: 13.5, color: theme.textMuted }}>
+                              点击此处或标题查看全部解析与评分
+                            </Text>
+                          </Pressable>
+                        )}
                       </View>
                     );
                   })() : !flipped ? (
-                    <Text style={[styles.placeholderText, { color: theme.textMuted }]}>先在脑中回忆，点击卡片核对答案</Text>
+                    <Pressable
+                      onPress={handleFlipCard}
+                      style={{ flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 160 }}
+                    >
+                      <Text style={[styles.placeholderText, { color: theme.textMuted }]}>先在脑中回忆，点击卡片核对答案</Text>
+                    </Pressable>
                   ) : card.templateType === 'word' ? (
                     <Animated.View style={[{ width: '100%', maxWidth: 560, alignItems: 'center' }, answerAnimatedStyle]}>
                       <Text style={[styles.ansHanzi, { color: theme.textPrimary }, settings.stagePreset === 'primary' && { fontSize: 64 }]}>
@@ -1356,7 +1374,7 @@ export default function TodayScreen() {
                     </Animated.View>
                   )}
                 </ScrollView>
-              </Pressable>
+              </View>
               </Animated.View>
             )}
           </View>
@@ -2606,8 +2624,10 @@ const styles = StyleSheet.create({
   },
   exampleText: { fontSize: 15.5, color: colors.textSecondary, lineHeight: 24 },
   poemLineBox: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 14,
     backgroundColor: colors.bgPaper,
     borderRadius: radii.sm,
     borderWidth: 1,
