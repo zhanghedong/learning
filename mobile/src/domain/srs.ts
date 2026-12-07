@@ -114,8 +114,7 @@ export function buildDailyQueue(
 ): { queue: LocalCard[]; doneToday: number; newLearnedToday: number; dueTotal: number } {
   const activeCards = cards.filter((c) => !c.archived);
   const enabledSet = new Set(settings.enabledTextbooks);
-  const noneEnabled = enabledSet.has('__none__');
-  const allEnabled = !noneEnabled && enabledSet.size === 0;
+  const noneEnabled = enabledSet.has('__none__') || enabledSet.size === 0;
 
   let doneToday = 0;
   let newLearnedToday = 0;
@@ -136,7 +135,7 @@ export function buildDailyQueue(
       if (st.lastReviewedOn !== today && st.dueOn <= today) {
         dueCards.push({ card, dueOn: st.dueOn });
       }
-    } else if (allEnabled || enabledSet.has(card.textbookId)) {
+    } else if (!noneEnabled && enabledSet.has(card.textbookId)) {
       const list = newBySubject.get(card.subjectId) ?? [];
       list.push(card);
       newBySubject.set(card.subjectId, list);
