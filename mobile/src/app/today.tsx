@@ -87,11 +87,9 @@ function getTimeGreeting(date = new Date()): string {
 
 function formatRoundEstimate(totalCards: number, perDay: number): string {
   if (totalCards <= 0) return '暂未开启教材';
-  if (perDay <= 0) return '暂不加入新卡';
+  if (perDay <= 0) return '暂不加新卡';
   const days = Math.ceil(totalCards / perDay);
-  if (days <= 1) return '约 1 天';
-  if (days < 60) return `约 ${days} 天`;
-  return `约 ${days} 天（${(days / 30).toFixed(1)} 个月）`;
+  return `约 ${Math.max(1, days)} 天`;
 }
 
 function parseKeywordNotes(raw: string): {
@@ -1852,21 +1850,29 @@ export default function TodayScreen() {
               }}
             >
               <View style={{ flex: 1, gap: 3 }}>
-                <Text style={{ fontSize: 12.5, color: theme.textSecondary, fontWeight: '500' }}>过完一轮约</Text>
-                <Text style={{ fontSize: 20, fontWeight: '700', color: theme.subjectChinese, fontVariant: ['tabular-nums'] }}>
+                <Text style={{ fontSize: 12.5, color: theme.textSecondary, fontWeight: '500' }}>过完一轮</Text>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{ fontSize: 20, fontWeight: '700', color: theme.subjectChinese, fontVariant: ['tabular-nums'] }}
+                >
                   {formatRoundEstimate(enabledTotalCards, draftNewLimit)}
                 </Text>
-                <Text style={{ fontSize: 12, color: theme.textMuted }}>
+                <Text numberOfLines={1} style={{ fontSize: 12, color: theme.textMuted }}>
                   共 {enabledTotalCards} 张 · 未学 {unlearnedAvailableCount}
                 </Text>
               </View>
               <View style={{ width: 1, height: 42, backgroundColor: theme.border, marginHorizontal: 14 }} />
               <View style={{ flex: 1, gap: 3 }}>
                 <Text style={{ fontSize: 12.5, color: theme.textSecondary, fontWeight: '500' }}>每日预计用时</Text>
-                <Text style={{ fontSize: 20, fontWeight: '700', color: theme.textPrimary, fontVariant: ['tabular-nums'] }}>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{ fontSize: 20, fontWeight: '700', color: theme.textPrimary, fontVariant: ['tabular-nums'] }}
+                >
                   约 {Math.max(3, Math.round(draftDailyLimit / 3))} 分钟
                 </Text>
-                <Text style={{ fontSize: 12, color: theme.textMuted }}>
+                <Text numberOfLines={1} style={{ fontSize: 12, color: theme.textMuted }}>
                   上限 {draftDailyLimit} 张 · 新卡 {draftNewLimit}
                 </Text>
               </View>
