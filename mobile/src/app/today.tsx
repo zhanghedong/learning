@@ -56,7 +56,8 @@ import {
 } from '../domain/srs';
 import { learningStore } from '../storage/database';
 import type { LocalTextbookRow } from '../storage/learningDb';
-import { colors, getLayoutMode, getSubjectPalette, getThemeColors, radii, spacing, type ThemeMode } from '../theme/tokens';
+import { colors, getLayoutMode, getSubjectPalette, radii, spacing } from '../theme/tokens';
+import { useTheme } from '../theme/ThemeProvider';
 import { triggerHaptic } from '../utils/haptics';
 import { speakSafe } from '../utils/tts';
 
@@ -179,8 +180,7 @@ export default function TodayScreen() {
   const isPhone = layout === 'phone';
 
   const [tab, setTab] = useState<MainTab>('today');
-  const [themeMode, setThemeMode] = useState<ThemeMode>('light');
-  const theme = getThemeColors(themeMode);
+  const { themeMode, theme, toggleTheme } = useTheme();
   const [stageFilter, setStageFilter] = useState<StageFilter>('all');
   const [selectedBookId, setSelectedBookId] = useState<string>('');
 
@@ -1279,7 +1279,7 @@ export default function TodayScreen() {
             styles.utilIconBtn,
             { backgroundColor: theme.bgSurface },
           ]}
-          onPress={() => setThemeMode((m) => (m === 'light' ? 'dark' : 'light'))}
+          onPress={toggleTheme}
         >
           <FlatIcon name={themeMode === 'light' ? 'moon' : 'sun'} size={18} color={theme.textPrimary} />
         </TactilePressable>
