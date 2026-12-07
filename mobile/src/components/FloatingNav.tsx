@@ -151,7 +151,7 @@ export function FloatingNav<T extends string>({
                 key={item.key}
                 pressScale={0.94}
                 pressOpacity={0.86}
-                haptic="selection"
+                haptic="none"
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
                 onPress={() => onSelect(item.key)}

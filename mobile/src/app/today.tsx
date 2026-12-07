@@ -1238,18 +1238,6 @@ export default function TodayScreen() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
         <Image source={APP_LOGO} style={styles.brandLogo} />
         <Text style={{ fontSize: 18, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.3 }}>竹简</Text>
-        {auth.session && (
-          <View
-            accessibilityLabel={syncing ? '同步中' : syncBadge === 'offline' ? '离线' : '已同步'}
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: 4,
-              backgroundColor: syncBadge === 'offline' ? theme.stateFuzzy : theme.stateGood,
-              opacity: syncing ? 0.45 : 1,
-            }}
-          />
-        )}
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -1819,163 +1807,279 @@ export default function TodayScreen() {
       >
         <View style={styles.modalMask}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setGoalModalOpen(false)} />
-          <View style={[styles.cardBox, { width: '100%', maxWidth: 480, backgroundColor: theme.bgSurface, borderColor: theme.border, gap: 16 }]}>
+          <View
+            style={[
+              styles.cardBox,
+              {
+                width: '100%',
+                maxWidth: 440,
+                backgroundColor: theme.bgSurface,
+                borderColor: theme.border,
+                borderWidth: themeMode === 'dark' ? 1 : 0,
+                padding: 22,
+                gap: 18,
+              },
+            ]}
+          >
+            {/* Header */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginBottom: 0 }]}>每日学习卡片设置</Text>
-              <TactilePressable onPress={() => setGoalModalOpen(false)} hitSlop={8}>
-                <FlatIcon name="close" size={20} color={theme.textSecondary} />
+              <Text style={{ fontSize: 20, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.3 }}>每日目标</Text>
+              <TactilePressable
+                accessibilityLabel="关闭"
+                onPress={() => setGoalModalOpen(false)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 16,
+                  backgroundColor: theme.bgSubtle,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <FlatIcon name="close" size={16} color={theme.textSecondary} />
               </TactilePressable>
             </View>
 
-            {/* Live Round Estimate Summary */}
-            <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderColor: theme.border, gap: 6 }]}>
-              <Text style={{ fontSize: 15.5, fontWeight: '700', color: theme.textPrimary }}>
-                当前已选教材共 {enabledTotalCards} 张卡（未学 {unlearnedAvailableCount} 张）
-              </Text>
-              <Text style={{ fontSize: 15, color: theme.subjectChinese, fontWeight: '600' }}>
-                按每日 {draftNewLimit} 张新卡：预计 {formatRoundEstimate(enabledTotalCards, draftNewLimit)}过完整一轮
-              </Text>
-              {unlearnedAvailableCount > 0 && unlearnedAvailableCount < enabledTotalCards && (
-                <Text style={{ fontSize: 14, color: theme.textSecondary }}>
-                  学完剩余未学新卡：还需 {formatRoundEstimate(unlearnedAvailableCount, draftNewLimit)}
+            {/* Compact 2-Column Live Estimate */}
+            <View
+              style={{
+                flexDirection: 'row',
+                backgroundColor: theme.bgPaper,
+                borderRadius: radii.lg,
+                paddingVertical: 14,
+                paddingHorizontal: 16,
+                alignItems: 'center',
+              }}
+            >
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ fontSize: 12.5, color: theme.textSecondary, fontWeight: '500' }}>过完一轮约</Text>
+                <Text style={{ fontSize: 20, fontWeight: '700', color: theme.subjectChinese, fontVariant: ['tabular-nums'] }}>
+                  {formatRoundEstimate(enabledTotalCards, draftNewLimit)}
                 </Text>
-              )}
-              <Text style={{ fontSize: 14, color: theme.textSecondary }}>
-                每日预计学习时长：约 {Math.max(3, Math.round(draftDailyLimit / 3))} 分钟（总上限 {draftDailyLimit} 张）
-              </Text>
-            </View>
-
-            {/* Daily Total Limit */}
-            <View style={{ gap: 8 }}>
-              <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>
-                每日总学习上限（到期复习 + 新卡）
-              </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <TactilePressable
-                  style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
-                  onPress={() => {
-                    const next = Math.max(5, draftDailyLimit - 5);
-                    setDraftDailyLimit(next);
-                    if (draftNewLimit > next) setDraftNewLimit(next);
-                  }}
-                >
-                  <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>-5</Text>
-                </TactilePressable>
-                <TextInput
-                  value={String(draftDailyLimit)}
-                  onChangeText={(v) => {
-                    const n = parseInt(v.replace(/[^0-9]/g, ''), 10);
-                    if (!Number.isNaN(n)) {
-                      const c = Math.min(200, Math.max(1, n));
-                      setDraftDailyLimit(c);
-                      if (draftNewLimit > c) setDraftNewLimit(c);
-                    } else if (v === '') {
-                      setDraftDailyLimit(0);
-                    }
-                  }}
-                  keyboardType="number-pad"
-                  style={[styles.input, { flex: 1, textAlign: 'center', fontWeight: '700', fontSize: 18, backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
-                />
-                <TactilePressable
-                  style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
-                  onPress={() => setDraftDailyLimit(Math.min(200, draftDailyLimit + 5))}
-                >
-                  <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>+5</Text>
-                </TactilePressable>
+                <Text style={{ fontSize: 12, color: theme.textMuted }}>
+                  共 {enabledTotalCards} 张 · 未学 {unlearnedAvailableCount}
+                </Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                {[15, 25, 40, 60, 100].map((v) => {
-                  const active = draftDailyLimit === v;
-                  return (
-                    <TactilePressable
-                      key={v}
-                      onPress={() => {
-                        setDraftDailyLimit(v);
-                        if (draftNewLimit > v) setDraftNewLimit(v);
-                      }}
-                      style={[
-                        styles.stagePill,
-                        { backgroundColor: active ? theme.subjectChinese : theme.bgSubtle, borderColor: active ? theme.subjectChinese : theme.border },
-                      ]}
-                    >
-                      <Text style={[styles.stagePillText, { color: active ? '#FFFFFF' : theme.textPrimary }]}>{v} 张</Text>
-                    </TactilePressable>
-                  );
-                })}
+              <View style={{ width: 1, height: 42, backgroundColor: theme.border, marginHorizontal: 14 }} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ fontSize: 12.5, color: theme.textSecondary, fontWeight: '500' }}>每日预计用时</Text>
+                <Text style={{ fontSize: 20, fontWeight: '700', color: theme.textPrimary, fontVariant: ['tabular-nums'] }}>
+                  约 {Math.max(3, Math.round(draftDailyLimit / 3))} 分钟
+                </Text>
+                <Text style={{ fontSize: 12, color: theme.textMuted }}>
+                  上限 {draftDailyLimit} 张 · 新卡 {draftNewLimit}
+                </Text>
               </View>
             </View>
 
-            {/* Daily New Limit */}
-            <View style={{ gap: 8 }}>
-              <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>
-                每日新卡上限（决定过一轮的速度）
-              </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <TactilePressable
-                  style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
-                  onPress={() => setDraftNewLimit(Math.max(0, draftNewLimit - 5))}
-                >
-                  <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>-5</Text>
-                </TactilePressable>
-                <TextInput
-                  value={String(draftNewLimit)}
-                  onChangeText={(v) => {
-                    const n = parseInt(v.replace(/[^0-9]/g, ''), 10);
-                    if (!Number.isNaN(n)) {
-                      const c = Math.min(100, Math.min(Math.max(1, draftDailyLimit), Math.max(0, n)));
-                      setDraftNewLimit(c);
-                    } else if (v === '') {
-                      setDraftNewLimit(0);
-                    }
-                  }}
-                  keyboardType="number-pad"
-                  style={[styles.input, { flex: 1, textAlign: 'center', fontWeight: '700', fontSize: 18, backgroundColor: theme.bgPaper, borderColor: theme.borderStrong, color: theme.textPrimary }]}
-                />
-                <TactilePressable
-                  style={[styles.btnSoft, { backgroundColor: theme.bgSubtle, borderColor: theme.border, paddingHorizontal: 16 }]}
-                  onPress={() => {
-                    const next = Math.min(100, draftNewLimit + 5);
-                    setDraftNewLimit(next);
-                    if (next > draftDailyLimit) setDraftDailyLimit(Math.min(200, next));
-                  }}
-                >
-                  <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>+5</Text>
-                </TactilePressable>
+            {/* One-tap Pace Presets */}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[
+                { label: '轻松', daily: 15, fresh: 5 },
+                { label: '标准', daily: 25, fresh: 10 },
+                { label: '冲刺', daily: 40, fresh: 15 },
+              ].map((preset) => {
+                const active = draftDailyLimit === preset.daily && draftNewLimit === preset.fresh;
+                return (
+                  <TactilePressable
+                    key={preset.label}
+                    onPress={() => {
+                      setDraftDailyLimit(preset.daily);
+                      setDraftNewLimit(preset.fresh);
+                    }}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 10,
+                      borderRadius: radii.md,
+                      alignItems: 'center',
+                      gap: 2,
+                      backgroundColor: active ? theme.subjectChinese : theme.bgSubtle,
+                      borderWidth: 1,
+                      borderColor: active ? theme.subjectChinese : theme.border,
+                    }}
+                  >
+                    <Text style={{ fontSize: 14.5, fontWeight: '700', color: active ? '#FFFFFF' : theme.textPrimary }}>
+                      {preset.label}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: active ? 'rgba(255,255,255,0.82)' : theme.textSecondary, fontVariant: ['tabular-nums'] }}>
+                      {preset.daily}卡 / {preset.fresh}新
+                    </Text>
+                  </TactilePressable>
+                );
+              })}
+            </View>
+
+            {/* Clean Stepper Rows */}
+            <View
+              style={{
+                backgroundColor: theme.bgPaper,
+                borderRadius: radii.lg,
+                paddingHorizontal: 16,
+              }}
+            >
+              {/* Row 1: Daily Total Limit */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 13 }}>
+                <View style={{ gap: 2, flex: 1, paddingRight: 12 }}>
+                  <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>每日总上限</Text>
+                  <Text style={{ fontSize: 12.5, color: theme.textMuted }}>到期复习 + 新卡</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <TactilePressable
+                    accessibilityLabel="减少每日总上限"
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      backgroundColor: theme.bgSurface,
+                      borderWidth: 1,
+                      borderColor: theme.border,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    onPress={() => {
+                      const next = Math.max(5, draftDailyLimit - 5);
+                      setDraftDailyLimit(next);
+                      if (draftNewLimit > next) setDraftNewLimit(next);
+                    }}
+                  >
+                    <Text style={{ fontSize: 18, fontWeight: '600', color: theme.textPrimary, lineHeight: 20 }}>−</Text>
+                  </TactilePressable>
+                  <TextInput
+                    accessibilityLabel="每日总上限数值"
+                    value={String(draftDailyLimit)}
+                    onChangeText={(v) => {
+                      const n = parseInt(v.replace(/[^0-9]/g, ''), 10);
+                      if (!Number.isNaN(n)) {
+                        const c = Math.min(200, Math.max(1, n));
+                        setDraftDailyLimit(c);
+                        if (draftNewLimit > c) setDraftNewLimit(c);
+                      } else if (v === '') {
+                        setDraftDailyLimit(0);
+                      }
+                    }}
+                    keyboardType="number-pad"
+                    style={{
+                      width: 56,
+                      height: 36,
+                      borderRadius: radii.sm,
+                      backgroundColor: theme.bgSurface,
+                      borderWidth: 1,
+                      borderColor: theme.border,
+                      textAlign: 'center',
+                      fontSize: 16,
+                      fontWeight: '700',
+                      color: theme.textPrimary,
+                      fontVariant: ['tabular-nums'],
+                    }}
+                  />
+                  <TactilePressable
+                    accessibilityLabel="增加每日总上限"
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      backgroundColor: theme.bgSurface,
+                      borderWidth: 1,
+                      borderColor: theme.border,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    onPress={() => setDraftDailyLimit(Math.min(200, draftDailyLimit + 5))}
+                  >
+                    <Text style={{ fontSize: 18, fontWeight: '600', color: theme.textPrimary, lineHeight: 20 }}>+</Text>
+                  </TactilePressable>
+                </View>
               </View>
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                {[5, 10, 15, 20, 30].map((v) => {
-                  const active = draftNewLimit === v;
-                  return (
-                    <TactilePressable
-                      key={v}
-                      onPress={() => {
-                        setDraftNewLimit(v);
-                        if (v > draftDailyLimit) setDraftDailyLimit(Math.min(200, v));
-                      }}
-                      style={[
-                        styles.stagePill,
-                        { backgroundColor: active ? theme.subjectChinese : theme.bgSubtle, borderColor: active ? theme.subjectChinese : theme.border },
-                      ]}
-                    >
-                      <Text style={[styles.stagePillText, { color: active ? '#FFFFFF' : theme.textPrimary }]}>{v} 张</Text>
-                    </TactilePressable>
-                  );
-                })}
+
+              <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
+
+              {/* Row 2: Daily New Limit */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 13 }}>
+                <View style={{ gap: 2, flex: 1, paddingRight: 12 }}>
+                  <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>每日新卡</Text>
+                  <Text style={{ fontSize: 12.5, color: theme.textMuted }}>决定过一轮的速度</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <TactilePressable
+                    accessibilityLabel="减少每日新卡"
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      backgroundColor: theme.bgSurface,
+                      borderWidth: 1,
+                      borderColor: theme.border,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    onPress={() => setDraftNewLimit(Math.max(0, draftNewLimit - 5))}
+                  >
+                    <Text style={{ fontSize: 18, fontWeight: '600', color: theme.textPrimary, lineHeight: 20 }}>−</Text>
+                  </TactilePressable>
+                  <TextInput
+                    accessibilityLabel="每日新卡数值"
+                    value={String(draftNewLimit)}
+                    onChangeText={(v) => {
+                      const n = parseInt(v.replace(/[^0-9]/g, ''), 10);
+                      if (!Number.isNaN(n)) {
+                        const c = Math.min(100, Math.min(Math.max(1, draftDailyLimit), Math.max(0, n)));
+                        setDraftNewLimit(c);
+                      } else if (v === '') {
+                        setDraftNewLimit(0);
+                      }
+                    }}
+                    keyboardType="number-pad"
+                    style={{
+                      width: 56,
+                      height: 36,
+                      borderRadius: radii.sm,
+                      backgroundColor: theme.bgSurface,
+                      borderWidth: 1,
+                      borderColor: theme.border,
+                      textAlign: 'center',
+                      fontSize: 16,
+                      fontWeight: '700',
+                      color: theme.textPrimary,
+                      fontVariant: ['tabular-nums'],
+                    }}
+                  />
+                  <TactilePressable
+                    accessibilityLabel="增加每日新卡"
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      backgroundColor: theme.bgSurface,
+                      borderWidth: 1,
+                      borderColor: theme.border,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    onPress={() => {
+                      const next = Math.min(100, draftNewLimit + 5);
+                      setDraftNewLimit(next);
+                      if (next > draftDailyLimit) setDraftDailyLimit(Math.min(200, next));
+                    }}
+                  >
+                    <Text style={{ fontSize: 18, fontWeight: '600', color: theme.textPrimary, lineHeight: 20 }}>+</Text>
+                  </TactilePressable>
+                </View>
               </View>
             </View>
 
-            <View style={{ flexDirection: 'row', gap: 12, marginTop: 4 }}>
+            {/* Footer Actions */}
+            <View style={{ flexDirection: 'row', gap: 12 }}>
               <TactilePressable
-                style={[styles.heroActionBtn, { flex: 1, minWidth: 0, backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
+                style={[styles.heroActionBtn, { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
                 onPress={() => setGoalModalOpen(false)}
               >
                 <Text style={[styles.heroActionText, { color: theme.textPrimary }]}>取消</Text>
               </TactilePressable>
               <TactilePressable
-                style={[styles.heroActionBtn, { flex: 1, minWidth: 0, backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]}
+                style={[styles.heroActionBtn, { flex: 1, minWidth: 0, height: 48, backgroundColor: theme.subjectChinese, borderColor: theme.subjectChinese }]}
                 onPress={() => void handleSaveDailyGoal()}
               >
-                <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>保存并生效</Text>
+                <Text style={[styles.heroActionText, { color: '#FFFFFF' }]}>保存</Text>
               </TactilePressable>
             </View>
           </View>
