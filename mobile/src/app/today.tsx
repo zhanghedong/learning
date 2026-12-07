@@ -59,6 +59,12 @@ import {
   type LocalCard,
   type ReviewRating,
 } from '../domain/srs';
+import {
+  CardDurationTracker,
+  formatStudyDuration,
+  getRatingLockState,
+  nextRapidStreak,
+} from '../domain/studyTimer';
 import { learningStore } from '../storage/database';
 import type { LocalTextbookRow } from '../storage/learningDb';
 import { colors, getLayoutMode, getSubjectPalette, radii, spacing } from '../theme/tokens';
@@ -197,6 +203,12 @@ export default function TodayScreen() {
   const [rewardsData, setRewardsData] = useState<RewardSummaryResponse | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackNote, setFeedbackNote] = useState('');
+  const [todayDurationMs, setTodayDurationMs] = useState(0);
+  const durationTrackerRef = useRef(new CardDurationTracker());
+  const rapidStreakRef = useRef(0);
+  const [ratingLocked, setRatingLocked] = useState(false);
+  const [brakeHint, setBrakeHint] = useState(false);
+  const ratingUnlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [autoSpeak, setAutoSpeak] = useState(true);
 
   useEffect(() => {
@@ -343,6 +355,9 @@ export default function TodayScreen() {
       if (remoteState.latestSeq > newSeq) newSeq = remoteState.latestSeq;
       await learningStore.applySyncOutcomes(outcomes, remoteState.states, newSeq, remoteState.settings);
       syncSeqRef.current = newSeq;
+      if (typeof remoteState.todayDurationMs === 'number') {
+        setTodayDurationMs(remoteState.todayDurationMs);
+      }
 
       // 3. Fetch catalog and download updated textbooks whole-book atomically
       const catalog = await fetchLearningCatalog(base, token);
@@ -569,7 +584,15 @@ export default function TodayScreen() {
 
   const handleRate = useCallback(async (rating: ReviewRating) => {
     const card = sessionCards[sessionIndex];
-    if (!card) return;
+    if (!card || ratingLocked) return;
+    if (ratingUnlockTimerRef.current) {
+      clearTimeout(ratingUnlockTimerRef.current);
+      ratingUnlockTimerRef.current = null;
+    }
+    setRatingLocked(false);
+    setBrakeHint(false);
+    const durationMs = durationTrackerRef.current.finish();
+    rapidStreakRef.current = nextRapidStreak(rapidStreakRef.current, durationMs, rating);
     triggerHaptic(rating === 'forgot' ? 'medium' : 'light');
     if (!isReinforce) {
       if (card.id.startsWith('demo_')) {
@@ -590,9 +613,12 @@ export default function TodayScreen() {
           },
         }));
       } else {
-        const { updatedState } = await learningStore.recordOfflineReview(card.id, rating, today);
+        const { updatedState } = await learningStore.recordOfflineReview(card.id, rating, today, durationMs);
         setStates((prev) => ({ ...prev, [card.id]: updatedState }));
         setPendingOutbox((c) => c + 1);
+      }
+      if (durationMs > 0) {
+        setTodayDurationMs((d) => d + durationMs);
       }
       if (rating === 'forgot') {
         setForgotCards((prev) => [...prev, card]);
@@ -607,7 +633,7 @@ export default function TodayScreen() {
       triggerHaptic('success');
       setSessionDone(true);
     }
-  }, [sessionCards, sessionIndex, isReinforce, today, states]);
+  }, [sessionCards, sessionIndex, isReinforce, today, states, ratingLocked]);
 
   // Phase 3: External keyboard shortcuts on Pad / Web (Space = flip, 1/2/3 = forgot/fuzzy/good)
   useEffect(() => {
@@ -707,7 +733,10 @@ export default function TodayScreen() {
   const triggerSpeakEnglish = useCallback((word: string, manual = false) => {
     const clean = word.trim();
     if (!clean) return;
-    if (manual) triggerHaptic('selection');
+    if (manual) {
+      durationTrackerRef.current.recordInteraction();
+      triggerHaptic('selection');
+    }
     if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
     setIsSpeakingWord(true);
     speakPulse.set(
@@ -760,12 +789,73 @@ export default function TodayScreen() {
     }
   }, [studying, sessionDone, flipped, sessionIndex, cardFlipScale, answerOpacity, answerY]);
 
+  // Start/reset authentic per-card duration tracker on card transitions
+  useEffect(() => {
+    if (!studying || sessionDone) {
+      durationTrackerRef.current.reset();
+      rapidStreakRef.current = 0;
+      setRatingLocked(false);
+      setBrakeHint(false);
+      if (ratingUnlockTimerRef.current) {
+        clearTimeout(ratingUnlockTimerRef.current);
+        ratingUnlockTimerRef.current = null;
+      }
+      return;
+    }
+    const cur = sessionCards[sessionIndex];
+    if (cur) {
+      durationTrackerRef.current.start(cur.templateType);
+    }
+  }, [studying, sessionDone, sessionIndex, sessionCards]);
+
+  // Pause duration tracker when app leaves foreground or feedback modal opens
+  useEffect(() => {
+    if (!studying || sessionDone) return;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') {
+        durationTrackerRef.current.pause();
+      } else if (!feedbackOpen) {
+        durationTrackerRef.current.resume();
+      }
+    });
+    return () => sub.remove();
+  }, [studying, sessionDone, feedbackOpen]);
+
+  useEffect(() => {
+    if (!studying || sessionDone) return;
+    if (feedbackOpen) {
+      durationTrackerRef.current.pause();
+    } else {
+      durationTrackerRef.current.resume();
+    }
+  }, [studying, sessionDone, feedbackOpen]);
+
   const handleFlipCard = useCallback(() => {
     if (!flipped) {
+      durationTrackerRef.current.recordInteraction();
       triggerHaptic('light');
+      const cur = sessionCards[sessionIndex];
+      const prevBox = cur ? (states[cur.id]?.box ?? 0) : 0;
+      const { lockMs, brakeActive } = getRatingLockState(prevBox, rapidStreakRef.current);
+      if (ratingUnlockTimerRef.current) {
+        clearTimeout(ratingUnlockTimerRef.current);
+        ratingUnlockTimerRef.current = null;
+      }
+      if (lockMs > 0) {
+        setRatingLocked(true);
+        setBrakeHint(brakeActive);
+        ratingUnlockTimerRef.current = setTimeout(() => {
+          setRatingLocked(false);
+          setBrakeHint(false);
+          ratingUnlockTimerRef.current = null;
+        }, lockMs);
+      } else {
+        setRatingLocked(false);
+        setBrakeHint(false);
+      }
       setFlipped(true);
     }
-  }, [flipped]);
+  }, [flipped, sessionCards, sessionIndex, states]);
 
   // Auto-speak English word when flipping to reveal answer on 汉译英 cards (controlled by global autoSpeak toggle)
   useEffect(() => {
@@ -1102,6 +1192,7 @@ export default function TodayScreen() {
                   style={styles.answerZone}
                   contentContainerStyle={styles.answerZoneInner}
                   showsVerticalScrollIndicator
+                  onScrollBeginDrag={() => durationTrackerRef.current.recordInteraction()}
                 >
                   {card.templateType === 'poem' ? (() => {
                     const lines = Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]) : [];
@@ -1270,26 +1361,36 @@ export default function TodayScreen() {
             )}
           </View>
 
+          {/* Gentle rapid-tap brake notice (only shown when triggered by 3+ consecutive rapid taps) */}
+          {flipped && brakeHint && ratingLocked && (
+            <Text style={{ textAlign: 'center', fontSize: 13, fontWeight: '600', color: theme.stateFuzzy, marginBottom: 6 }}>
+              节奏有点快哦，认真在脑中回忆一下～
+            </Text>
+          )}
+
           {/* Fixed 68px Bottom Action Bar (Zero Jump; rating buttons appear after flipping) */}
           <View style={styles.studyActions}>
             {flipped && (
               <>
                 <TactilePressable
-                  style={[styles.rateBtn, { backgroundColor: theme.stateForgotBg }]}
+                  disabled={ratingLocked}
+                  style={[styles.rateBtn, { backgroundColor: theme.stateForgotBg }, ratingLocked && { opacity: 0.45 }]}
                   onPress={() => void handleRate('forgot')}
                 >
                   <Text style={[styles.rateMain, { color: theme.stateForgot }]}>忘了</Text>
                   <Text style={[styles.rateSub, { color: theme.stateForgot, opacity: 0.78 }]}>{ratingSubs.forgot}</Text>
                 </TactilePressable>
                 <TactilePressable
-                  style={[styles.rateBtn, { backgroundColor: theme.stateFuzzyBg }]}
+                  disabled={ratingLocked}
+                  style={[styles.rateBtn, { backgroundColor: theme.stateFuzzyBg }, ratingLocked && { opacity: 0.45 }]}
                   onPress={() => void handleRate('fuzzy')}
                 >
                   <Text style={[styles.rateMain, { color: theme.stateFuzzy }]}>模糊</Text>
                   <Text style={[styles.rateSub, { color: theme.stateFuzzy, opacity: 0.78 }]}>{ratingSubs.fuzzy}</Text>
                 </TactilePressable>
                 <TactilePressable
-                  style={[styles.rateBtn, { backgroundColor: theme.subjectChinese }]}
+                  disabled={ratingLocked}
+                  style={[styles.rateBtn, { backgroundColor: theme.subjectChinese }, ratingLocked && { opacity: 0.45 }]}
                   onPress={() => void handleRate('good')}
                 >
                   <Text style={[styles.rateMain, { color: '#FFFFFF' }]}>记得</Text>
@@ -1589,7 +1690,7 @@ export default function TodayScreen() {
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }}>今日复习</Text>
                       <Text style={{ fontSize: 13.5, fontWeight: '600', color: theme.textSecondary, fontVariant: ['tabular-nums'] }}>
-                        {queueInfo.doneToday} / {todayTotalPlan} 张
+                        {queueInfo.doneToday} / {todayTotalPlan} 张{todayDurationMs > 0 ? ` · 已专注 ${formatStudyDuration(todayDurationMs)}` : ''}
                       </Text>
                     </View>
                     <View style={[styles.progressTrack, { height: 6, backgroundColor: theme.bgSubtle }]}>

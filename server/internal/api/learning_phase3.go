@@ -17,11 +17,13 @@ func (s *Server) phase3Routes(mux *http.ServeMux) {
 }
 
 type WeeklyDayStat struct {
-	Date   string `json:"date"`
-	Total  int    `json:"total"`
-	Forgot int    `json:"forgot"`
-	Fuzzy  int    `json:"fuzzy"`
-	Good   int    `json:"good"`
+	Date       string `json:"date"`
+	Total      int    `json:"total"`
+	Forgot     int    `json:"forgot"`
+	Fuzzy      int    `json:"fuzzy"`
+	Good       int    `json:"good"`
+	DurationMs int64  `json:"durationMs"`
+	RapidGood  int    `json:"rapidGood"`
 }
 
 type WeakCardStat struct {
@@ -42,8 +44,8 @@ func (s *Server) adminWeeklyReport(w http.ResponseWriter, r *http.Request) error
 		err := s.db.QueryRowContext(r.Context(), `SELECT id FROM users WHERE role='student' ORDER BY created_at ASC LIMIT 1`).Scan(&userID)
 		if err != nil {
 			return send(w, 200, map[string]any{
-				"daysReviewed": 0, "totalReviews": 0, "daily": []WeeklyDayStat{},
-				"boxDistribution": map[string]int{}, "weakCards": []WeakCardStat{},
+				"daysReviewed": 0, "totalReviews": 0, "totalDurationMs": 0, "avgCardMs": 0, "rapidGoodCount": 0,
+				"daily": []WeeklyDayStat{}, "boxDistribution": map[string]int{}, "weakCards": []WeakCardStat{},
 			})
 		}
 	}
@@ -59,7 +61,10 @@ func (s *Server) adminWeeklyReport(w http.ResponseWriter, r *http.Request) error
 		       COUNT(*) AS total,
 		       SUM(CASE WHEN rating='forgot' THEN 1 ELSE 0 END) AS forgot_cnt,
 		       SUM(CASE WHEN rating='fuzzy' THEN 1 ELSE 0 END) AS fuzzy_cnt,
-		       SUM(CASE WHEN rating='good' THEN 1 ELSE 0 END) AS good_cnt
+		       SUM(CASE WHEN rating='good' THEN 1 ELSE 0 END) AS good_cnt,
+		       COALESCE(SUM(duration_ms), 0) AS duration_ms,
+		       SUM(CASE WHEN duration_ms > 0 AND duration_ms < 1500 AND rating='good' AND base_state_version=0 THEN 1 ELSE 0 END) AS rapid_good,
+		       SUM(CASE WHEN duration_ms > 0 THEN 1 ELSE 0 END) AS timed_cnt
 		FROM learning_review_events
 		WHERE user_id=? AND outcome='applied' AND reviewed_on>=? AND reviewed_on<=?
 		GROUP BY reviewed_on
@@ -72,14 +77,25 @@ func (s *Server) adminWeeklyReport(w http.ResponseWriter, r *http.Request) error
 	dayMap := map[string]WeeklyDayStat{}
 	daysReviewed := 0
 	totalReviews := 0
+	var totalDurationMs int64
+	rapidGoodCount := 0
+	timedReviews := 0
 	for dRows.Next() {
 		var st WeeklyDayStat
-		if err := dRows.Scan(&st.Date, &st.Total, &st.Forgot, &st.Fuzzy, &st.Good); err != nil {
+		var timedCnt int
+		if err := dRows.Scan(&st.Date, &st.Total, &st.Forgot, &st.Fuzzy, &st.Good, &st.DurationMs, &st.RapidGood, &timedCnt); err != nil {
 			return err
 		}
 		dayMap[st.Date] = st
 		daysReviewed++
 		totalReviews += st.Total
+		totalDurationMs += st.DurationMs
+		rapidGoodCount += st.RapidGood
+		timedReviews += timedCnt
+	}
+	avgCardMs := int64(0)
+	if timedReviews > 0 {
+		avgCardMs = totalDurationMs / int64(timedReviews)
 	}
 	daily := make([]WeeklyDayStat, 0, 7)
 	for i := 6; i >= 0; i-- {
@@ -143,6 +159,9 @@ func (s *Server) adminWeeklyReport(w http.ResponseWriter, r *http.Request) error
 		"endDate":         endDate,
 		"daysReviewed":    daysReviewed,
 		"totalReviews":    totalReviews,
+		"totalDurationMs": totalDurationMs,
+		"avgCardMs":       avgCardMs,
+		"rapidGoodCount":  rapidGoodCount,
 		"pointsBalance":   bal,
 		"daily":           daily,
 		"boxDistribution": boxDist,

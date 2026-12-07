@@ -277,10 +277,11 @@ export function createLearningStore(getDb: () => Promise<SQLite.SQLiteDatabase>)
      * Atomic offline review commit:
      * Saves outbox event + optimistically updates learning_card_states in ONE exclusive SQLite transaction.
      */
-    async recordOfflineReview(cardId: string, rating: ReviewRating, reviewedOn: string): Promise<{ event: ReviewEventPayload; updatedState: CardState }> {
+    async recordOfflineReview(cardId: string, rating: ReviewRating, reviewedOn: string, durationMs = 0): Promise<{ event: ReviewEventPayload; updatedState: CardState }> {
       const db = await getDb();
       const now = new Date().toISOString();
       const eventId = makeEventId();
+      const safeDurationMs = Math.max(0, Math.round(durationMs));
       let payload!: ReviewEventPayload;
       let updatedState!: CardState;
 
@@ -291,7 +292,7 @@ export function createLearningStore(getDb: () => Promise<SQLite.SQLiteDatabase>)
         const firstLearned = cur?.first_learned_on || reviewedOn;
         const { nextBox, dueOn } = advanceSchedule(curBox, rating, reviewedOn);
 
-        payload = { eventId, cardId, rating, reviewedOn, baseStateVersion: baseVer };
+        payload = { eventId, cardId, rating, reviewedOn, baseStateVersion: baseVer, durationMs: safeDurationMs };
         updatedState = {
           cardId,
           box: nextBox,
@@ -305,9 +306,9 @@ export function createLearningStore(getDb: () => Promise<SQLite.SQLiteDatabase>)
         };
 
         await tx.runAsync(
-          `INSERT INTO learning_review_outbox (event_id, card_id, rating, reviewed_on, base_state_version, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          eventId, cardId, rating, reviewedOn, baseVer, now,
+          `INSERT INTO learning_review_outbox (event_id, card_id, rating, reviewed_on, base_state_version, duration_ms, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          eventId, cardId, rating, reviewedOn, baseVer, safeDurationMs, now,
         );
 
         await tx.runAsync(
@@ -327,9 +328,14 @@ export function createLearningStore(getDb: () => Promise<SQLite.SQLiteDatabase>)
 
     async readOutbox(): Promise<ReviewEventPayload[]> {
       const db = await getDb();
-      const rows = await db.getAllAsync<any>(`SELECT event_id, card_id, rating, reviewed_on, base_state_version FROM learning_review_outbox ORDER BY created_at ASC`);
+      const rows = await db.getAllAsync<any>(`SELECT event_id, card_id, rating, reviewed_on, base_state_version, duration_ms FROM learning_review_outbox ORDER BY created_at ASC`);
       return rows.map((r) => ({
-        eventId: r.event_id, cardId: r.card_id, rating: r.rating, reviewedOn: r.reviewed_on, baseStateVersion: r.base_state_version,
+        eventId: r.event_id,
+        cardId: r.card_id,
+        rating: r.rating,
+        reviewedOn: r.reviewed_on,
+        baseStateVersion: r.base_state_version,
+        durationMs: r.duration_ms ?? 0,
       }));
     },
 

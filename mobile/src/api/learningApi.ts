@@ -64,6 +64,7 @@ export interface ReviewEventPayload {
   rating: ReviewRating;
   reviewedOn: string;
   baseStateVersion: number;
+  durationMs?: number;
 }
 
 export interface ReviewEventOutcome {
@@ -92,7 +93,7 @@ export function fetchLearningContent(base: string, token: string, textbookId: st
 }
 
 export function fetchLearningState(base: string, token: string, sinceSeq = 0) {
-  return request<{ settings: LearnerSettings; states: CardState[]; latestSeq: number }>(
+  return request<{ settings: LearnerSettings; states: CardState[]; latestSeq: number; todayDurationMs?: number }>(
     base,
     `/learning/state?since_seq=${sinceSeq}`,
     undefined,

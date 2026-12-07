@@ -347,10 +347,22 @@ func (s *Server) getLearningState(w http.ResponseWriter, r *http.Request) error 
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	loc, locErr := time.LoadLocation(settings.Timezone)
+	if locErr != nil {
+		loc = time.FixedZone("CST", 8*3600)
+	}
+	todayStr := time.Now().UTC().In(loc).Format("2006-01-02")
+	var todayDurationMs int64
+	_ = s.db.QueryRowContext(r.Context(), `
+		SELECT COALESCE(SUM(duration_ms), 0)
+		FROM learning_review_events
+		WHERE user_id=? AND reviewed_on=? AND outcome='applied'
+	`, p.user.ID, todayStr).Scan(&todayDurationMs)
 	return send(w, 200, map[string]any{
-		"settings":  settings,
-		"states":    states,
-		"latestSeq": latestSeq,
+		"settings":        settings,
+		"states":          states,
+		"latestSeq":       latestSeq,
+		"todayDurationMs": todayDurationMs,
 	})
 }
 
@@ -410,6 +422,26 @@ type reviewEventInput struct {
 	Rating           string `json:"rating"`
 	ReviewedOn       string `json:"reviewedOn"`
 	BaseStateVersion int    `json:"baseStateVersion"`
+	DurationMs       int    `json:"durationMs,omitempty"`
+}
+
+func clampReviewDurationMs(durationMs int, templateType string) int {
+	if durationMs <= 0 {
+		return 0
+	}
+	maxMs := 180000
+	switch templateType {
+	case "word", "english":
+		maxMs = 60000
+	case "qa":
+		maxMs = 90000
+	case "poem":
+		maxMs = 180000
+	}
+	if durationMs > maxMs {
+		return maxMs
+	}
+	return durationMs
 }
 
 type reviewEventResult struct {
@@ -535,13 +567,20 @@ func (s *Server) postLearningReviews(w http.ResponseWriter, r *http.Request) err
 
 		// 3. Check if card exists and is archived (tolerate archived cards without failing batch).
 		var archivedFlag int
-		cardErr := tx.QueryRowContext(r.Context(), `SELECT archived FROM learning_cards WHERE id=?`, ev.CardID).Scan(&archivedFlag)
+		var templateType string
+		cardErr := tx.QueryRowContext(r.Context(), `
+			SELECT c.archived, COALESCE(i.template_type, '')
+			FROM learning_cards c
+			LEFT JOIN learning_items i ON i.id = c.item_id
+			WHERE c.id=?
+		`, ev.CardID).Scan(&archivedFlag, &templateType)
+		clampedDurationMs := clampReviewDurationMs(ev.DurationMs, templateType)
 		if errors.Is(cardErr, sql.ErrNoRows) || archivedFlag != 0 {
 			stBytes, _ := json.Marshal(cur)
 			if _, err := tx.ExecContext(r.Context(), `
-				INSERT INTO learning_review_events (user_id, event_id, card_id, rating, reviewed_on, base_state_version, request_hash, outcome, result_state_json, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, 'archived', ?, ?)
-			`, p.user.ID, ev.EventID, ev.CardID, ev.Rating, ev.ReviewedOn, ev.BaseStateVersion, reqHash, string(stBytes), nowStr); err != nil {
+				INSERT INTO learning_review_events (user_id, event_id, card_id, rating, reviewed_on, base_state_version, request_hash, outcome, result_state_json, duration_ms, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, 'archived', ?, ?, ?)
+			`, p.user.ID, ev.EventID, ev.CardID, ev.Rating, ev.ReviewedOn, ev.BaseStateVersion, reqHash, string(stBytes), clampedDurationMs, nowStr); err != nil {
 				return err
 			}
 			cCopy := cur
@@ -562,9 +601,9 @@ func (s *Server) postLearningReviews(w http.ResponseWriter, r *http.Request) err
 		if cur.StateVersion != ev.BaseStateVersion || (cur.LastReviewedOn != "" && ev.ReviewedOn <= cur.LastReviewedOn) {
 			stBytes, _ := json.Marshal(cur)
 			if _, err := tx.ExecContext(r.Context(), `
-				INSERT INTO learning_review_events (user_id, event_id, card_id, rating, reviewed_on, base_state_version, request_hash, outcome, result_state_json, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, 'conflict_practice', ?, ?)
-			`, p.user.ID, ev.EventID, ev.CardID, ev.Rating, ev.ReviewedOn, ev.BaseStateVersion, reqHash, string(stBytes), nowStr); err != nil {
+				INSERT INTO learning_review_events (user_id, event_id, card_id, rating, reviewed_on, base_state_version, request_hash, outcome, result_state_json, duration_ms, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, 'conflict_practice', ?, ?, ?)
+			`, p.user.ID, ev.EventID, ev.CardID, ev.Rating, ev.ReviewedOn, ev.BaseStateVersion, reqHash, string(stBytes), clampedDurationMs, nowStr); err != nil {
 				return err
 			}
 			cCopy := cur
@@ -615,9 +654,9 @@ func (s *Server) postLearningReviews(w http.ResponseWriter, r *http.Request) err
 		}
 		stBytes, _ := json.Marshal(updated)
 		if _, err := tx.ExecContext(r.Context(), `
-			INSERT INTO learning_review_events (user_id, event_id, card_id, rating, reviewed_on, base_state_version, request_hash, outcome, result_state_json, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'applied', ?, ?)
-		`, p.user.ID, ev.EventID, ev.CardID, ev.Rating, ev.ReviewedOn, ev.BaseStateVersion, reqHash, string(stBytes), nowStr); err != nil {
+			INSERT INTO learning_review_events (user_id, event_id, card_id, rating, reviewed_on, base_state_version, request_hash, outcome, result_state_json, duration_ms, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'applied', ?, ?, ?)
+		`, p.user.ID, ev.EventID, ev.CardID, ev.Rating, ev.ReviewedOn, ev.BaseStateVersion, reqHash, string(stBytes), clampedDurationMs, nowStr); err != nil {
 			return err
 		}
 		pts, err := awardReviewPointsTx(r.Context(), tx, p.user.ID, ev.EventID, ev.ReviewedOn, settings.DailyLimit, nowStr)

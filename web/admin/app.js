@@ -642,32 +642,54 @@
     `).join('');
   }
 
+  function formatDurationZh(ms) {
+    if (!ms || ms <= 0) return '0 分钟';
+    if (ms < 60000) return `${Math.max(1, Math.round(ms / 1000))} 秒`;
+    const mins = Math.round(ms / 60000);
+    if (mins < 60) return `${mins} 分钟`;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h} 小时 ${m} 分钟` : `${h} 小时`;
+  }
+
   async function loadWeeklyReport() {
     const rep = await apiFetch('/api/v1/admin/reports/weekly');
     const daily = rep.daily || [];
     const weak = rep.weakCards || [];
     const dist = rep.boxDistribution || {};
+    const totalDurationMs = rep.totalDurationMs ?? 0;
+    const avgCardMs = rep.avgCardMs ?? 0;
+    const rapidGoodCount = rep.rapidGoodCount ?? 0;
+    const avgLabel = avgCardMs > 0 ? `单卡均耗 ${(avgCardMs / 1000).toFixed(1)} 秒` : '暂无计时样本';
     $('reportContainer').innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:12px;">
         <div>
           <h2 style="font-size:20px;">最近 7 天学情周报</h2>
           <p style="font-size:13px;color:var(--text-secondary);margin-top:4px;">统计区间：${esc(rep.startDate || '-')} 至 ${esc(rep.endDate || '-')}</p>
         </div>
-        <span class="badge badge-good">当前积分余额：${rep.pointsBalance ?? 0} 分</span>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          ${rapidGoodCount > 0 ? `<span class="badge" style="background:var(--state-fuzzy-bg);color:var(--state-fuzzy);">新卡疑似秒点：${rapidGoodCount} 次</span>` : ''}
+          <span class="badge badge-good">当前积分余额：${rep.pointsBalance ?? 0} 分</span>
+        </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:20px;">
         <div style="padding:16px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
           <div style="font-size:12.5px;color:var(--text-secondary);">本周有效复习天数</div>
-          <div style="font-size:30px;font-weight:700;margin-top:4px;">${rep.daysReviewed ?? 0} / 7 天</div>
+          <div style="font-size:28px;font-weight:700;margin-top:4px;">${rep.daysReviewed ?? 0} / 7 天</div>
         </div>
         <div style="padding:16px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
           <div style="font-size:12.5px;color:var(--text-secondary);">7 天总完成卡片</div>
-          <div style="font-size:30px;font-weight:700;margin-top:4px;">${rep.totalReviews ?? 0} 张</div>
+          <div style="font-size:28px;font-weight:700;margin-top:4px;">${rep.totalReviews ?? 0} 张</div>
+        </div>
+        <div style="padding:16px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
+          <div style="font-size:12.5px;color:var(--text-secondary);">7 天有效学习时长</div>
+          <div style="font-size:28px;font-weight:700;margin-top:4px;color:var(--state-good);">${esc(formatDurationZh(totalDurationMs))}</div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">${esc(avgLabel)}</div>
         </div>
         <div style="padding:16px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
           <div style="font-size:12.5px;color:var(--text-secondary);">档位掌握分布（1~5 档）</div>
-          <div style="font-size:14px;font-weight:600;margin-top:10px;">
+          <div style="font-size:13.5px;font-weight:600;margin-top:10px;line-height:1.6;">
             1档:${dist['1'] || 0} · 2档:${dist['2'] || 0} · 3档:${dist['3'] || 0} · 4档:${dist['4'] || 0} · 5档:${dist['5'] || 0}
           </div>
         </div>
@@ -676,9 +698,13 @@
       <h3 style="font-size:15px;margin-bottom:10px;">每日复习明细</h3>
       <div style="margin-bottom:20px;">
         ${daily.map((d) => `
-          <div class="list-item">
+          <div class="list-item" style="gap:10px;flex-wrap:wrap;">
             <span style="font-weight:600;">${esc(d.date)}</span>
-            <span style="font-size:13px;color:var(--text-secondary);">共 ${d.total} 张（记得 ${d.good} · 模糊 ${d.fuzzy} · 忘了 ${d.forgot}）</span>
+            <span style="font-size:13px;color:var(--text-secondary);margin-left:auto;">
+              共 ${d.total} 张（记得 ${d.good} · 模糊 ${d.fuzzy} · 忘了 ${d.forgot}）
+              ${d.durationMs > 0 ? ` · <strong style="color:var(--text-primary);">${esc(formatDurationZh(d.durationMs))}</strong>` : ''}
+              ${d.rapidGood > 0 ? ` · <span style="color:var(--state-fuzzy);font-weight:600;">疑似秒点 ${d.rapidGood}</span>` : ''}
+            </span>
           </div>
         `).join('')}
       </div>
