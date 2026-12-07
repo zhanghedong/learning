@@ -615,11 +615,22 @@ export default function TodayScreen() {
     }
   };
 
+  // Auto-speak English word when flipping to reveal answer on 汉译英 cards
+  useEffect(() => {
+    if (!studying || sessionDone || !flipped) return;
+    const card = sessionCards[sessionIndex];
+    if (!card || card.templateType !== 'english') return;
+    const backWord = String(card.answer.word ?? card.answer.en ?? '').trim();
+    if (backWord) {
+      void speakSafe(backWord, 'en');
+    }
+  }, [studying, sessionDone, flipped, sessionIndex, sessionCards]);
+
   const handleSpeakCard = async (card: LocalCard) => {
     let text = '';
     let lang: 'zh' | 'en' = 'zh';
     if (card.templateType === 'english') {
-      text = String(card.answer.word ?? '');
+      text = String(card.answer.word ?? card.answer.en ?? card.prompt.word ?? card.prompt.en ?? '');
       lang = 'en';
     } else if (card.templateType === 'poem') {
       const lines = Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]).join('\n') : '';
@@ -782,12 +793,36 @@ export default function TodayScreen() {
                       </Text>
                     </>
                   )}
-                  {card.templateType === 'english' && (
-                    <>
-                      <Text style={styles.promptMain}>{String(card.prompt.zh ?? '')}</Text>
-                      <Text style={styles.promptHint}>{flipped ? '核对拼写并点听发音' : '先在脑中拼读英文单词'}</Text>
-                    </>
-                  )}
+                  {card.templateType === 'english' && (() => {
+                    const frontEn = String(card.prompt.word ?? card.prompt.en ?? '').trim();
+                    if (frontEn) {
+                      return (
+                        <>
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation?.();
+                              void speakSafe(frontEn, 'en');
+                            }}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                          >
+                            <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{frontEn}</Text>
+                            <FlatIcon name="volume" size={22} color={theme.subjectEnglish} />
+                          </Pressable>
+                          <Text style={[styles.promptHint, { color: theme.textSecondary }]}>
+                            {flipped ? '点击单词可重听发音' : '点击单词听发音 · 先回忆中文词义'}
+                          </Text>
+                        </>
+                      );
+                    }
+                    return (
+                      <>
+                        <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{String(card.prompt.zh ?? '')}</Text>
+                        <Text style={[styles.promptHint, { color: theme.textSecondary }]}>
+                          {flipped ? '点击下方英文单词可重听发音' : '先在脑中拼读英文单词'}
+                        </Text>
+                      </>
+                    );
+                  })()}
                   {card.templateType === 'poem' && (
                     <>
                       <Text style={[styles.poemTitle, { color: theme.textPrimary }]}>{String(card.prompt.title ?? '')}</Text>
@@ -943,19 +978,47 @@ export default function TodayScreen() {
                         </View>
                       )}
                     </View>
-                  ) : card.templateType === 'english' ? (
-                    <View style={{ width: '100%', maxWidth: 560, alignItems: 'center' }}>
-                      <Text style={styles.ansWord}>{String(card.answer.word ?? '')}</Text>
-                      <Text style={styles.ansPhonetic}>
-                        {String(card.answer.pos ?? '')} {String(card.answer.phonetic ?? '')}
-                      </Text>
-                      {Boolean(card.answer.example) && (
-                        <View style={styles.exampleBox}>
-                          <Text style={styles.exampleText}>{String(card.answer.example)}</Text>
-                        </View>
-                      )}
-                    </View>
-                  ) : (
+                  ) : card.templateType === 'english' ? (() => {
+                    const backWord = String(card.answer.word ?? card.answer.en ?? '').trim();
+                    const backZh = String(card.answer.zh ?? card.answer.meaning ?? '').trim();
+                    return (
+                      <View style={{ width: '100%', maxWidth: 560, alignItems: 'center' }}>
+                        {Boolean(backWord) ? (
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation?.();
+                              void speakSafe(backWord, 'en');
+                            }}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 4 }}
+                          >
+                            <Text style={[styles.ansWord, { color: theme.textPrimary }]}>{backWord}</Text>
+                            <FlatIcon name="volume" size={22} color={theme.subjectEnglish} />
+                          </Pressable>
+                        ) : null}
+                        {Boolean(card.answer.pos || card.answer.phonetic) && (
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation?.();
+                              const w = backWord || String(card.prompt.word ?? card.prompt.en ?? '').trim();
+                              if (w) void speakSafe(w, 'en');
+                            }}
+                          >
+                            <Text style={[styles.ansPhonetic, { color: theme.textSecondary }]}>
+                              {String(card.answer.pos ?? '')} {String(card.answer.phonetic ?? '')}
+                            </Text>
+                          </Pressable>
+                        )}
+                        {Boolean(backZh) && (
+                          <Text style={[styles.ansMeaning, { color: theme.textPrimary, marginTop: 4 }]}>{backZh}</Text>
+                        )}
+                        {Boolean(card.answer.example) && (
+                          <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper }]}>
+                            <Text style={[styles.exampleText, { color: theme.textSecondary }]}>{String(card.answer.example)}</Text>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })() : (
                     <View style={{ width: '100%', maxWidth: 560, alignItems: 'center', gap: 12 }}>
                       <Text style={[styles.qaAnswerMain, { color: theme.textPrimary }]}>
                         {String(card.answer.answer ?? '')}
