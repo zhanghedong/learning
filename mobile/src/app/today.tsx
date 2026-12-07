@@ -2411,9 +2411,26 @@ export default function TodayScreen() {
                           <Text style={[styles.nodeCardText, { color: theme.textPrimary }]}>{label}</Text>
                           {Boolean(sub) && <Text style={[styles.bookMeta, { color: theme.textSecondary, marginTop: 2 }]}>{sub}</Text>}
                         </View>
-                        <Text style={styles.metaText}>
-                          {states[c.id]?.box ? `档位 ${states[c.id].box}` : isExpanded ? '收起' : '展开'}
-                        </Text>
+                        <View
+                          accessibilityLabel={`熟练度 ${states[c.id]?.box ?? 0} / 5`}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                        >
+                          {[1, 2, 3, 4, 5].map((lv) => {
+                            const filled = (states[c.id]?.box ?? 0) >= lv;
+                            return (
+                              <View
+                                key={lv}
+                                style={{
+                                  width: 6,
+                                  height: 6,
+                                  borderRadius: 3,
+                                  backgroundColor: filled ? theme.subjectChinese : theme.borderStrong,
+                                  opacity: filled ? 1 : 0.45,
+                                }}
+                              />
+                            );
+                          })}
+                        </View>
                       </View>
                       {isExpanded && (
                         <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper, marginTop: 10, gap: 8 }]}>
