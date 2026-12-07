@@ -1932,7 +1932,7 @@ export default function TodayScreen() {
                       <Text style={[styles.metricNum, isPhone && { fontSize: 32 }, { color: theme.accentGold, fontVariant: ['tabular-nums'] }]}>
                         +{queueInfo.doneToday}
                       </Text>
-                      <Text style={[styles.metricLbl, isPhone && { fontSize: 13 }, { color: theme.textSecondary }]}>诚实积分</Text>
+                      <Text style={[styles.metricLbl, isPhone && { fontSize: 13 }, { color: theme.textSecondary }]}>积分</Text>
                     </View>
                   </View>
 
