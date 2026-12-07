@@ -478,6 +478,8 @@
     el.innerHTML = users.map((u) => {
       const ident = [u.phone, u.email].filter(Boolean).join(' / ') || u.id;
       const isSelf = state.user && u.id === state.user.id;
+      const isProtectedAdmin = String(u.email || '').toLowerCase() === 'admin@studynote.me';
+      const canResetPhonePwd = !isProtectedAdmin && Boolean(u.phone);
       const nextRole = u.role === 'parent' ? 'student' : 'parent';
       return `
         <div class="list-item">
@@ -493,14 +495,38 @@
               ID: ${esc(u.id)} · 创建于 ${esc(u.createdAt)}
             </div>
           </div>
-          ${isSelf ? '' : `
-            <button class="btn btn-soft" data-role-user="${esc(u.id)}" data-next-role="${nextRole}" type="button" style="min-height:34px;font-size:13px;">
-              切换为${nextRole === 'parent' ? '家长' : '学生'}
-            </button>
-          `}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            ${canResetPhonePwd ? `
+              <button class="btn btn-soft" data-reset-pwd="${esc(u.id)}" data-reset-phone="${esc(u.phone)}" type="button" style="min-height:34px;font-size:13px;">
+                重置为手机后6位
+              </button>
+            ` : ''}
+            ${isSelf ? '' : `
+              <button class="btn btn-soft" data-role-user="${esc(u.id)}" data-next-role="${nextRole}" type="button" style="min-height:34px;font-size:13px;">
+                切换为${nextRole === 'parent' ? '家长' : '学生'}
+              </button>
+            `}
+          </div>
         </div>
       `;
     }).join('');
+
+    el.querySelectorAll('[data-reset-pwd]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const phone = btn.dataset.resetPhone || '';
+        if (!window.confirm(`确认将账号 ${phone} 的密码重置为手机号后 6 位？\n（重置后该账号原有登录态将失效）`)) {
+          return;
+        }
+        try {
+          await apiFetch(`/api/v1/admin/users/${encodeURIComponent(btn.dataset.resetPwd)}/reset-password`, {
+            method: 'POST',
+          });
+          showFlash(`已将 ${phone} 的密码重置为手机号后 6 位`);
+        } catch (err) {
+          showFlash(err.message, true);
+        }
+      });
+    });
 
     el.querySelectorAll('[data-role-user]').forEach((btn) => {
       btn.addEventListener('click', async () => {

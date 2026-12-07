@@ -134,4 +134,23 @@ func TestPhase3WeeklyReportAndLegacyMigration(t *testing.T) {
 	if len(listOut.Users) != 3 {
 		t.Fatalf("expected 3 users, got %d", len(listOut.Users))
 	}
+
+	// 4. Admin reset password to last 6 digits of phone (and protect admin@studynote.me)
+	resetRec := doJSON(t, h, "POST", "/api/v1/admin/users/"+phoneUser.ID+"/reset-password", parentToken, nil)
+	if resetRec.Code != 200 {
+		t.Fatalf("reset password failed: %d %s", resetRec.Code, resetRec.Body.String())
+	}
+	// Phone user can now login with last 6 digits "139000"
+	_, relogged := loginTestUser(t, h, "13900139000", "139000")
+	if relogged.ID != phoneUser.ID {
+		t.Fatalf("unexpected relogged user: %+v", relogged)
+	}
+	// Cannot reset admin@studynote.me
+	if err := CreateUserWithRole(t.Context(), srv.db, "admin@studynote.me", "AdminPass123!", false, "parent"); err != nil {
+		t.Fatalf("create admin@studynote.me failed: %v", err)
+	}
+	_, adminUser := loginTestUser(t, h, "admin@studynote.me", "AdminPass123!")
+	if rec := doJSON(t, h, "POST", "/api/v1/admin/users/"+adminUser.ID+"/reset-password", parentToken, nil); rec.Code != 403 {
+		t.Fatalf("expected 403 resetting admin@studynote.me, got %d %s", rec.Code, rec.Body.String())
+	}
 }

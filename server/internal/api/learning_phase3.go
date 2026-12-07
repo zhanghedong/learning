@@ -13,6 +13,7 @@ func (s *Server) phase3Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/users", s.wrap(s.adminListUsers))
 	mux.HandleFunc("POST /api/v1/admin/users", s.wrap(s.withPasswordSlot(s.adminCreateUser)))
 	mux.HandleFunc("POST /api/v1/admin/users/{id}/role", s.wrap(s.adminUpdateUserRole))
+	mux.HandleFunc("POST /api/v1/admin/users/{id}/reset-password", s.wrap(s.withPasswordSlot(s.adminResetUserPassword)))
 }
 
 type WeeklyDayStat struct {
@@ -345,4 +346,58 @@ func (s *Server) adminUpdateUserRole(w http.ResponseWriter, r *http.Request) err
 		return &apiError{404, "not_found", "账号不存在"}
 	}
 	return send(w, 200, map[string]any{"id": targetID, "role": in.Role})
+}
+
+func (s *Server) adminResetUserPassword(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.parentPrincipal(r); err != nil {
+		return err
+	}
+	targetID := r.PathValue("id")
+	var exists int
+	if err := s.db.QueryRowContext(r.Context(), `SELECT COUNT(1) FROM users WHERE id=?`, targetID).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return &apiError{404, "not_found", "账号不存在"}
+	}
+	tmp := User{ID: targetID}
+	if err := s.identities(r.Context(), &tmp); err != nil {
+		return err
+	}
+	if strings.EqualFold(strings.TrimSpace(tmp.Email), "admin@studynote.me") {
+		return &apiError{403, "forbidden", "管理员账号 admin@studynote.me 不允许在此重置密码"}
+	}
+	var digits strings.Builder
+	for _, ch := range tmp.Phone {
+		if ch >= '0' && ch <= '9' {
+			digits.WriteRune(ch)
+		}
+	}
+	d := digits.String()
+	if len(d) < 6 {
+		return bad("该账号未绑定有效手机号，无法按手机号后 6 位重置")
+	}
+	newPassword := d[len(d)-6:]
+	hash := hashPassword(newPassword)
+
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(r.Context(), `UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?`, hash, targetID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(r.Context(), `DELETE FROM sessions WHERE user_id=?`, targetID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return send(w, 200, map[string]any{
+		"ok":      true,
+		"id":      targetID,
+		"phone":   tmp.Phone,
+		"message": "已重置为手机号后 6 位",
+	})
 }
