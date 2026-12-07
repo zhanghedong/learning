@@ -28,11 +28,11 @@
   <main class="container">
     <div id="flashBox" class="notice hidden"></div>
 
-    <!-- Login View (Bearer token kept in memory only, never localStorage) -->
+    <!-- Login View -->
     <section id="loginView" class="card" style="max-width:440px;margin:48px auto;">
       <h1 style="font-size:22px;margin-bottom:6px;">家长登录</h1>
       <p style="font-size:13.5px;color:var(--text-secondary);margin-bottom:20px;">
-        仅限 <code>parent</code> 角色账号登录。登录态仅保存在当前标签页内存中，关闭页面自动清除。
+        仅限 <code>parent</code> 角色账号登录，登录状态会自动保留在本机浏览器中，刷新页面无需重新登录。
       </p>
       <form id="loginForm">
         <div class="field">
@@ -204,6 +204,6 @@
     </section>
   </main>
 
-  <script src="./app.js?v=6"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>

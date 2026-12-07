@@ -1,5 +1,6 @@
 (() => {
-  // Security: Keep Bearer token strictly in memory (never localStorage).
+  const SESSION_KEY = 'review_admin_session_v1';
+
   const state = {
     apiBase: '',
     token: '',
@@ -11,6 +12,27 @@
     feedback: [],
     rewardsOverview: null,
   };
+
+  function saveStoredSession(token, user) {
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ token, user }));
+    } catch {}
+  }
+
+  function clearStoredSession() {
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch {}
+  }
+
+  function readStoredSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
 
   const $ = (id) => document.getElementById(id);
 
@@ -548,6 +570,16 @@
     btn.addEventListener('click', () => switchAdminTab(btn.dataset.tab));
   });
 
+  async function enterAdmin(token, user) {
+    state.token = token;
+    state.user = user;
+    saveStoredSession(token, user);
+    $('userLabel').textContent = `${user.email || user.phone}（家长）`;
+    $('loginView').classList.add('hidden');
+    $('userBar').classList.remove('hidden');
+    await switchAdminTab('content');
+  }
+
   $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     clearFlash();
@@ -560,12 +592,7 @@
       if (res.user?.role !== 'parent') {
         throw new Error('该账号不是家长权限（parent），无法进入内容后台');
       }
-      state.token = res.token;
-      state.user = res.user;
-      $('userLabel').textContent = `${res.user.email || res.user.phone}（家长）`;
-      $('loginView').classList.add('hidden');
-      $('userBar').classList.remove('hidden');
-      await switchAdminTab('content');
+      await enterAdmin(res.token, res.user);
     } catch (err) {
       showFlash(err.message, true);
     }
@@ -573,6 +600,7 @@
 
   $('logoutBtn').addEventListener('click', async () => {
     try { await apiFetch('/api/v1/auth/logout', { method: 'POST' }); } catch {}
+    clearStoredSession();
     state.token = '';
     state.user = null;
     $('tabContent').classList.add('hidden');
@@ -676,4 +704,24 @@
       showFlash(err.message, true);
     }
   });
+
+  // Auto-restore login session from localStorage on page reload
+  (async function restoreSession() {
+    const saved = readStoredSession();
+    if (!saved || !saved.token) return;
+    state.token = saved.token;
+    try {
+      const me = await apiFetch('/api/v1/me');
+      if (me?.role !== 'parent') {
+        clearStoredSession();
+        state.token = '';
+        return;
+      }
+      await enterAdmin(saved.token, me);
+    } catch {
+      clearStoredSession();
+      state.token = '';
+      state.user = null;
+    }
+  })();
 })();
