@@ -2,9 +2,7 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Animated,
   AppState,
-  Easing,
   Modal,
   Pressable,
   ScrollView,
@@ -15,6 +13,15 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Animated, {
+  Easing as ReanimatedEasing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   createRewardRedemption,
@@ -48,7 +55,10 @@ import {
 import { learningStore } from '../storage/database';
 import type { LocalTextbookRow } from '../storage/learningDb';
 import { colors, getLayoutMode, getSubjectPalette, getThemeColors, radii, spacing, type ThemeMode } from '../theme/tokens';
+import { triggerHaptic } from '../utils/haptics';
 import { speakSafe } from '../utils/tts';
+
+const EASE_OUT = ReanimatedEasing.bezier(0.23, 1, 0.32, 1);
 
 type MainTab = 'today' | 'library' | 'notebook' | 'rewards';
 type StageFilter = 'all' | 'primary' | 'junior' | 'senior' | 'extra';
@@ -166,9 +176,6 @@ export default function TodayScreen() {
   const isPhone = layout === 'phone';
 
   const [tab, setTab] = useState<MainTab>('today');
-  const prevTabIdxRef = useRef(0);
-  const tabOpacity = useRef(new Animated.Value(1)).current;
-  const tabShift = useRef(new Animated.Value(0)).current;
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const theme = getThemeColors(themeMode);
   const [stageFilter, setStageFilter] = useState<StageFilter>('all');
@@ -218,8 +225,28 @@ export default function TodayScreen() {
   const [revealedPoemLines, setRevealedPoemLines] = useState<Record<number, boolean>>({ 0: true });
   const [revealedPoemAuthor, setRevealedPoemAuthor] = useState(false);
   const [isSpeakingWord, setIsSpeakingWord] = useState(false);
-  const speakPulse = useRef(new Animated.Value(1)).current;
+  const speakPulse = useSharedValue(1);
+  const cardEnterX = useSharedValue(0);
+  const cardEnterOpacity = useSharedValue(1);
+  const answerOpacity = useSharedValue(0);
+  const answerY = useSharedValue(8);
+  const progressPct = useSharedValue(0);
   const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const speakAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: speakPulse.get() }],
+  }));
+  const cardEnterAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: cardEnterOpacity.get(),
+    transform: [{ translateX: cardEnterX.get() }],
+  }));
+  const answerAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: answerOpacity.get(),
+    transform: [{ translateY: answerY.get() }],
+  }));
+  const progressAnimatedStyle = useAnimatedStyle(() => ({
+    width: `${progressPct.get()}%`,
+  }));
   const [forgotCards, setForgotCards] = useState<LocalCard[]>([]);
   const [isReinforce, setIsReinforce] = useState(false);
   const [practiceLabel, setPracticeLabel] = useState('');
@@ -482,6 +509,7 @@ export default function TodayScreen() {
   const handleRate = useCallback(async (rating: ReviewRating) => {
     const card = sessionCards[sessionIndex];
     if (!card) return;
+    triggerHaptic(rating === 'forgot' ? 'medium' : 'light');
     if (!isReinforce) {
       if (card.id.startsWith('demo_')) {
         // Starter demo cards stay local in-memory so they never pollute server sync outbox
@@ -515,6 +543,7 @@ export default function TodayScreen() {
       setRevealedPoemLines({ 0: true });
       setRevealedPoemAuthor(false);
     } else {
+      triggerHaptic('success');
       setSessionDone(true);
     }
   }, [sessionCards, sessionIndex, isReinforce, today, states]);
@@ -619,16 +648,18 @@ export default function TodayScreen() {
     }
   };
 
-  const triggerSpeakEnglish = useCallback((word: string) => {
+  const triggerSpeakEnglish = useCallback((word: string, manual = false) => {
     const clean = word.trim();
     if (!clean) return;
+    if (manual) triggerHaptic('selection');
     if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
     setIsSpeakingWord(true);
-    speakPulse.setValue(1);
-    Animated.sequence([
-      Animated.timing(speakPulse, { toValue: 1.07, duration: 120, useNativeDriver: true }),
-      Animated.spring(speakPulse, { toValue: 1, friction: 5, tension: 220, useNativeDriver: true }),
-    ]).start();
+    speakPulse.set(
+      withSequence(
+        withTiming(1.06, { duration: 110, easing: EASE_OUT, reduceMotion: ReduceMotion.System }),
+        withSpring(1, { duration: 240, dampingRatio: 0.78, reduceMotion: ReduceMotion.System }),
+      ),
+    );
     void speakSafe(clean, 'en');
     speakTimerRef.current = setTimeout(() => {
       setIsSpeakingWord(false);
@@ -640,6 +671,38 @@ export default function TodayScreen() {
       if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
     };
   }, []);
+
+  // UI-thread card enter transition when advancing cards
+  useEffect(() => {
+    if (!studying || sessionDone) return;
+    cardEnterX.set(14);
+    cardEnterOpacity.set(0.35);
+    cardEnterX.set(withTiming(0, { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+    cardEnterOpacity.set(withTiming(1, { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+    const targetPct = sessionCards.length > 0 ? Math.round(((sessionIndex + 1) / sessionCards.length) * 100) : 0;
+    progressPct.set(withTiming(targetPct, { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+  }, [studying, sessionDone, sessionIndex, sessionCards.length, cardEnterX, cardEnterOpacity, progressPct]);
+
+  // UI-thread answer reveal animation on flip
+  useEffect(() => {
+    if (!studying || sessionDone) return;
+    if (flipped) {
+      answerOpacity.set(0);
+      answerY.set(8);
+      answerOpacity.set(withTiming(1, { duration: 180, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+      answerY.set(withTiming(0, { duration: 180, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+    } else {
+      answerOpacity.set(0);
+      answerY.set(8);
+    }
+  }, [studying, sessionDone, flipped, sessionIndex, answerOpacity, answerY]);
+
+  const handleFlipCard = useCallback(() => {
+    if (!flipped) {
+      triggerHaptic('light');
+      setFlipped(true);
+    }
+  }, [flipped]);
 
   // Auto-speak English word when flipping to reveal answer on 汉译英 cards
   useEffect(() => {
@@ -744,7 +807,7 @@ export default function TodayScreen() {
             </TactilePressable>
             <View style={styles.progressWrap}>
               <View style={[styles.progressTrack, { backgroundColor: theme.bgSubtle }]}>
-                <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: theme.stateGood }]} />
+                <Animated.View style={[styles.progressFill, { backgroundColor: theme.stateGood }, progressAnimatedStyle]} />
               </View>
               <Text style={[styles.progressText, { color: theme.textSecondary }]}>
                 {sessionIndex + 1} / {sessionCards.length}
@@ -796,9 +859,10 @@ export default function TodayScreen() {
           {/* Zero-Jump Fixed-Height Flashcard */}
           <View style={styles.studyCenter}>
             {card && (
+              <Animated.View style={[{ width: '100%', alignItems: 'center' }, cardEnterAnimatedStyle]}>
               <Pressable
                 style={[styles.flashcard, { height: fixedCardHeight, padding: isPhone ? 20 : 32, backgroundColor: theme.bgSurface, borderColor: theme.border }]}
-                onPress={() => !flipped && setFlipped(true)}
+                onPress={handleFlipCard}
               >
                 <View style={styles.cardMetaRow}>
                   <View style={[styles.badge, { backgroundColor: palette.bg }]}>
@@ -827,18 +891,20 @@ export default function TodayScreen() {
                           style={{ width: '100%', flex: 1, alignItems: 'center', justifyContent: 'center' }}
                           onPress={(e) => {
                             e.stopPropagation?.();
-                            triggerSpeakEnglish(frontEn);
+                            triggerSpeakEnglish(frontEn, true);
                           }}
                         >
                           <Animated.View
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: 10,
-                              paddingHorizontal: 14,
-                              paddingVertical: 6,
-                              transform: [{ scale: speakPulse }],
-                            }}
+                            style={[
+                              {
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 10,
+                                paddingHorizontal: 14,
+                                paddingVertical: 6,
+                              },
+                              speakAnimatedStyle,
+                            ]}
                           >
                             <Text style={[styles.promptMain, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary }]}>
                               {frontEn}
@@ -1015,17 +1081,17 @@ export default function TodayScreen() {
                   })() : !flipped ? (
                     <Text style={styles.placeholderText}>先在脑中回忆，点击卡片或下方按钮核对答案</Text>
                   ) : card.templateType === 'word' ? (
-                    <View style={{ width: '100%', maxWidth: 560, alignItems: 'center' }}>
-                      <Text style={[styles.ansHanzi, settings.stagePreset === 'primary' && { fontSize: 64 }]}>
+                    <Animated.View style={[{ width: '100%', maxWidth: 560, alignItems: 'center' }, answerAnimatedStyle]}>
+                      <Text style={[styles.ansHanzi, { color: theme.textPrimary }, settings.stagePreset === 'primary' && { fontSize: 64 }]}>
                         {String(card.answer.hanzi ?? '')}
                       </Text>
-                      <Text style={styles.ansMeaning}>{String(card.answer.meaning ?? '')}</Text>
+                      <Text style={[styles.ansMeaning, { color: theme.textPrimary }]}>{String(card.answer.meaning ?? '')}</Text>
                       {Boolean(card.answer.example) && (
-                        <View style={styles.exampleBox}>
-                          <Text style={styles.exampleText}>{String(card.answer.example)}</Text>
+                        <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper }]}>
+                          <Text style={[styles.exampleText, { color: theme.textSecondary }]}>{String(card.answer.example)}</Text>
                         </View>
                       )}
-                    </View>
+                    </Animated.View>
                   ) : card.templateType === 'english' ? (() => {
                     const backWord = String(card.answer.word ?? card.answer.en ?? '').trim();
                     const backZh = String(card.answer.zh ?? card.answer.meaning ?? '').trim();
@@ -1035,19 +1101,22 @@ export default function TodayScreen() {
                         style={{ width: '100%', flex: 1, minHeight: 180, maxWidth: 560, alignItems: 'center', justifyContent: 'flex-start' }}
                         onPress={(e) => {
                           e.stopPropagation?.();
-                          if (speakTarget) triggerSpeakEnglish(speakTarget);
+                          if (speakTarget) triggerSpeakEnglish(speakTarget, true);
                         }}
                       >
+                        <Animated.View style={[{ width: '100%', alignItems: 'center' }, answerAnimatedStyle]}>
                         {Boolean(backWord) ? (
                           <Animated.View
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: 12,
-                              paddingHorizontal: 16,
-                              paddingVertical: 6,
-                              transform: [{ scale: speakPulse }],
-                            }}
+                            style={[
+                              {
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 12,
+                                paddingHorizontal: 16,
+                                paddingVertical: 6,
+                              },
+                              speakAnimatedStyle,
+                            ]}
                           >
                             <Text style={[styles.ansWord, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary, marginBottom: 0 }]}>
                               {backWord}
@@ -1079,10 +1148,11 @@ export default function TodayScreen() {
                             <Text style={[styles.exampleText, { color: theme.textSecondary }]}>{String(card.answer.example)}</Text>
                           </View>
                         )}
+                        </Animated.View>
                       </Pressable>
                     );
                   })() : (
-                    <View style={{ width: '100%', maxWidth: 560, alignItems: 'center', gap: 12 }}>
+                    <Animated.View style={[{ width: '100%', maxWidth: 560, alignItems: 'center', gap: 12 }, answerAnimatedStyle]}>
                       <Text style={[styles.qaAnswerMain, { color: theme.textPrimary }]}>
                         {String(card.answer.answer ?? '')}
                       </Text>
@@ -1093,17 +1163,18 @@ export default function TodayScreen() {
                           </Text>
                         </View>
                       )}
-                    </View>
+                    </Animated.View>
                   )}
                 </ScrollView>
               </Pressable>
+              </Animated.View>
             )}
           </View>
 
           {/* Fixed 64px Bottom Action Bar (Zero Jump) */}
           <View style={styles.studyActions}>
             {!flipped ? (
-              <TactilePressable style={styles.flipBtn} onPress={() => setFlipped(true)}>
+              <TactilePressable style={styles.flipBtn} onPress={handleFlipCard}>
                 <Text style={styles.flipBtnText}>点击翻面 / 查看答案</Text>
               </TactilePressable>
             ) : (
@@ -1135,30 +1206,7 @@ export default function TodayScreen() {
 
   const handleTabSelect = (nextTab: MainTab) => {
     if (nextTab === tab) return;
-    const nextIdx = NAV_ITEMS.findIndex((i) => i.key === nextTab);
-    const dir = nextIdx >= prevTabIdxRef.current ? 1 : -1;
-    prevTabIdxRef.current = nextIdx;
-
-    tabOpacity.setValue(0.2);
-    tabShift.setValue(dir * 14);
     setTab(nextTab);
-
-    Animated.parallel([
-      Animated.timing(tabOpacity, {
-        toValue: 1,
-        duration: 190,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.spring(tabShift, {
-        toValue: 0,
-        damping: 22,
-        stiffness: 240,
-        mass: 0.8,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
     if (nextTab === 'rewards' && auth.session && auth.base) {
       fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined);
     }
@@ -1259,12 +1307,7 @@ export default function TodayScreen() {
             </View>
           )}
 
-          <Animated.View
-            style={{
-              opacity: tabOpacity,
-              transform: [isLandscapePad ? { translateY: tabShift } : { translateX: tabShift }],
-            }}
-          >
+          <View>
           {loading ? (
             <ActivityIndicator size="large" color={theme.subjectChinese} style={{ marginTop: 60 }} />
           ) : tab === 'today' ? (
@@ -1664,7 +1707,7 @@ export default function TodayScreen() {
               </View>
             </View>
           )}
-          </Animated.View>
+          </View>
         </ScrollView>
 
         {!isLandscapePad && (

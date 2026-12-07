@@ -1,88 +1,87 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import {
-  Animated,
   Pressable,
   type GestureResponderEvent,
   type PressableProps,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { triggerHaptic, type HapticKind } from '../utils/haptics';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 export interface TactilePressableProps extends Omit<PressableProps, 'style'> {
   style?: StyleProp<ViewStyle>;
-  /** Target scale when pressed down (default 0.96). */
+  /** Target scale when pressed down (default 0.97 per animate-expo). */
   pressScale?: number;
-  /** Target opacity when pressed down (default 0.88). */
+  /** Target opacity when pressed down (default 0.9). */
   pressOpacity?: number;
+  /** Optional semantic haptic fired on press commit. */
+  haptic?: HapticKind;
 }
 
 /**
- * Drop-in Pressable with silky GPU-accelerated spring scale + subtle opacity micro-interaction.
- * Works seamlessly on iOS, iPadOS, Android phones, and Android tablets.
+ * UI-thread Reanimated 4 Pressable with crisp 110ms EASE_OUT press feedback,
+ * pressRetentionOffset, system reduced-motion support, and optional cross-platform haptics.
  */
 export function TactilePressable({
   style,
-  pressScale = 0.96,
-  pressOpacity = 0.88,
+  pressScale = 0.97,
+  pressOpacity = 0.9,
+  haptic = 'none',
   disabled,
   onPressIn,
   onPressOut,
+  onPress,
   children,
   ...rest
 }: TactilePressableProps) {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const opacityAnim = useRef(new Animated.Value(1)).current;
+  const scale = useSharedValue(1);
+  const opacity = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.get(),
+    transform: [{ scale: scale.get() }],
+  }));
 
   const handlePressIn = (e: GestureResponderEvent) => {
     if (!disabled) {
-      Animated.parallel([
-        Animated.timing(scaleAnim, {
-          toValue: pressScale,
-          duration: 85,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacityAnim, {
-          toValue: pressOpacity,
-          duration: 85,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      scale.set(withTiming(pressScale, { duration: 100, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+      opacity.set(withTiming(pressOpacity, { duration: 100, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
     }
     onPressIn?.(e);
   };
 
   const handlePressOut = (e: GestureResponderEvent) => {
-    Animated.parallel([
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        friction: 6,
-        tension: 260,
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacityAnim, {
-        toValue: 1,
-        duration: 120,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    scale.set(withTiming(1, { duration: 140, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
+    opacity.set(withTiming(1, { duration: 140, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
     onPressOut?.(e);
+  };
+
+  const handlePress = (e: GestureResponderEvent) => {
+    if (!disabled && haptic !== 'none') {
+      triggerHaptic(haptic);
+    }
+    onPress?.(e);
   };
 
   return (
     <AnimatedPressable
+      pressRetentionOffset={{ top: 12, bottom: 12, left: 12, right: 12 }}
       {...rest}
       disabled={disabled}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      style={[
-        style,
-        {
-          opacity: opacityAnim,
-          transform: [{ scale: scaleAnim }],
-        },
-      ]}
+      onPress={handlePress}
+      style={[style, animatedStyle]}
     >
       {children}
     </AnimatedPressable>

@@ -1,5 +1,11 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { FlatIcon, type FlatIconName } from './FlatIcon';
 import { TactilePressable } from './TactilePressable';
 import { radii, type ThemeColors } from '../theme/tokens';
@@ -22,9 +28,9 @@ interface FloatingNavProps<T extends string> {
 const DOCK_PADDING = 6;
 
 /**
- * Floating Pill Navigation with spring-animated sliding active background indicator.
- * - Horizontal mode (Pad Portrait / Phone): centered floating bottom capsule, pill slides via translateX.
- * - Vertical mode (Pad Landscape): floating left rail capsule, pill slides via translateY.
+ * UI-thread Reanimated 4 Floating Pill Navigation with critically damped spring indicator.
+ * - Horizontal mode (Pad Portrait / Phone): centered floating translucent bottom capsule.
+ * - Vertical mode (Pad Landscape): floating translucent left rail capsule.
  */
 export function FloatingNav<T extends string>({
   items,
@@ -45,17 +51,23 @@ export function FloatingNav<T extends string>({
   const itemHeight = isVertical ? 66 : compact ? 44 : 54;
   const step = isVertical ? itemHeight : itemWidth;
 
-  const slideAnim = useRef(new Animated.Value(activeIndex * step)).current;
+  const offset = useSharedValue(activeIndex * step);
 
   useEffect(() => {
-    Animated.spring(slideAnim, {
-      toValue: activeIndex * step,
-      useNativeDriver: true,
-      damping: 20,
-      stiffness: 220,
-      mass: 0.85,
-    }).start();
-  }, [activeIndex, step, slideAnim]);
+    offset.set(
+      withSpring(activeIndex * step, {
+        duration: 300,
+        dampingRatio: 0.92,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+  }, [activeIndex, step, offset]);
+
+  const pillAnimatedStyle = useAnimatedStyle(() => ({
+    transform: isVertical
+      ? [{ translateY: offset.get() }]
+      : [{ translateX: offset.get() }],
+  }));
 
   const dockStyle = isVertical
     ? {
@@ -70,10 +82,6 @@ export function FloatingNav<T extends string>({
         borderRadius: radii.pill,
         padding: dockPadding,
       };
-
-  const pillTransform = isVertical
-    ? [{ translateY: slideAnim }]
-    : [{ translateX: slideAnim }];
 
   const isDark = theme.bgSurface.toLowerCase().startsWith('#1') || theme.bgSurface.toLowerCase().startsWith('#2');
   const translucentDockBg = isDark ? 'rgba(34, 38, 46, 0.84)' : 'rgba(255, 253, 249, 0.86)';
@@ -98,7 +106,7 @@ export function FloatingNav<T extends string>({
           },
         ]}
       >
-        {/* Sliding Active Background Pill */}
+        {/* Sliding Active Background Pill (UI thread) */}
         <Animated.View
           pointerEvents="none"
           style={[
@@ -110,8 +118,8 @@ export function FloatingNav<T extends string>({
               height: itemHeight,
               borderRadius: isVertical ? 22 : radii.pill,
               backgroundColor: theme.subjectChineseBg,
-              transform: pillTransform,
             },
+            pillAnimatedStyle,
           ]}
         />
 
@@ -120,8 +128,9 @@ export function FloatingNav<T extends string>({
           return (
             <TactilePressable
               key={item.key}
-              pressScale={0.93}
-              pressOpacity={0.85}
+              pressScale={0.94}
+              pressOpacity={0.86}
+              haptic="selection"
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               onPress={() => onSelect(item.key)}
@@ -178,7 +187,7 @@ const styles = StyleSheet.create({
   },
   dock: {
     padding: DOCK_PADDING,
-    borderWidth: 1,
+    borderWidth: 0,
     position: 'relative',
     ...Platform.select({
       ios: {
