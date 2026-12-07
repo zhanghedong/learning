@@ -74,6 +74,10 @@ export function FloatingNav<T extends string>({
     ? [{ translateY: slideAnim }]
     : [{ translateX: slideAnim }];
 
+  const isDark = theme.bgSurface.toLowerCase().startsWith('#1') || theme.bgSurface.toLowerCase().startsWith('#2');
+  const translucentDockBg = isDark ? 'rgba(34, 38, 46, 0.84)' : 'rgba(255, 253, 249, 0.86)';
+  const translucentBorder = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(35, 38, 43, 0.09)';
+
   return (
     <View
       pointerEvents="box-none"
@@ -88,8 +92,8 @@ export function FloatingNav<T extends string>({
           styles.dock,
           dockStyle,
           {
-            backgroundColor: theme.bgSurface,
-            borderColor: theme.border,
+            backgroundColor: translucentDockBg,
+            borderColor: translucentBorder,
             flexDirection: isVertical ? 'column' : 'row',
           },
         ]}
