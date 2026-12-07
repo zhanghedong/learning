@@ -1101,24 +1101,6 @@ export default function TodayScreen() {
               </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              {!isReinforce && card && (states[card.id]?.box ?? 0) === 0 && (
-                <TactilePressable
-                  accessibilityLabel="标记为暂未学并跳过"
-                  style={{
-                    height: 36,
-                    paddingHorizontal: 11,
-                    borderRadius: 18,
-                    backgroundColor: theme.bgSurface,
-                    borderWidth: 1,
-                    borderColor: theme.border,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                  onPress={() => void handleDeferCurrentCard()}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary }}>暂未学</Text>
-                </TactilePressable>
-              )}
               {card?.templateType === 'english' && (
                 <TactilePressable
                   style={[
@@ -1242,6 +1224,18 @@ export default function TodayScreen() {
               const cardPad = isPhone ? 20 : 32;
               return (
               <Animated.View style={[{ width: '100%', alignItems: 'center' }, cardEnterAnimatedStyle]}>
+              <View style={{ width: '100%', maxWidth: 720, height: 24, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingRight: 4, marginBottom: 4 }}>
+                {!isReinforce && (states[card.id]?.box ?? 0) === 0 && (
+                  <Pressable
+                    accessibilityLabel="标记为暂未学并跳过"
+                    hitSlop={10}
+                    onPress={() => void handleDeferCurrentCard()}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+                  >
+                    <Text style={{ fontSize: 13, color: theme.textMuted }}>暂未学</Text>
+                  </Pressable>
+                )}
+              </View>
               <View
                 style={[
                   styles.flashcard,
