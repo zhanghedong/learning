@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { ApiError, normalizeServer, request } from '../api/client';
-import { progressStore } from '../storage/database';
+import { submitLearningReviews } from '../api/learningApi';
+import { learningStore, progressStore } from '../storage/database';
 import { accountScope } from '../storage/progressStore';
 
 export type User = { id: string; email?: string; phone?: string; role?: 'parent' | 'student'; mustChangePassword: boolean };
@@ -124,10 +125,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { base, session } = current.current;
       if (session) {
         if (!keepPending && await progressStore.pendingCount(accountScope(base, session.user.id)) > 0) throw new Error('还有未同步的学习进度，请先同步或选择保留本机后退出。');
+        // Best-effort flush any unsynced card reviews before revoking the session token
+        try {
+          const outbox = await learningStore.readOutbox();
+          if (outbox.length > 0) {
+            await submitLearningReviews(base, session.token, outbox);
+          }
+        } catch {
+          // Ignore network errors during best-effort flush
+        }
         try { await request(base, '/auth/logout', {}, session.token); }
         catch (e) { if (!(e instanceof ApiError && e.status === 401)) throw e; }
       }
-      await persist({ base, session: null }); setVerified(false); setNotice('已退出，服务器会话已撤销。');
+      await learningStore.clearAllUserData();
+      await persist({ base, session: null }); setVerified(false); setNotice('已退出登录，本地数据已清理并还原为游客状态。');
     }); },
     challenge: (identifier, purpose) => run(async () => {
       const { base, session } = current.current;
@@ -147,6 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { base, session } = current.current;
       if (!session) throw new Error('请先登录。');
       await request(base, '/auth/change-password', { oldPassword, password }, session.token);
+      await learningStore.clearAllUserData();
       await persist({ base, session: null }); setVerified(false); setNotice('密码已修改，请重新登录。');
     }); },
     bind: async (identifier, challengeId, code) => { await run(async () => {

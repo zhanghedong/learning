@@ -470,12 +470,37 @@ export default function TodayScreen() {
     }
   }, [auth.session, auth.base, reloadLocal]);
 
-  // Auto-sync 1: On login / app launch
+  // Auto-sync 1: On login / app launch, and clean reset to guest state on logout / account switch
+  const prevUserIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (auth.ready && auth.session && auth.base) {
+    if (!auth.ready) return;
+    const nextUserId = auth.session?.user.id ?? null;
+    const prevUserId = prevUserIdRef.current;
+    prevUserIdRef.current = nextUserId;
+
+    if (prevUserId && prevUserId !== nextUserId) {
+      // Logged out or switched account: clear all in-memory user state immediately
+      setRewardsData(null);
+      setLedgerItems([]);
+      setLedgerOffset(0);
+      setLedgerHasMore(false);
+      setRedemptionItems([]);
+      setRedemptionOffset(0);
+      setRedemptionHasMore(false);
+      setTodayDurationMs(0);
+      setWeeklyDurations([]);
+      setPersonalCards([]);
+      setExtraNewQuota(0);
+      setStudying(false);
+      setSessionDone(false);
+      setStatusMsg('');
+      void reloadLocal();
+    }
+
+    if (auth.session && auth.base) {
       void handleSync(true);
     }
-  }, [auth.ready, auth.session?.token, auth.base, handleSync]);
+  }, [auth.ready, auth.session?.token, auth.session?.user.id, auth.base, handleSync, reloadLocal]);
 
   // Auto-sync 2: On returning to foreground
   useEffect(() => {

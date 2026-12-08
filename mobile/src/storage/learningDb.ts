@@ -455,5 +455,21 @@ export function createLearningStore(getDb: () => Promise<SQLite.SQLiteDatabase>)
       const db = await getDb();
       await db.runAsync(`DELETE FROM learning_feedback_outbox WHERE id = ?`, id);
     },
+
+    /** Wipe all local learning tables so logout/account-switch cleanly resets to guest mode with zero data leakage. */
+    async clearAllUserData(): Promise<void> {
+      const db = await getDb();
+      await db.withExclusiveTransactionAsync(async (tx) => {
+        await tx.runAsync(`DELETE FROM learning_card_states`);
+        await tx.runAsync(`DELETE FROM learning_review_outbox`);
+        await tx.runAsync(`DELETE FROM learning_meta`);
+        await tx.runAsync(`DELETE FROM learning_personal_cards_local`);
+        await tx.runAsync(`DELETE FROM learning_feedback_outbox`);
+        await tx.runAsync(`DELETE FROM learning_cards`);
+        await tx.runAsync(`DELETE FROM learning_nodes`);
+        await tx.runAsync(`DELETE FROM learning_textbooks`);
+        await tx.runAsync(`DELETE FROM learning_subjects`);
+      });
+    },
   };
 }
