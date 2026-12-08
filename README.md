@@ -11,7 +11,7 @@ Review 是用于词卡、古诗文背诵和复习计划的学习项目，包含�
 | `server/` | Go API、SQLite 迁移、服务端测试与部署配置 |
 | `sync_api/` | Python 旧版同步服务 |
 | `scripts/` | 教材数据转换与打印材料生成脚本 |
-| `sources/`、`resources/raw/` | 教材输入数据与古诗文原始数据 |
+| `sources/` | 教材输入数据与古诗文原始数据 |
 | `deploy/` | 静态站点和旧版同步服务的部署配置 |
 | `docs/` | 学习功能设计与数据格式 |
 
