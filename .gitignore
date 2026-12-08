@@ -20,9 +20,10 @@ output/
 tmp/
 *.log
 
-# PDF documents
+# PDF documents & local textbook raw files
 *.pdf
 docs/pdf/
+sources/books/
 
 # Editors
 .idea/
