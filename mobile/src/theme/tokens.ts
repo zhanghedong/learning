@@ -4,7 +4,7 @@
 export const lightColors = {
   bgPaper: '#F6F3EC',
   bgSurface: '#FFFFFF',
-  bgInset: '#FAF8F3',
+  bgInset: '#FBF9F5',
   bgSubtle: '#EFECE4',
   border: 'rgba(28, 34, 38, 0.08)',
   borderStrong: 'rgba(28, 34, 38, 0.16)',

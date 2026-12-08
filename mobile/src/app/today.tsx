@@ -1395,18 +1395,25 @@ export default function TodayScreen() {
                   </Pressable>
                 )}
               </View>
+              {/* Outer shadow wrapper (no overflow:hidden so iOS drop shadow renders cleanly around bottom edge) */}
               <View
                 style={[
-                  styles.flashcard,
+                  styles.flashcardShadow,
                   {
                     height: fixedCardHeight,
+                    backgroundColor: theme.bgSurface,
+                  },
+                  themeMode === 'dark' && { borderWidth: 1, borderColor: theme.border, shadowOpacity: 0 },
+                ]}
+              >
+              <View
+                style={[
+                  styles.flashcardInner,
+                  {
                     paddingHorizontal: 0,
                     paddingTop: cardPad,
                     paddingBottom: 0,
                     backgroundColor: theme.bgSurface,
-                    borderWidth: 1,
-                    borderColor: theme.border,
-                    overflow: 'hidden',
                   },
                 ]}
               >
@@ -1479,8 +1486,8 @@ export default function TodayScreen() {
                           style={[
                             styles.poemAuthorPill,
                             flipped || revealedPoemAuthor
-                              ? { backgroundColor: theme.bgInset, borderColor: theme.border }
-                              : { backgroundColor: theme.bgSubtle, borderColor: theme.borderStrong, borderStyle: 'dashed' },
+                              ? { backgroundColor: 'transparent', borderWidth: 0, paddingVertical: 2 }
+                              : { backgroundColor: theme.bgInset, borderColor: theme.borderStrong, borderStyle: 'dashed' },
                           ]}
                         >
                           <Text
@@ -1551,10 +1558,11 @@ export default function TodayScreen() {
                                 visible
                                   ? {
                                       backgroundColor: theme.bgInset,
-                                      borderColor: theme.border,
+                                      borderWidth: 0,
                                     }
                                   : {
-                                      backgroundColor: theme.bgSubtle,
+                                      backgroundColor: theme.bgInset,
+                                      borderWidth: 1,
                                       borderColor: theme.borderStrong,
                                       borderStyle: 'dashed',
                                     },
@@ -1599,7 +1607,7 @@ export default function TodayScreen() {
                             {parsedNotes.notes.length > 0 && (
                               <View style={{ gap: 6 }}>
                                 <Text style={[styles.poemSectionLabel, { color: palette.fg }]}>重点释词</Text>
-                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgInset, borderColor: theme.border }]}>
+                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgInset, borderWidth: 0 }]}>
                                   {parsedNotes.notes.map((n, i) => (
                                     <Text key={i} style={[styles.poemNoteItem, { color: theme.textSecondary }]}>
                                       <Text style={{ fontWeight: '700', color: theme.textPrimary }}>【{n.term}】</Text>
@@ -1610,14 +1618,14 @@ export default function TodayScreen() {
                               </View>
                             )}
                             {Boolean(parsedNotes.fallback) && (
-                              <View style={[styles.poemNotesCard, { backgroundColor: theme.bgInset, borderColor: theme.border }]}>
+                              <View style={[styles.poemNotesCard, { backgroundColor: theme.bgInset, borderWidth: 0 }]}>
                                 <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>{parsedNotes.fallback}</Text>
                               </View>
                             )}
                             {Boolean(parsedNotes.translation) && (
                               <View style={{ gap: 6, marginTop: 4 }}>
                                 <Text style={[styles.poemSectionLabel, { color: theme.textSecondary }]}>白话译文</Text>
-                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgInset, borderColor: theme.border }]}>
+                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgInset, borderWidth: 0 }]}>
                                   <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>{parsedNotes.translation}</Text>
                                 </View>
                               </View>
@@ -1650,7 +1658,7 @@ export default function TodayScreen() {
                       </Text>
                       <Text style={[styles.ansMeaning, { color: theme.textPrimary }]}>{String(card.answer.meaning ?? '')}</Text>
                       {Boolean(card.answer.example) && (
-                        <View style={[styles.exampleBox, { backgroundColor: theme.bgInset, borderWidth: 1, borderColor: theme.border }]}>
+                        <View style={[styles.exampleBox, { backgroundColor: theme.bgInset }]}>
                           <Text style={[styles.exampleText, { color: theme.textSecondary }]}>{String(card.answer.example)}</Text>
                         </View>
                       )}
@@ -1692,7 +1700,7 @@ export default function TodayScreen() {
                           <Text style={[styles.ansMeaning, { color: theme.textPrimary, marginTop: 4 }]}>{backZh}</Text>
                         )}
                         {Boolean(card.answer.example) && (
-                          <View style={[styles.exampleBox, { backgroundColor: theme.bgInset, borderWidth: 1, borderColor: theme.border }]}>
+                          <View style={[styles.exampleBox, { backgroundColor: theme.bgInset }]}>
                             <Text style={[styles.exampleText, { color: theme.textSecondary }]}>{String(card.answer.example)}</Text>
                           </View>
                         )}
@@ -1705,7 +1713,7 @@ export default function TodayScreen() {
                         {String(card.answer.answer ?? '')}
                       </Text>
                       {Boolean(card.answer.detail) && (
-                        <View style={[styles.poemNotesCard, { width: '100%', backgroundColor: theme.bgInset, borderColor: theme.border }]}>
+                        <View style={[styles.poemNotesCard, { width: '100%', backgroundColor: theme.bgInset, borderWidth: 0 }]}>
                           <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>
                             {String(card.answer.detail)}
                           </Text>
@@ -1714,6 +1722,7 @@ export default function TodayScreen() {
                     </Animated.View>
                   )}
                 </ScrollView>
+              </View>
               </View>
               </Animated.View>
               );
@@ -3625,17 +3634,21 @@ const styles = StyleSheet.create({
   progressText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
   studyCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
-  flashcard: {
+  flashcardShadow: {
     width: '100%',
     maxWidth: 720,
     backgroundColor: colors.bgSurface,
     borderRadius: radii.xl,
-    overflow: 'hidden',
     shadowColor: '#1B2226',
-    shadowOpacity: 0.065,
-    shadowRadius: 24,
+    shadowOpacity: 0.09,
+    shadowRadius: 22,
     shadowOffset: { width: 0, height: 10 },
-    elevation: 4,
+    elevation: 5,
+  },
+  flashcardInner: {
+    flex: 1,
+    borderRadius: radii.xl,
+    overflow: 'hidden',
   },
   cardMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
   badge: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: radii.pill },
