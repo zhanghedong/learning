@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  AlignLeft,
   Award,
   BookOpen,
   Camera,
@@ -59,7 +60,8 @@ export type FlatIconName =
   | 'stop'
   | 'thumbsUp'
   | 'thumbsDown'
-  | 'trash';
+  | 'trash'
+  | 'menu';
 
 interface FlatIconProps {
   name: FlatIconName;
@@ -135,5 +137,7 @@ export function FlatIcon({
       return <ThumbsDown size={size} color={color} strokeWidth={strokeWidth} />;
     case 'trash':
       return <Trash2 size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'menu':
+      return <AlignLeft size={size} color={color} strokeWidth={strokeWidth} />;
   }
 }

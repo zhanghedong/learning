@@ -201,6 +201,7 @@ export default function TodayScreen() {
   const isPhone = layout === 'phone';
 
   const [tab, setTab] = useState<MainTab>('today');
+  const [tutorKeyboardOpen, setTutorKeyboardOpen] = useState(false);
   const { themeMode, theme, toggleTheme } = useTheme();
   const [addBookDrawerOpen, setAddBookDrawerOpen] = useState(false);
   const handleCloseAddBookDrawer = useCallback(() => setAddBookDrawerOpen(false), []);
@@ -1866,6 +1867,7 @@ export default function TodayScreen() {
               isPhone={isPhone}
               isLandscapePad={isLandscapePad}
               onOpenAccount={() => setTab('profile')}
+              onKeyboardVisibilityChange={setTutorKeyboardOpen}
             />
           ) : tab === 'library' ? (
             <>
@@ -2652,7 +2654,7 @@ export default function TodayScreen() {
           )}
         </View>
 
-        {!isLandscapePad && (
+        {!isLandscapePad && !(tab === 'tutor' && tutorKeyboardOpen) && (
           <FloatingNav
             items={NAV_ITEMS}
             activeKey={tab}

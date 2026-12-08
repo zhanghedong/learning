@@ -6,13 +6,15 @@ import {
   Alert,
   FlatList,
   Image,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,6 +46,7 @@ interface AiTutorTabProps {
   isPhone: boolean;
   isLandscapePad: boolean;
   onOpenAccount: () => void;
+  onKeyboardVisibilityChange?: (visible: boolean) => void;
 }
 
 interface PendingImage {
@@ -54,39 +57,49 @@ interface PendingImage {
   error?: string;
 }
 
-const EXAMPLE_PROMPTS = [
-  '二次函数 y = x² - 4x + 3 的顶点坐标怎么求？',
-  '这道物理受力分析题，摩擦力方向我总是判断反，怎么理解？',
-];
-
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: AiTutorTabProps) {
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 6) return '夜深了';
+  if (hour < 12) return '早上好';
+  if (hour < 14) return '中午好';
+  if (hour < 18) return '下午好';
+  return '晚上好';
+}
+
+export function AiTutorTab({
+  theme,
+  isPhone,
+  isLandscapePad,
+  onOpenAccount,
+  onKeyboardVisibilityChange,
+}: AiTutorTabProps) {
   const auth = useAuth();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
   const token = auth.session?.token ?? '';
   const base = auth.base;
+  const isParent = auth.session?.user?.role === 'parent';
 
   const [mode, setMode] = useState<TutorMode>('socratic');
   const [preferredEngine, setPreferredEngine] = useState<TutorEngine>('auto');
   const [sessionId, setSessionId] = useState<string>('');
   const [messages, setMessages] = useState<TutorMessageItem[]>([]);
   const [sessions, setSessions] = useState<TutorSessionItem[]>([]);
-  const [historyOpen, setHistoryOpen] = useState(false);
+
+  const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
+  const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [metrics, setMetrics] = useState<TutorEngineMetric[]>([]);
   const [loadingMetrics, setLoadingMetrics] = useState(false);
-  const isParent = auth.session?.user?.role === 'parent';
 
   const [inputText, setInputText] = useState('');
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
-
-  const [workerOnline, setWorkerOnline] = useState<boolean | null>(null);
-  const [workerEngines, setWorkerEngines] = useState<string[]>([]);
-  const [wsConnected, setWsConnected] = useState(false);
 
   const [activeTaskId, setActiveTaskId] = useState<string>('');
   const [statusBanner, setStatusBanner] = useState<string>('');
@@ -103,6 +116,30 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
     });
   }, []);
 
+  // Track software keyboard height reliably on both Android (including Android 15 edge-to-edge) and iOS.
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      const h = e.endCoordinates?.height ?? 0;
+      setKeyboardHeight(h);
+      setPlusMenuOpen(false);
+      onKeyboardVisibilityChange?.(true);
+      scrollToBottom();
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+      onKeyboardVisibilityChange?.(false);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      onKeyboardVisibilityChange?.(false);
+    };
+  }, [onKeyboardVisibilityChange, scrollToBottom]);
+
   const refreshSessions = useCallback(async () => {
     if (!token) return;
     try {
@@ -115,6 +152,7 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
 
   const openMetricsDrawer = useCallback(async () => {
     if (!token || !isParent) return;
+    setLeftDrawerOpen(false);
     setMetricsOpen(true);
     setLoadingMetrics(true);
     try {
@@ -134,7 +172,7 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
         const list = await fetchTutorMessages(base, token, id);
         setSessionId(id);
         setMessages(list);
-        setHistoryOpen(false);
+        setLeftDrawerOpen(false);
         setErrorBanner('');
         setStatusBanner('');
         scrollToBottom();
@@ -152,16 +190,13 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
     streamingMsgIdRef.current = '';
     setStatusBanner('');
     setErrorBanner('');
-    setHistoryOpen(false);
+    setLeftDrawerOpen(false);
+    setPlusMenuOpen(false);
   }, []);
 
   // Native WebSocket connection with automatic exponential backoff reconnect.
   useEffect(() => {
-    if (!token) {
-      setWsConnected(false);
-      setWorkerOnline(null);
-      return;
-    }
+    if (!token) return;
 
     let disposed = false;
     let attempt = 0;
@@ -182,7 +217,6 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
       ws.onopen = () => {
         if (disposed) return;
         attempt = 0;
-        setWsConnected(true);
         setErrorBanner('');
       };
 
@@ -196,8 +230,6 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
         }
 
         if (frame.type === 'worker.availability') {
-          setWorkerOnline(Boolean(frame.online));
-          setWorkerEngines(frame.engines ?? []);
           return;
         }
 
@@ -304,7 +336,6 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
 
       ws.onclose = () => {
         if (disposed) return;
-        setWsConnected(false);
         wsRef.current = null;
         const delay = Math.min(1000 * 2 ** attempt, 15000);
         attempt++;
@@ -335,7 +366,6 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
       setErrorBanner('');
 
       try {
-        // Compress to max 1600px JPEG 0.8 before direct OSS upload.
         const manipulated = await ImageManipulator.manipulateAsync(
           rawUri,
           [{ resize: { width: 1600 } }],
@@ -363,6 +393,7 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
 
   const pickImage = useCallback(
     async (source: 'camera' | 'library') => {
+      setPlusMenuOpen(false);
       if (pendingImages.length >= 4) {
         Alert.alert('提示', '单次提问最多附带 4 张图片');
         return;
@@ -451,8 +482,10 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
 
       setInputText('');
       setPendingImages([]);
+      setPlusMenuOpen(false);
       setErrorBanner('');
       setStatusBanner('正在发送给答疑老师...');
+      Keyboard.dismiss();
       scrollToBottom();
 
       wsRef.current.send(
@@ -506,12 +539,21 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
     [base, token, sessionId, startNewChat],
   );
 
-  // Reserve room for the bottom FloatingNav dock on Phone / Portrait Pad.
+  const toggleMode = useCallback(() => {
+    setMode((prev) => (prev === 'socratic' ? 'explain' : 'socratic'));
+  }, []);
+
+  const keyboardOpen = keyboardHeight > 0;
+  // When keyboard is open, bottom FloatingNav is hidden and composer lifts flush above keyboard.
   const bottomDockReserve = isLandscapePad
     ? Math.max(12, insets.bottom)
     : Platform.OS === 'android'
-      ? insets.bottom + (isPhone ? 76 : 96)
+      ? insets.bottom + (isPhone ? 78 : 96)
       : Math.max(76, insets.bottom + (isPhone ? 58 : 74));
+
+  const composerBottomPadding = keyboardOpen
+    ? keyboardHeight + Math.max(20, insets.bottom + 10)
+    : bottomDockReserve;
 
   if (!token) {
     return (
@@ -536,134 +578,51 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
   }
 
   const isBusy = Boolean(activeTaskId) || Boolean(streamingMsgIdRef.current);
+  const canSend = Boolean(inputText.trim() || pendingImages.some((p) => p.viewUrl));
+  const drawerWidth = Math.min(310, Math.round(screenWidth * 0.82));
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
-    >
-      {/* Top Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            paddingHorizontal: isPhone ? 16 : 28,
-            borderBottomColor: theme.border,
-          },
-        ]}
-      >
-        <View style={styles.headerLeft}>
-          <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>AI 答疑</Text>
-          <View
-            style={[
-              styles.statusPill,
-              {
-                backgroundColor: workerOnline ? theme.stateGoodBg : theme.bgSubtle,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor: !wsConnected
-                    ? theme.stateFuzzy
-                    : workerOnline
-                      ? theme.stateGood
-                      : theme.textMuted,
-                },
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusPillText,
-                { color: workerOnline ? theme.stateGood : theme.textSecondary },
-              ]}
-            >
-              {!wsConnected
-                ? '连接中'
-                : workerOnline
-                  ? workerEngines.length > 0
-                    ? `在线 · ${workerEngines.join('/')}`
-                    : '老师在线'
-                  : '老师离线'}
-            </Text>
-          </View>
-        </View>
+    <View style={styles.root}>
+      {/* Minimal Top Bar: Left menu button (opens left session drawer); Right subtle new-chat when in conversation */}
+      <View style={[styles.header, { paddingHorizontal: isPhone ? 16 : 28 }]}>
+        <TactilePressable
+          onPress={() => {
+            Keyboard.dismiss();
+            setPlusMenuOpen(false);
+            void refreshSessions();
+            setLeftDrawerOpen(true);
+          }}
+          style={[
+            styles.circleBtn,
+            { backgroundColor: theme.bgSurface, borderColor: theme.border },
+          ]}
+        >
+          <FlatIcon name="menu" size={19} color={theme.textPrimary} />
+        </TactilePressable>
 
-        <View style={styles.headerActions}>
-          {isParent ? (
-            <TactilePressable
-              onPress={() => void openMetricsDrawer()}
-              style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
-            >
-              <FlatIcon name="sliders" size={17} color={theme.textPrimary} />
-            </TactilePressable>
-          ) : null}
-          <TactilePressable
-            onPress={() => {
-              void refreshSessions();
-              setHistoryOpen(true);
-            }}
-            style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
-          >
-            <FlatIcon name="history" size={18} color={theme.textPrimary} />
-          </TactilePressable>
+        {messages.length > 0 ? (
           <TactilePressable
             onPress={startNewChat}
-            style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+            style={[
+              styles.circleBtn,
+              { backgroundColor: theme.bgSurface, borderColor: theme.border },
+            ]}
           >
-            <FlatIcon name="plus" size={18} color={theme.textPrimary} />
+            <FlatIcon name="plus" size={19} color={theme.textPrimary} />
           </TactilePressable>
-        </View>
-      </View>
-
-      {/* Teaching Mode Switch (2 concise modes; AI auto-detects subject) */}
-      <View style={[styles.modeRow, { paddingHorizontal: isPhone ? 16 : 28 }]}>
-        <View style={[styles.modeGroup, { backgroundColor: theme.bgSubtle }]}>
-          {(
-            [
-              { key: 'socratic', label: '启发引导', hint: '不直接给答案' },
-              { key: 'explain', label: '直接精讲', hint: '批改与完整解析' },
-            ] as const
-          ).map((item) => {
-            const active = mode === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => setMode(item.key)}
-                style={[
-                  styles.modePill,
-                  active && {
-                    backgroundColor: theme.bgSurface,
-                    shadowColor: '#000',
-                    shadowOpacity: 0.06,
-                    shadowRadius: 4,
-                    shadowOffset: { width: 0, height: 1 },
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.modeLabel,
-                    { color: active ? theme.subjectChinese : theme.textSecondary },
-                  ]}
-                >
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text style={[styles.modeHint, { color: theme.textMuted }]} numberOfLines={1}>
-          {mode === 'socratic' ? 'AI 自动识科 · 一步步提示思路' : 'AI 自动识科 · 指出错因并讲透'}
-        </Text>
+        ) : (
+          <View style={{ width: 42 }} />
+        )}
       </View>
 
       {/* Error Banner */}
       {errorBanner ? (
-        <View style={[styles.banner, { backgroundColor: theme.stateForgotBg, borderColor: theme.stateForgotBorder }]}>
+        <View
+          style={[
+            styles.banner,
+            { backgroundColor: theme.stateForgotBg, borderColor: theme.stateForgotBorder },
+          ]}
+        >
           <Text style={[styles.bannerText, { color: theme.stateForgot }]}>{errorBanner}</Text>
           <Pressable onPress={() => setErrorBanner('')} hitSlop={8}>
             <FlatIcon name="close" size={15} color={theme.stateForgot} />
@@ -671,36 +630,34 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
         </View>
       ) : null}
 
-      {/* Messages */}
+      {/* Messages List or Minimal Centered Greeting */}
       <FlatList
         ref={listRef}
         data={messages}
         keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={() => {
+          if (plusMenuOpen) setPlusMenuOpen(false);
+        }}
         contentContainerStyle={[
           styles.listContent,
-          { paddingHorizontal: isPhone ? 16 : 28, paddingBottom: 16 },
+          { paddingHorizontal: isPhone ? 16 : 28, paddingBottom: 14 },
         ]}
         ListEmptyComponent={
-          <View style={styles.emptyWrap}>
-            <View style={[styles.emptyBadge, { backgroundColor: theme.subjectChineseBg }]}>
-              <FlatIcon name="sparkles" size={24} color={theme.subjectChinese} />
-            </View>
-            <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>遇到卡壳的题目？拍下来一起想</Text>
-            <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
-              支持初高中数学、物理、化学、英语、语文自动识别，公式清晰排版。
+          <Pressable
+            style={styles.emptyWrap}
+            onPress={() => {
+              setPlusMenuOpen(false);
+              Keyboard.dismiss();
+            }}
+          >
+            <Text style={[styles.greetingTitle, { color: theme.textPrimary }]}>
+              {getTimeGreeting()}
             </Text>
-            <View style={styles.exampleList}>
-              {EXAMPLE_PROMPTS.map((q) => (
-                <TactilePressable
-                  key={q}
-                  onPress={() => handleSend(q)}
-                  style={[styles.exampleChip, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
-                >
-                  <Text style={[styles.exampleText, { color: theme.textPrimary }]}>{q}</Text>
-                </TactilePressable>
-              ))}
-            </View>
-          </View>
+            <Text style={[styles.greetingSub, { color: theme.textSecondary }]}>
+              有什么题目想一起看看？
+            </Text>
+          </Pressable>
         }
         renderItem={({ item }) => {
           const isUser = item.role === 'user';
@@ -764,8 +721,8 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
                 {item.status === 'completed' ? (
                   <View style={[styles.aiFooter, { borderTopColor: theme.border }]}>
                     <Text style={[styles.engineTag, { color: theme.textMuted }]}>
-                      {item.engineUsed ? `${item.engineUsed}` : 'AI'} ·{' '}
-                      {item.mode === 'explain' ? '精讲' : '引导'}
+                      {item.engineUsed ? item.engineUsed : 'AI'} ·{' '}
+                      {item.mode === 'explain' ? '直接精讲' : '启发引导'}
                     </Text>
                     <View style={styles.feedbackBtns}>
                       <Pressable
@@ -805,18 +762,56 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
         }}
       />
 
-      {/* Composer */}
+      {/* Composer Area (lifts smoothly above keyboard; hides FloatingNav when keyboard is open) */}
       <View
         style={[
           styles.composerWrap,
           {
-            paddingHorizontal: isPhone ? 12 : 24,
-            paddingBottom: bottomDockReserve,
-            borderTopColor: theme.border,
-            backgroundColor: theme.bgPaper,
+            paddingHorizontal: isPhone ? 14 : 24,
+            paddingBottom: composerBottomPadding,
           },
         ]}
       >
+        {/* Floating "+" Attachment Menu (Reference Image #2) */}
+        {plusMenuOpen ? (
+          <View
+            style={[
+              styles.plusPopover,
+              {
+                backgroundColor: theme.bgSurface,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <Pressable
+              onPress={() => void pickImage('camera')}
+              style={({ pressed }) => [
+                styles.plusMenuItem,
+                pressed && { backgroundColor: theme.bgSubtle },
+              ]}
+            >
+              <View style={[styles.plusMenuIcon, { backgroundColor: theme.bgInset }]}>
+                <FlatIcon name="camera" size={18} color={theme.textPrimary} />
+              </View>
+              <Text style={[styles.plusMenuLabel, { color: theme.textPrimary }]}>相机</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => void pickImage('library')}
+              style={({ pressed }) => [
+                styles.plusMenuItem,
+                pressed && { backgroundColor: theme.bgSubtle },
+              ]}
+            >
+              <View style={[styles.plusMenuIcon, { backgroundColor: theme.bgInset }]}>
+                <FlatIcon name="image" size={18} color={theme.textPrimary} />
+              </View>
+              <Text style={[styles.plusMenuLabel, { color: theme.textPrimary }]}>照片</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* Pending Uploaded Image Thumbnails */}
         {pendingImages.length > 0 ? (
           <View style={styles.pendingStrip}>
             {pendingImages.map((img) => (
@@ -839,119 +834,167 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
           </View>
         ) : null}
 
+        {/* Persistent 2-row Composer Card: top input, bottom "+" + Mode Toggle + Send/Stop (zero keyboard flicker) */}
         <View
           style={[
-            styles.composerBox,
+            styles.composerCard,
             { backgroundColor: theme.bgSurface, borderColor: theme.borderStrong },
           ]}
         >
-          <Pressable
-            onPress={() => void pickImage('camera')}
-            style={styles.mediaBtn}
-            hitSlop={6}
-            disabled={isBusy}
-          >
-            <FlatIcon name="camera" size={20} color={isBusy ? theme.textMuted : theme.textSecondary} />
-          </Pressable>
-          <Pressable
-            onPress={() => void pickImage('library')}
-            style={styles.mediaBtn}
-            hitSlop={6}
-            disabled={isBusy}
-          >
-            <FlatIcon name="image" size={20} color={isBusy ? theme.textMuted : theme.textSecondary} />
-          </Pressable>
-
           <TextInput
             value={inputText}
             onChangeText={setInputText}
-            placeholder="拍题或输入你的疑问..."
+            onFocus={() => setPlusMenuOpen(false)}
+            placeholder="有问题，随便问"
             placeholderTextColor={theme.textMuted}
             multiline
             maxLength={4000}
-            style={[styles.input, { color: theme.textPrimary }]}
+            style={[styles.expandedInput, { color: theme.textPrimary }]}
             editable={!isBusy}
           />
 
-          {isBusy ? (
-            <TactilePressable
-              onPress={handleCancel}
-              style={[styles.sendBtn, { backgroundColor: theme.stateForgot }]}
-            >
-              <FlatIcon name="stop" size={14} color="#FFFFFF" />
-            </TactilePressable>
-          ) : (
-            <TactilePressable
-              onPress={() => handleSend()}
-              style={[
-                styles.sendBtn,
-                {
-                  backgroundColor:
-                    inputText.trim() || pendingImages.some((p) => p.viewUrl)
-                      ? theme.subjectChinese
-                      : theme.bgSubtle,
-                },
-              ]}
-            >
-              <FlatIcon
-                name="send"
-                size={16}
-                color={
-                  inputText.trim() || pendingImages.some((p) => p.viewUrl)
-                    ? '#FFFFFF'
-                    : theme.textMuted
-                }
-              />
-            </TactilePressable>
-          )}
+          <View style={styles.composerBottomRow}>
+            <View style={styles.composerLeftActions}>
+              <Pressable
+                onPress={() => setPlusMenuOpen((v) => !v)}
+                style={styles.plusBtn}
+                hitSlop={8}
+                disabled={isBusy}
+              >
+                <FlatIcon
+                  name="plus"
+                  size={21}
+                  color={isBusy ? theme.textMuted : theme.textPrimary}
+                />
+              </Pressable>
+
+              {/* Inline Mode Toggle next to "+" (Reference Image #3: "6.2 即时" position) */}
+              <Pressable
+                onPress={toggleMode}
+                style={({ pressed }) => [
+                  styles.inlineModeBtn,
+                  { backgroundColor: pressed ? theme.bgSubtle : 'transparent' },
+                ]}
+                hitSlop={6}
+              >
+                <Text style={[styles.inlineModePrimary, { color: theme.textPrimary }]}>
+                  {mode === 'socratic' ? '启发引导' : '直接精讲'}
+                </Text>
+                <Text style={[styles.inlineModeHint, { color: theme.textMuted }]}>
+                  {mode === 'socratic' ? '不直给答案' : '完整解析'}
+                </Text>
+              </Pressable>
+            </View>
+
+            {isBusy ? (
+              <TactilePressable
+                onPress={handleCancel}
+                style={[styles.sendBtn, { backgroundColor: theme.stateForgot }]}
+              >
+                <FlatIcon name="stop" size={13} color="#FFFFFF" />
+              </TactilePressable>
+            ) : (
+              <TactilePressable
+                onPress={() => handleSend()}
+                disabled={!canSend}
+                style={[
+                  styles.sendBtn,
+                  { backgroundColor: canSend ? theme.subjectChinese : theme.bgSubtle },
+                ]}
+              >
+                <FlatIcon name="send" size={15} color={canSend ? '#FFFFFF' : theme.textMuted} />
+              </TactilePressable>
+            )}
+          </View>
         </View>
       </View>
 
-      {/* History Drawer */}
-      <BottomSheetDrawer
-        visible={historyOpen}
-        isLandscapePad={isLandscapePad}
-        theme={theme}
-        title="历史答疑"
-        onClose={() => setHistoryOpen(false)}
+      {/* Left Slide-Over Drawer for Recent Sessions (Reference Image #4) */}
+      <Modal
+        visible={leftDrawerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLeftDrawerOpen(false)}
       >
-        {sessions.length === 0 ? (
-          <Text style={[styles.emptyHistory, { color: theme.textMuted }]}>暂无历史答疑记录</Text>
-        ) : (
-          <View style={{ gap: 8 }}>
-            {sessions.map((s) => {
-              const active = s.id === sessionId;
-              return (
-                <View
-                  key={s.id}
+        <View style={styles.drawerOverlay}>
+          <View
+            style={[
+              styles.leftDrawer,
+              {
+                width: drawerWidth,
+                backgroundColor: theme.bgPaper,
+                paddingTop: Math.max(16, insets.top + 8),
+                paddingBottom: Math.max(20, insets.bottom + 12),
+              },
+            ]}
+          >
+            <Text style={[styles.drawerSectionLabel, { color: theme.textMuted }]}>聊天</Text>
+
+            <ScrollView
+              style={styles.drawerList}
+              contentContainerStyle={{ gap: 4, paddingBottom: 16 }}
+              showsVerticalScrollIndicator={false}
+            >
+              {sessions.length === 0 ? (
+                <Text style={[styles.emptyHistory, { color: theme.textMuted }]}>暂无最近答疑</Text>
+              ) : (
+                sessions.map((s) => {
+                  const active = s.id === sessionId;
+                  return (
+                    <View
+                      key={s.id}
+                      style={[
+                        styles.drawerSessionRow,
+                        active && { backgroundColor: theme.subjectChineseBg },
+                      ]}
+                    >
+                      <Pressable onPress={() => void loadSession(s.id)} style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.drawerSessionTitle,
+                            { color: active ? theme.subjectChinese : theme.textPrimary },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {s.title}
+                        </Text>
+                      </Pressable>
+                      <Pressable onPress={() => void handleDeleteSession(s.id)} hitSlop={8}>
+                        <FlatIcon name="trash" size={15} color={theme.textMuted} />
+                      </Pressable>
+                    </View>
+                  );
+                })
+              )}
+            </ScrollView>
+
+            {/* Drawer Footer: Prominent "新建" Pill + Optional Parent Metrics Gear (Reference Image #4) */}
+            <View style={styles.drawerFooter}>
+              <TactilePressable
+                onPress={startNewChat}
+                style={[styles.newChatPill, { backgroundColor: theme.subjectChinese }]}
+              >
+                <FlatIcon name="plus" size={17} color="#FFFFFF" />
+                <Text style={styles.newChatPillText}>新建</Text>
+              </TactilePressable>
+
+              {isParent ? (
+                <TactilePressable
+                  onPress={() => void openMetricsDrawer()}
                   style={[
-                    styles.sessionRow,
-                    {
-                      backgroundColor: active ? theme.subjectChineseBg : theme.bgInset,
-                      borderColor: active ? theme.subjectChinese : theme.border,
-                    },
+                    styles.drawerGearBtn,
+                    { backgroundColor: theme.bgSurface, borderColor: theme.border },
                   ]}
                 >
-                  <Pressable onPress={() => void loadSession(s.id)} style={{ flex: 1 }}>
-                    <Text
-                      style={[styles.sessionTitle, { color: theme.textPrimary }]}
-                      numberOfLines={1}
-                    >
-                      {s.title}
-                    </Text>
-                    <Text style={[styles.sessionMeta, { color: theme.textMuted }]}>
-                      {s.mode === 'explain' ? '直接精讲' : '启发引导'}
-                    </Text>
-                  </Pressable>
-                  <Pressable onPress={() => void handleDeleteSession(s.id)} hitSlop={8}>
-                    <FlatIcon name="trash" size={16} color={theme.textMuted} />
-                  </Pressable>
-                </View>
-              );
-            })}
+                  <FlatIcon name="sliders" size={18} color={theme.textPrimary} />
+                </TactilePressable>
+              ) : null}
+            </View>
           </View>
-        )}
-      </BottomSheetDrawer>
+
+          <Pressable style={styles.drawerBackdrop} onPress={() => setLeftDrawerOpen(false)} />
+        </View>
+      </Modal>
 
       {/* Parent Engine Evaluation & A/B Drawer */}
       <BottomSheetDrawer
@@ -1004,7 +1047,8 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
             ) : (
               <View style={{ gap: 8, marginTop: 8 }}>
                 {metrics.map((m) => {
-                  const rate = m.totalRuns > 0 ? Math.round((m.completedRuns / m.totalRuns) * 100) : 0;
+                  const rate =
+                    m.totalRuns > 0 ? Math.round((m.completedRuns / m.totalRuns) * 100) : 0;
                   return (
                     <View
                       key={m.engine}
@@ -1014,7 +1058,9 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
                       ]}
                     >
                       <View style={styles.metricCardTop}>
-                        <Text style={[styles.metricEngine, { color: theme.textPrimary }]}>{m.engine}</Text>
+                        <Text style={[styles.metricEngine, { color: theme.textPrimary }]}>
+                          {m.engine}
+                        </Text>
                         <Text style={[styles.metricSub, { color: theme.textSecondary }]}>
                           {m.totalRuns} 次 · 成功率 {rate}%
                         </Text>
@@ -1026,7 +1072,9 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
                         <Text style={[styles.metricStat, { color: theme.textSecondary }]}>
                           总耗时 {(m.avgDurationMs / 1000).toFixed(1)}s
                         </Text>
-                        <Text style={[styles.metricStat, { color: theme.stateGood }]}>👍 {m.thumbsUp}</Text>
+                        <Text style={[styles.metricStat, { color: theme.stateGood }]}>
+                          👍 {m.thumbsUp}
+                        </Text>
                         <Text style={[styles.metricStat, { color: theme.stateForgot }]}>
                           👎 {m.thumbsDown}
                         </Text>
@@ -1049,11 +1097,15 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
       >
         <Pressable style={styles.lightboxBackdrop} onPress={() => setPreviewImageUrl(null)}>
           {previewImageUrl ? (
-            <Image source={{ uri: previewImageUrl }} style={styles.lightboxImg} resizeMode="contain" />
+            <Image
+              source={{ uri: previewImageUrl }}
+              style={styles.lightboxImg}
+              resizeMode="contain"
+            />
           ) : null}
         </Pressable>
       </Modal>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -1068,71 +1120,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingTop: 10,
+    paddingBottom: 6,
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  headerTitle: {
-    fontSize: 19,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  statusPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  circleBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  modeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 10,
-  },
-  modeGroup: {
-    flexDirection: 'row',
-    padding: 3,
-    borderRadius: radii.pill,
-  },
-  modePill: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-  },
-  modeLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  modeHint: {
-    fontSize: 12,
-    flexShrink: 1,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   banner: {
     flexDirection: 'row',
@@ -1159,44 +1161,17 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 48,
-    paddingHorizontal: 16,
+    paddingBottom: 40,
   },
-  emptyBadge: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
+  greetingTitle: {
+    fontSize: 24,
+    fontWeight: '600',
+    letterSpacing: -0.4,
+    marginBottom: 8,
   },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  emptySub: {
-    fontSize: 13.5,
-    lineHeight: 20,
-    textAlign: 'center',
-    maxWidth: 340,
-    marginBottom: 20,
-  },
-  exampleList: {
-    width: '100%',
-    maxWidth: 440,
-    gap: 8,
-  },
-  exampleChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: radii.md,
-    borderWidth: 1,
-  },
-  exampleText: {
-    fontSize: 13.5,
-    lineHeight: 19,
+  greetingSub: {
+    fontSize: 20,
+    fontWeight: '400',
   },
   userRow: {
     flexDirection: 'row',
@@ -1282,8 +1257,42 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   composerWrap: {
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 6,
+    position: 'relative',
+  },
+  plusPopover: {
+    alignSelf: 'flex-start',
+    width: 210,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    marginBottom: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+    gap: 2,
+  },
+  plusMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  plusMenuIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  plusMenuLabel: {
+    fontSize: 15.5,
+    fontWeight: '500',
   },
   pendingStrip: {
     flexDirection: 'row',
@@ -1322,29 +1331,87 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  composerBox: {
+  composerPill: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    borderWidth: 1,
-    borderRadius: 22,
-    paddingLeft: 8,
-    paddingRight: 6,
+    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 28,
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    gap: 4,
+    minHeight: 50,
+    gap: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
-  mediaBtn: {
-    width: 34,
+  pillInput: {
+    flex: 1,
+    fontSize: 15.5,
+    paddingVertical: 6,
+  },
+  pillModeChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  pillModeText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  composerCard: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 22,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  expandedInput: {
+    fontSize: 15.5,
+    lineHeight: 22,
+    minHeight: 36,
+    maxHeight: 120,
+    paddingTop: 0,
+    paddingBottom: 8,
+  },
+  composerBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  composerLeftActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  plusBtn: {
+    width: 36,
     height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  input: {
-    flex: 1,
-    fontSize: 15,
-    lineHeight: 20,
-    maxHeight: 110,
-    paddingVertical: 7,
-    paddingHorizontal: 4,
+  inlineModeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  inlineModePrimary: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  inlineModeHint: {
+    fontSize: 13,
   },
   sendBtn: {
     width: 36,
@@ -1353,27 +1420,90 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  drawerOverlay: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: 'rgba(0,0,0,0.32)',
+  },
+  leftDrawer: {
+    height: '100%',
+    paddingHorizontal: 18,
+    shadowColor: '#000',
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    shadowOffset: { width: 4, height: 0 },
+    elevation: 12,
+  },
+  drawerBackdrop: {
+    flex: 1,
+  },
+  drawerSectionLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 8,
+    marginBottom: 12,
+    paddingHorizontal: 6,
+  },
+  drawerList: {
+    flex: 1,
+  },
+  drawerSessionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 12,
+    borderRadius: radii.md,
+    gap: 10,
+  },
+  drawerSessionTitle: {
+    fontSize: 15.5,
+    fontWeight: '500',
+  },
+  drawerFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+  },
+  newChatPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: radii.pill,
+  },
+  newChatPillText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  drawerGearBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   emptyHistory: {
     textAlign: 'center',
     paddingVertical: 24,
     fontSize: 14,
   },
-  sessionRow: {
+  modeGroup: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    gap: 10,
+    padding: 3,
+    borderRadius: radii.pill,
   },
-  sessionTitle: {
-    fontSize: 14.5,
+  modePill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  modeLabel: {
+    fontSize: 13,
     fontWeight: '600',
-  },
-  sessionMeta: {
-    fontSize: 12,
-    marginTop: 2,
   },
   guestWrap: {
     flex: 1,
