@@ -973,7 +973,8 @@ export default function TodayScreen() {
     setRedeemingWish(true);
     try {
       const res = await redeemWishGoal(auth.base, auth.session.token, { title, cost });
-      setStatusMsg(`已兑换「${res.rewardTitle}」（-${res.cost} 分）`);
+      await persistSettingsNext({ ...settings, wishTitle: '', wishCost: 0 });
+      setStatusMsg(`已兑换「${res.rewardTitle}」（-${res.cost} 分），可以设定下一个心愿啦`);
       const fresh = await fetchRewardsSummary(auth.base, auth.session.token);
       setRewardsData(fresh);
     } catch (err) {

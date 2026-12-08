@@ -770,6 +770,11 @@ func (s *Server) redeemWishGoal(w http.ResponseWriter, r *http.Request) error {
 	`, "lg_"+randomToken()[:12], p.user.ID, "redeem:"+rdID, -cost, "兑换心愿："+title, now); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(r.Context(), `
+		UPDATE learning_user_settings SET wish_title='', wish_cost=0, updated_at=? WHERE user_id=?
+	`, now, p.user.ID); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
