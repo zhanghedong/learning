@@ -97,6 +97,7 @@ export function AiTutorTab({
   const [loadingMetrics, setLoadingMetrics] = useState(false);
 
   const [inputText, setInputText] = useState('');
+  const [inputFocused, setInputFocused] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
@@ -579,6 +580,8 @@ export function AiTutorTab({
 
   const isBusy = Boolean(activeTaskId) || Boolean(streamingMsgIdRef.current);
   const canSend = Boolean(inputText.trim() || pendingImages.some((p) => p.viewUrl));
+  const composerExpanded =
+    keyboardOpen || inputFocused || inputText.length > 0 || pendingImages.length > 0 || isBusy;
   const drawerWidth = Math.min(310, Math.round(screenWidth * 0.82));
 
   return (
@@ -834,27 +837,15 @@ export function AiTutorTab({
           </View>
         ) : null}
 
-        {/* Persistent 2-row Composer Card: top input, bottom "+" + Mode Toggle + Send/Stop (zero keyboard flicker) */}
+        {/* Single persistent TextInput: narrow pill when idle (Image #1), expands to 2-row card with mode toggle on focus/keyboard (Image #3) */}
         <View
           style={[
-            styles.composerCard,
+            composerExpanded ? styles.composerCard : styles.composerPill,
             { backgroundColor: theme.bgSurface, borderColor: theme.borderStrong },
           ]}
         >
-          <TextInput
-            value={inputText}
-            onChangeText={setInputText}
-            onFocus={() => setPlusMenuOpen(false)}
-            placeholder="有问题，随便问"
-            placeholderTextColor={theme.textMuted}
-            multiline
-            maxLength={4000}
-            style={[styles.expandedInput, { color: theme.textPrimary }]}
-            editable={!isBusy}
-          />
-
-          <View style={styles.composerBottomRow}>
-            <View style={styles.composerLeftActions}>
+          <View style={composerExpanded ? styles.inputRowExpanded : styles.inputRowCompact}>
+            {!composerExpanded ? (
               <Pressable
                 onPress={() => setPlusMenuOpen((v) => !v)}
                 style={styles.plusBtn}
@@ -867,45 +858,80 @@ export function AiTutorTab({
                   color={isBusy ? theme.textMuted : theme.textPrimary}
                 />
               </Pressable>
+            ) : null}
 
-              {/* Inline Mode Toggle next to "+" (Reference Image #3: "6.2 即时" position) */}
-              <Pressable
-                onPress={toggleMode}
-                style={({ pressed }) => [
-                  styles.inlineModeBtn,
-                  { backgroundColor: pressed ? theme.bgSubtle : 'transparent' },
-                ]}
-                hitSlop={6}
-              >
-                <Text style={[styles.inlineModePrimary, { color: theme.textPrimary }]}>
-                  {mode === 'socratic' ? '启发引导' : '直接精讲'}
-                </Text>
-                <Text style={[styles.inlineModeHint, { color: theme.textMuted }]}>
-                  {mode === 'socratic' ? '不直给答案' : '完整解析'}
-                </Text>
-              </Pressable>
-            </View>
-
-            {isBusy ? (
-              <TactilePressable
-                onPress={handleCancel}
-                style={[styles.sendBtn, { backgroundColor: theme.stateForgot }]}
-              >
-                <FlatIcon name="stop" size={13} color="#FFFFFF" />
-              </TactilePressable>
-            ) : (
-              <TactilePressable
-                onPress={() => handleSend()}
-                disabled={!canSend}
-                style={[
-                  styles.sendBtn,
-                  { backgroundColor: canSend ? theme.subjectChinese : theme.bgSubtle },
-                ]}
-              >
-                <FlatIcon name="send" size={15} color={canSend ? '#FFFFFF' : theme.textMuted} />
-              </TactilePressable>
-            )}
+            <TextInput
+              key="tutor-main-input"
+              value={inputText}
+              onChangeText={setInputText}
+              onFocus={() => {
+                setInputFocused(true);
+                setPlusMenuOpen(false);
+              }}
+              onBlur={() => setInputFocused(false)}
+              placeholder="有问题，随便问"
+              placeholderTextColor={theme.textMuted}
+              multiline={composerExpanded}
+              maxLength={4000}
+              style={[
+                composerExpanded ? styles.expandedInput : styles.pillInput,
+                { color: theme.textPrimary },
+              ]}
+              editable={!isBusy}
+            />
           </View>
+
+          {composerExpanded ? (
+            <View style={styles.composerBottomRow}>
+              <View style={styles.composerLeftActions}>
+                <Pressable
+                  onPress={() => setPlusMenuOpen((v) => !v)}
+                  style={styles.plusBtn}
+                  hitSlop={8}
+                  disabled={isBusy}
+                >
+                  <FlatIcon
+                    name="plus"
+                    size={21}
+                    color={isBusy ? theme.textMuted : theme.textPrimary}
+                  />
+                </Pressable>
+
+                <Pressable
+                  onPress={toggleMode}
+                  style={({ pressed }) => [
+                    styles.inlineModeBtn,
+                    { backgroundColor: pressed ? theme.bgSubtle : 'transparent' },
+                  ]}
+                  hitSlop={6}
+                >
+                  <Text style={[styles.inlineModePrimary, { color: theme.textPrimary }]}>
+                    {mode === 'socratic' ? '启发引导' : '直接精讲'}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {isBusy ? (
+                <TactilePressable
+                  onPress={handleCancel}
+                  style={[styles.sendBtn, { backgroundColor: theme.stateForgot }]}
+                >
+                  <FlatIcon name="stop" size={13} color="#FFFFFF" />
+                </TactilePressable>
+              ) : (
+                <TactilePressable
+                  onPress={() => handleSend()}
+                  disabled={!canSend}
+                  style={[
+                    styles.sendBtn,
+                    { backgroundColor: canSend ? theme.subjectChinese : theme.bgSubtle },
+                  ]}
+                >
+                  <FlatIcon name="send" size={15} color={canSend ? '#FFFFFF' : theme.textMuted} />
+                </TactilePressable>
+              )}
+            </View>
+          ) : null}
         </View>
       </View>
 
@@ -1332,19 +1358,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   composerPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 28,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    minHeight: 50,
-    gap: 6,
+    paddingVertical: 5,
+    minHeight: 48,
+    justifyContent: 'center',
     shadowColor: '#000',
     shadowOpacity: 0.05,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
+  },
+  inputRowCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  inputRowExpanded: {
+    width: '100%',
   },
   pillInput: {
     flex: 1,
