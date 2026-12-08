@@ -1511,7 +1511,7 @@ export default function TodayScreen() {
                           style={[
                             styles.poemAuthorPill,
                             flipped || revealedPoemAuthor
-                              ? { backgroundColor: 'transparent', borderWidth: 0, paddingVertical: 2 }
+                              ? { backgroundColor: 'transparent', borderColor: 'transparent' }
                               : { backgroundColor: theme.bgInset, borderColor: theme.borderStrong, borderStyle: 'dashed' },
                           ]}
                         >
@@ -3594,8 +3594,10 @@ const styles = StyleSheet.create({
   poemTitle: { fontSize: 25, fontWeight: '700', color: colors.textPrimary },
   poemAuthorPill: {
     marginTop: 8,
+    height: 30,
     paddingHorizontal: 14,
-    paddingVertical: 5,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderRadius: radii.pill,
     borderWidth: 1,
   },
