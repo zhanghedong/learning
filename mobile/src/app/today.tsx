@@ -86,7 +86,7 @@ const EASE_OUT = ReanimatedEasing.bezier(0.23, 1, 0.32, 1);
 const APP_LOGO = require('../../assets/icon.png');
 const AUTO_SPEAK_PREF_KEY = 'review_pref_auto_speak_v1';
 
-type MainTab = 'today' | 'library' | 'rewards' | 'profile';
+type MainTab = 'today' | 'library' | 'profile';
 type StageFilter = 'all' | 'primary' | 'junior' | 'senior' | 'extra';
 
 const STAGE_LABELS: Record<StageFilter, string> = {
@@ -187,7 +187,6 @@ const STARTER_CARDS: LocalCard[] = [
 const NAV_ITEMS: FloatingNavItem<MainTab>[] = [
   { key: 'today', label: '今日', icon: 'sun' },
   { key: 'library', label: '教材', icon: 'book' },
-  { key: 'rewards', label: '积分', icon: 'award' },
   { key: 'profile', label: '我的', icon: 'user' },
 ];
 
@@ -1805,7 +1804,7 @@ export default function TodayScreen() {
   const handleTabSelect = (nextTab: MainTab) => {
     if (nextTab === tab) return;
     setTab(nextTab);
-    if (nextTab === 'rewards' && auth.session && auth.base) {
+    if (nextTab === 'profile' && auth.session && auth.base) {
       fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined);
     }
   };
@@ -2256,7 +2255,7 @@ export default function TodayScreen() {
                   return (
                     <TactilePressable
                       haptic="none"
-                      onPress={() => (hasWish ? handleTabSelect('rewards') : openWishModal())}
+                      onPress={() => (hasWish ? handleTabSelect('profile') : openWishModal())}
                       style={[styles.cardBox, isPhone && { padding: 20 }, { flex: 1, backgroundColor: theme.bgSurface, justifyContent: 'space-between', gap: 14 }]}
                     >
                       {!isPhone && (
@@ -2311,24 +2310,77 @@ export default function TodayScreen() {
               </View>
             </View>
             );
-          })() : tab === 'rewards' ? (() => {
-            const balance = rewardsData?.balance ?? 0;
-            const weekDone = rewardsData?.weekDaysDone ?? 0;
-            const weekPct = Math.min(100, Math.round((weekDone / 5) * 100));
+          })() : tab === 'profile' ? (() => {
+            const balance = rewardsData?.balance ?? queueInfo.doneToday;
             const wishTitle = (settings.wishTitle ?? '').trim();
             const wishCost = settings.wishCost ?? 0;
             const hasWish = Boolean(wishTitle && wishCost > 0);
             const canRedeem = hasWish && balance >= wishCost;
             const wishPct = hasWish ? Math.min(100, Math.round((balance / wishCost) * 100)) : 0;
             const wishRemaining = hasWish ? Math.max(0, wishCost - balance) : 0;
-            const redemptionCount = (rewardsData?.redemptions ?? []).length;
-            const ledgerCount = (rewardsData?.ledger ?? []).length;
+            const accountDisplay =
+              auth.session?.user.email ||
+              auth.session?.user.phone ||
+              '未登录 · 演示模式';
+            const accountSub = auth.session
+              ? '已登录 · 云端自动同步'
+              : '登录账号以多端同步学习进度与积分';
             return (
-            <View style={{ gap: isPhone ? 16 : 20 }}>
-              {/* Balance Hero Card */}
-              <View style={[styles.cardBox, isPhone && { padding: 22 }, { backgroundColor: theme.bgSurface, gap: 14 }]}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 15, fontWeight: '600', color: theme.textSecondary }}>当前可用积分</Text>
+            <View style={{ gap: isPhone ? 16 : 20, paddingTop: isPhone ? 4 : 8 }}>
+              {/* Account Card */}
+              <TactilePressable
+                haptic="none"
+                onPress={() => setAccountDrawerOpen(true)}
+                style={[
+                  styles.cardBox,
+                  isPhone && { padding: 18 },
+                  {
+                    backgroundColor: theme.bgSurface,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 14,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
+                  <View
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 24,
+                      backgroundColor: theme.subjectChineseBg,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <FlatIcon name="user" size={23} color={theme.subjectChinese} />
+                  </View>
+                  <View style={{ gap: 3, flex: 1, minWidth: 0 }}>
+                    <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: theme.textPrimary }}>
+                      {accountDisplay}
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontSize: 13, color: theme.textSecondary }}>
+                      {accountSub}
+                    </Text>
+                  </View>
+                </View>
+                <FlatIcon name="chevronRight" size={18} color={theme.textMuted} />
+              </TactilePressable>
+
+              {/* Unified Points & Wish Goal Card */}
+              <View style={[styles.cardBox, isPhone && { padding: 20 }, { backgroundColor: theme.bgSurface, gap: 16 }]}>
+                {/* Balance Row */}
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <View style={{ gap: 4 }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: '600', color: theme.textSecondary }}>当前可用积分</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
+                      <Text style={{ fontSize: 38, fontWeight: '800', color: theme.accentGold, fontVariant: ['tabular-nums'], lineHeight: 44 }}>
+                        {balance}
+                      </Text>
+                      <Text style={{ fontSize: 16, fontWeight: '700', color: theme.accentGold }}>分</Text>
+                    </View>
+                  </View>
                   <TactilePressable
                     haptic="none"
                     accessibilityLabel="刷新余额"
@@ -2353,232 +2405,113 @@ export default function TodayScreen() {
                   </TactilePressable>
                 </View>
 
-                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                  <Text style={{ fontSize: 44, fontWeight: '800', color: theme.accentGold, fontVariant: ['tabular-nums'], lineHeight: 50 }}>
-                    {balance}
-                  </Text>
-                  <Text style={{ fontSize: 18, fontWeight: '700', color: theme.accentGold }}>分</Text>
-                </View>
+                <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
 
-                <View style={{ gap: 8 }}>
+                {/* Active Wish Section */}
+                <View style={{ gap: 12 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={{ fontSize: 13.5, color: theme.textSecondary, fontVariant: ['tabular-nums'] }}>
-                      本周已坚持 {weekDone} / 5 天
-                    </Text>
-                    <Text style={{ fontSize: 13.5, fontWeight: '600', color: theme.subjectChinese }}>
-                      达标自动奖 +20 分
-                    </Text>
-                  </View>
-                  <View style={[styles.progressTrack, { height: 6, backgroundColor: theme.bgSubtle }]}>
-                    <View style={[styles.progressFill, { width: `${weekPct}%`, backgroundColor: theme.subjectChinese }]} />
-                  </View>
-                </View>
-              </View>
-
-              {/* Single Active Wish Goal Card */}
-              <View style={[styles.cardBox, isPhone && { padding: 22 }, { backgroundColor: theme.bgSurface, gap: 16 }]}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <FlatIcon name="gift" size={18} color={theme.accentGold} />
-                    <Text style={{ fontSize: 17, fontWeight: '700', color: theme.textPrimary }}>我的心愿</Text>
-                  </View>
-                  <TactilePressable
-                    haptic="none"
-                    onPress={openWishModal}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: radii.pill,
-                      backgroundColor: theme.bgSubtle,
-                    }}
-                  >
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary }}>
-                      {hasWish ? '调整心愿' : '设定心愿'}
-                    </Text>
-                  </TactilePressable>
-                </View>
-
-                {hasWish ? (
-                  <View style={{ gap: 14 }}>
-                    <Text style={{ fontSize: 21, fontWeight: '700', color: theme.textPrimary, lineHeight: 28 }}>
-                      {wishTitle}
-                    </Text>
-                    <View style={{ gap: 8 }}>
-                      <View style={{ height: 8, borderRadius: 4, backgroundColor: theme.bgSubtle, overflow: 'hidden' }}>
-                        <View
-                          style={{
-                            height: '100%',
-                            width: `${wishPct}%`,
-                            borderRadius: 4,
-                            backgroundColor: canRedeem ? theme.stateGood : theme.accentGold,
-                          }}
-                        />
-                      </View>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text style={{ fontSize: 13.5, fontWeight: '600', color: canRedeem ? theme.stateGood : theme.textSecondary }}>
-                          {canRedeem ? '积分已攒够，可以兑换啦' : `还差 ${wishRemaining} 分`}
-                        </Text>
-                        <Text style={{ fontSize: 14, fontWeight: '700', color: canRedeem ? theme.stateGood : theme.accentGold, fontVariant: ['tabular-nums'] }}>
-                          {balance} / {wishCost} 分
-                        </Text>
-                      </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                      <FlatIcon name="gift" size={17} color={theme.accentGold} />
+                      <Text style={{ fontSize: 15.5, fontWeight: '700', color: theme.textPrimary }}>我的心愿</Text>
                     </View>
-
-                    <TactilePressable
-                      haptic="none"
-                      disabled={!canRedeem || redeemingWish}
-                      onPress={handleRedeemWish}
-                      style={[
-                        styles.heroActionBtn,
-                        {
-                          width: '100%',
-                          height: 48,
-                          backgroundColor: canRedeem ? theme.subjectChinese : theme.bgSubtle,
-                          borderWidth: 0,
-                          opacity: redeemingWish ? 0.65 : 1,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.heroActionText,
-                          { color: canRedeem ? '#FFFFFF' : theme.textMuted },
-                        ]}
-                      >
-                        {redeemingWish
-                          ? '兑换中…'
-                          : canRedeem
-                            ? `立即兑换（-${wishCost} 分）`
-                            : `还差 ${wishRemaining} 分可兑换`}
-                      </Text>
-                    </TactilePressable>
-                  </View>
-                ) : (
-                  <View style={{ alignItems: 'center', paddingVertical: 14, gap: 10 }}>
-                    <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>
-                      和家长一起定个心愿目标吧
-                    </Text>
-                    <Text style={{ fontSize: 13.5, color: theme.textSecondary, textAlign: 'center', lineHeight: 20 }}>
-                      比如看一场电影、买一本喜欢的书，随时可以在这里调整目标和所需积分
-                    </Text>
                     <TactilePressable
                       haptic="none"
                       onPress={openWishModal}
-                      style={[
-                        styles.heroActionBtn,
-                        {
-                          marginTop: 6,
-                          paddingHorizontal: 26,
-                          height: 44,
-                          backgroundColor: theme.subjectChinese,
-                          borderWidth: 0,
-                        },
-                      ]}
+                      style={{
+                        paddingHorizontal: 11,
+                        paddingVertical: 5,
+                        borderRadius: radii.pill,
+                        backgroundColor: theme.bgSubtle,
+                      }}
                     >
-                      <Text style={[styles.heroActionText, { color: '#FFFFFF', fontSize: 15 }]}>设定心愿</Text>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: theme.textSecondary }}>
+                        {hasWish ? '调整心愿' : '设定心愿'}
+                      </Text>
                     </TactilePressable>
                   </View>
-                )}
+
+                  {hasWish ? (
+                    <View style={{ gap: 12 }}>
+                      <Text style={{ fontSize: 19, fontWeight: '700', color: theme.textPrimary, lineHeight: 26 }}>
+                        {wishTitle}
+                      </Text>
+                      <View style={{ gap: 7 }}>
+                        <View style={{ height: 7, borderRadius: 4, backgroundColor: theme.bgSubtle, overflow: 'hidden' }}>
+                          <View
+                            style={{
+                              height: '100%',
+                              width: `${wishPct}%`,
+                              borderRadius: 4,
+                              backgroundColor: canRedeem ? theme.stateGood : theme.accentGold,
+                            }}
+                          />
+                        </View>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: canRedeem ? theme.stateGood : theme.textSecondary }}>
+                            {canRedeem ? '积分已攒够，可以兑换啦' : `还差 ${wishRemaining} 分`}
+                          </Text>
+                          <Text style={{ fontSize: 13.5, fontWeight: '700', color: canRedeem ? theme.stateGood : theme.accentGold, fontVariant: ['tabular-nums'] }}>
+                            {balance} / {wishCost} 分
+                          </Text>
+                        </View>
+                      </View>
+
+                      <TactilePressable
+                        haptic="none"
+                        disabled={!canRedeem || redeemingWish}
+                        onPress={handleRedeemWish}
+                        style={[
+                          styles.heroActionBtn,
+                          {
+                            width: '100%',
+                            height: 46,
+                            backgroundColor: canRedeem ? theme.subjectChinese : theme.bgSubtle,
+                            borderWidth: 0,
+                            opacity: redeemingWish ? 0.65 : 1,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.heroActionText,
+                            { fontSize: 15.5, color: canRedeem ? '#FFFFFF' : theme.textMuted },
+                          ]}
+                        >
+                          {redeemingWish
+                            ? '兑换中…'
+                            : canRedeem
+                              ? `立即兑换（-${wishCost} 分）`
+                              : `还差 ${wishRemaining} 分可兑换`}
+                        </Text>
+                      </TactilePressable>
+                    </View>
+                  ) : (
+                    <View style={{ alignItems: 'center', paddingVertical: 8, gap: 8 }}>
+                      <Text style={{ fontSize: 13.5, color: theme.textSecondary, textAlign: 'center', lineHeight: 20 }}>
+                        定个小目标，攒够积分就能在这里一键兑换
+                      </Text>
+                      <TactilePressable
+                        haptic="none"
+                        onPress={openWishModal}
+                        style={[
+                          styles.heroActionBtn,
+                          {
+                            marginTop: 4,
+                            paddingHorizontal: 24,
+                            height: 42,
+                            backgroundColor: theme.subjectChinese,
+                            borderWidth: 0,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.heroActionText, { color: '#FFFFFF', fontSize: 14.5 }]}>设定心愿</Text>
+                      </TactilePressable>
+                    </View>
+                  )}
+                </View>
               </View>
 
-              {/* Points & Redemption History Entry */}
-              <TactilePressable
-                haptic="none"
-                onPress={openHistoryModal}
-                style={[
-                  styles.cardBox,
-                  isPhone && { paddingVertical: 16, paddingHorizontal: 18 },
-                  {
-                    backgroundColor: theme.bgSurface,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                  },
-                ]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-                  <View
-                    style={{
-                      width: 38,
-                      height: 38,
-                      borderRadius: 19,
-                      backgroundColor: theme.bgSubtle,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <FlatIcon name="history" size={18} color={theme.textSecondary} />
-                  </View>
-                  <View style={{ gap: 2, flex: 1 }}>
-                    <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>积分与兑换记录</Text>
-                    <Text style={{ fontSize: 12.5, color: theme.textMuted }}>
-                      {redemptionCount > 0 || ledgerCount > 0
-                        ? `已兑换 ${redemptionCount} 次 · 共 ${ledgerCount} 条明细`
-                        : '查看每次复习加分与心愿兑换明细'}
-                    </Text>
-                  </View>
-                </View>
-                <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
-              </TactilePressable>
-            </View>
-            );
-          })() : tab === 'profile' ? (() => {
-            const balance = rewardsData?.balance ?? queueInfo.doneToday;
-            const wishTitle = (settings.wishTitle ?? '').trim();
-            const wishCost = settings.wishCost ?? 0;
-            const hasWish = Boolean(wishTitle && wishCost > 0);
-            const accountDisplay =
-              auth.session?.user.email ||
-              auth.session?.user.phone ||
-              '未登录 · 演示模式';
-            const accountSub = auth.session
-              ? '已登录 · 云端自动同步'
-              : '登录账号以多端同步学习进度与积分';
-            return (
-            <View style={{ gap: isPhone ? 16 : 20, paddingTop: isPhone ? 4 : 8 }}>
-              {/* Account Card */}
-              <TactilePressable
-                haptic="none"
-                onPress={() => setAccountDrawerOpen(true)}
-                style={[
-                  styles.cardBox,
-                  isPhone && { padding: 20 },
-                  {
-                    backgroundColor: theme.bgSurface,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 14,
-                  },
-                ]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
-                  <View
-                    style={{
-                      width: 50,
-                      height: 50,
-                      borderRadius: 25,
-                      backgroundColor: theme.subjectChineseBg,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <FlatIcon name="user" size={24} color={theme.subjectChinese} />
-                  </View>
-                  <View style={{ gap: 3, flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: theme.textPrimary }}>
-                      {accountDisplay}
-                    </Text>
-                    <Text numberOfLines={1} style={{ fontSize: 13, color: theme.textSecondary }}>
-                      {accountSub}
-                    </Text>
-                  </View>
-                </View>
-                <FlatIcon name="chevronRight" size={18} color={theme.textMuted} />
-              </TactilePressable>
-
-              {/* Learning & Wish Settings Group */}
+              {/* Settings & History Group */}
               <View
                 style={[
                   styles.cardBox,
@@ -2617,35 +2550,7 @@ export default function TodayScreen() {
 
                 <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
 
-                {/* Row 2: 心愿目标 */}
-                <TactilePressable
-                  haptic="none"
-                  onPress={openWishModal}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    paddingVertical: 15,
-                    gap: 12,
-                  }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: theme.accentGoldBg, alignItems: 'center', justifyContent: 'center' }}>
-                      <FlatIcon name="gift" size={17} color={theme.accentGold} />
-                    </View>
-                    <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>心愿目标</Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '52%' }}>
-                    <Text numberOfLines={1} style={{ fontSize: 13.5, color: theme.textSecondary, fontVariant: ['tabular-nums'] }}>
-                      {hasWish ? `${wishTitle} · ${wishCost}分` : '未设定'}
-                    </Text>
-                    <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
-                  </View>
-                </TactilePressable>
-
-                <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
-
-                {/* Row 3: 积分与兑换记录 */}
+                {/* Row 2: 积分与兑换记录 */}
                 <TactilePressable
                   haptic="none"
                   onPress={openHistoryModal}
@@ -2664,9 +2569,7 @@ export default function TodayScreen() {
                     <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>积分与兑换记录</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={{ fontSize: 13.5, color: theme.accentGold, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
-                      {balance} 分
-                    </Text>
+                    <Text style={{ fontSize: 13.5, color: theme.textMuted }}>查看明细</Text>
                     <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
                   </View>
                 </TactilePressable>
