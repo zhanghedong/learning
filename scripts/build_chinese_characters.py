@@ -3,15 +3,15 @@
 Writes web/textbooks/pep/chinese/grade<g>-characters.html (from the grade 7 page as template)
 and the review-api deck file server/internal/api/content/grade<g>-characters.json.
 
-Usage: python3 -I build_chinese_characters.py 4a sources/pep-chinese-grade4a-words.json
-       python3 -I build_chinese_characters.py 8a sources/pep-chinese-grade8a-words.json
+Usage: python3 -I scripts/build_chinese_characters.py 4a sources/pep-chinese-grade4a-words.json
+       python3 -I scripts/build_chinese_characters.py 8a sources/pep-chinese-grade8a-words.json
 """
 import json
 import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "web/textbooks/pep/chinese/grade7b-characters.html"
 # 每个年级：页面标题、本地存储/同步用的 app 标识、同步标题。
 GRADES = {

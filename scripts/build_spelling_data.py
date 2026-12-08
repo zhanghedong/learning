@@ -3,17 +3,17 @@
 Sources: the textbook word list (vocabulary_u1_u3.json) and the teacher's review
 sheets transcribed in sources/renai-english-grade8s-teacher-review.json.
 
-Usage: python3 -I build_spelling_data.py ~/Downloads/vocabulary_u1_u3.json
+Usage: python3 -I scripts/build_spelling_data.py ~/Downloads/vocabulary_u1_u3.json
 
 Textbook mode (units with vocabulary and sentences, e.g. grade 4):
-  python3 -I build_spelling_data.py sources/english-grade4a.json web/assets/data/english-grade4a-spelling.json
+  python3 -I scripts/build_spelling_data.py sources/english-grade4a.json web/assets/data/english-grade4a-spelling.json
 """
 import json
 import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "web/assets/data/renai-english-grade8s-midterm-spelling.json"
 TEACHER = ROOT / "sources/renai-english-grade8s-teacher-review.json"
 QUIZ_UNIT = "U3 小测"

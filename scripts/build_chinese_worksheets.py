@@ -4,8 +4,8 @@ Two PDFs from the same word list, same numbering:
   练习：一、看拼音写词语（拼音在格子上方）；二、看释义写词语（释义里的词本身用 □ 遮掉，格子数=字数）
   答案：同样版式，格子里填好楷体字，也可以当字帖描红。
 
-Usage: uv run --no-project --with reportlab python build_chinese_worksheets.py 8a sources/pep-chinese-grade8a-words.json
-       uv run --no-project --with reportlab python build_chinese_worksheets.py 4a sources/pep-chinese-grade4a-words.json
+Usage: uv run --no-project --with reportlab python scripts/build_chinese_worksheets.py 8a sources/pep-chinese-grade8a-words.json
+       uv run --no-project --with reportlab python scripts/build_chinese_worksheets.py 4a sources/pep-chinese-grade4a-words.json
 """
 import json
 import random
@@ -21,8 +21,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-ROOT = Path(__file__).resolve().parent
-OUT_DIR = ROOT / "A4打印材料"
+ROOT = Path(__file__).resolve().parents[1]
+OUT_DIR = ROOT / "output" / "A4打印材料"
 # 页眉标题、输出文件名前缀
 GRADES = {
     "8a": ("八年级上册语文 · 期中字词", "八上语文期中字词"),
@@ -244,7 +244,7 @@ def main(grade, src):
     units = group(json.loads(Path(src).read_text(encoding="utf-8")))
     total = sum(len(ws) for _, ws in units)
     scope = "、".join(u.replace("第", "").replace("单元", "") for u, _ in units)
-    OUT_DIR.mkdir(exist_ok=True)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     for answer, label in ((False, "练习"), (True, "答案")):
         path = OUT_DIR / f"{prefix}_{label}.pdf"
         sheet = Sheet(path, title, f"{label}（第{scope}单元 {total} 词）")

@@ -1,0 +1,637 @@
+cough
+fever
+sore
+throat
+headache
+toothache
+stomachache
+temperature
+medicine
+junk food
+slim
+diet
+screen
+sugar
+ache
+examine
+hamburger
+chip
+fried
+pork
+pepper
+iced
+Coke
+pill
+outgoing
+shy
+snack
+chocolate
+cookie
+cream
+ice cream
+jogging
+lazy
+condition
+uncomfortable
+diary
+positive
+benefit
+mood
+volleyball
+energy
+glad
+confident
+absent
+moment
+oneself
+seem
+unhealthy
+empty
+stomach
+living
+clearly
+sleepy
+worse
+rid
+fridge
+weight
+potato
+corn
+biscuit
+candy
+lifestyle
+prefer
+bean
+cucumber
+though
+method
+focus
+smell
+mostly
+sauce
+serve
+hobby
+hurry
+mad
+fit
+physical
+balanced
+runner
+spread
+show ... around
+get sick
+thanks to
+care about
+in one's mind
+be on fire
+put out
+pay off
+as ... as ...
+according to
+be/become interested in
+at the age of ...
+be curious about
+of course
+take it easy
+encourage sb. to do sth.
+dream about
+in order to
+buy sb. sth. (buy sth. for sb.)
+from ... to ...
+check in
+check out
+no problem
+literature
+calligraphy
+swan
+journey
+west
+teahouse
+ballet
+century
+spirit
+classic
+novel
+oil
+calligrapher
+ancient
+photography
+wood
+sand
+correct
+wow
+pity
+type
+musical
+instrument
+string
+beat
+keyboard
+violin
+belong
+drum
+trumpet
+language
+allow
+communicate
+feeling
+relax
+afraid
+medium
+eye
+express
+pigeon
+opera
+strict
+perfect
+painter
+popular
+sentence
+tower
+northern
+dynasty
+amazing
+centimetre
+pull
+shout
+riverside
+riverbank
+gate
+mark
+businessman
+explore
+crowd
+nothing
+anybody
+nobody
+anything
+harm
+somewhere
+anywhere
+magical
+real
+without
+anytime
+create
+magic
+impossible
+concert
+sweet
+fat
+awful
+folk
+scissors
+shape
+character
+upside
+symbol
+clay
+mask
+role
+style
+among
+fan
+stadium
+creative
+musician
+relaxed
+operate
+electronic
+photographer
+excellent
+sportswoman
+singer
+have to do sth.
+belong to
+allow sb. to do sth.
+by oneself
+in his twenties
+daily life
+a line of
+shout out
+go well
+cut out
+upside down
+a symbol of
+fall in love with
+a different type of
+be popular among
+a part of
+director
+postman
+builder
+artist
+guide
+pilot
+scientist
+send
+letter
+paint
+eraser
+tool
+actor
+actress
+direction
+produce
+sick
+thanks
+vet
+dancer
+lively
+news
+reporter
+maybe
+report
+blind
+patient
+railway
+modern
+future
+alarm
+sofa
+fireman
+uniform
+rush
+dangerous
+brave
+tiny
+taikonaut
+spacecraft
+backup
+training
+miss
+chance
+control
+knowledge
+spaceship
+huge
+achievement
+value
+someone
+especially
+catch
+challenge
+education
+quality
+grandpa
+act
+piano
+direct
+treat
+deadly
+disease
+cancer
+explorer
+curious
+secret
+tomorrow
+opinion
+course
+officer
+vote
+choose
+lawyer
+competition
+encourage
+proud
+success
+zookeeper
+design
+model
+scientific
+however
+librarian
+shelf
+reader
+record
+dentist
+reason
+research
+tourist
+speech
+term
+waitress
+greet
+guest
+smile
+lead
+boring
+customer
+conversation
+manager
+simple
+successful
+take one's temperature
+lose one's voice
+stay up late
+have a fever
+stay/keep away from
+not ... at all
+take some pills
+for one thing
+for another
+a good way to do sth.
+do some exercise
+right away
+keep a diary
+in one's opinion
+in a good mood
+communicate with sb.
+make sure to do sth.
+come across
+live a happy life
+get through
+by chance
+be bad for
+what's worse
+get rid of
+lose weight
+focus on
+take up
+stay/keep fit
+vision
+touch
+soft
+calm
+fool
+regret
+breath
+upset
+nervous
+sense
+flu
+Chinatown
+firework
+keeper
+lonely
+push
+snake
+move
+recommend
+laugh
+happily
+period
+stage
+teen
+purpose
+teenager
+reach
+adult
+height
+hair
+certain
+area
+pain
+schoolwork
+stress
+pressure
+deal
+firstly
+compare
+shine
+discover
+memory
+junior
+junior high school
+trouble
+email
+detail
+October
+advise
+congratulation
+disappointed
+honest
+courage
+spare
+receive
+cellphone
+boss
+careless
+joy
+comfortable
+succeed
+smoke
+bathroom
+jog
+postcard
+band
+ticket
+crazy
+surprised
+argue
+luckily
+hardly
+accept
+review
+robot
+score
+confidence
+necessary
+regret doing sth.
+take a deep breath
+have the flu
+have a try
+give a speech
+come to sb.
+help sb. with sth.
+keep in touch with
+get along with
+take place
+deal with
+and so on
+compare ... with ...
+sign up for
+advise sb. to do sth.
+because of
+in public
+little by little
+no longer
+be worried about
+turn out
+be busy with
+at a loss
+nest
+Mount
+lie
+province
+east
+ceremony
+Olympics
+central
+south-east
+yet
+quite
+already
+south-west
+length
+round
+palace
+lotus
+rich
+culture
+cultural
+interest
+average
+saying
+heaven
+above
+below
+within
+landscape
+broken
+traveler
+bicycle
+landmark
+whole
+material
+structure
+surely
+performing arts
+dining
+vacation
+terrace
+field
+pig
+view
+countryside
+system
+unusual
+lean
+fix
+shake
+base
+firm
+beach
+hostess
+expect
+warn
+avoid
+forward
+Indian
+hill
+enemy
+stone
+soldier
+quickly
+message
+watchtower
+wisdom
+trade
+T-shirt
+nation
+site
+emperor
+wife
+empress
+visitor
+tea
+government
+protection
+internet
+Roman
+north-west
+thick
+flat
+natural
+be made of
+be rich in
+as well
+be known for
+make better use of
+feel free
+leave sb. any message
+be helpful for
+warn sb. (not) to do sth.
+be short of
+look forward to
+in the shape of
+millions of
+all over the world
+prefer to do sth.
+be popular with
+on the internet
+beyond
+universe
+rocket
+satellite
+object
+solar
+warmth
+man-made
+surface
+degree
+Celsius
+electricity
+heat
+spoon
+telescope
+appear
+ha
+daytime
+diameter
+asteroid
+belt
+separate
+inner
+outer
+Mercury
+Venus
+Mars
+include
+Jupiter
+Saturn
+Uranus
+Neptune
+rock
+inside
+least
+power
+mainly
+neither
+nor
+might
+similar
+distance
+minus
+survive
+alive
+responsibility
+exploration
+related
+fill
+due
+bright
+death
+valley
+known
+rainfall
+low
+rise
+although
+common
+file
+born
+publish
+prove
+strange
+comet
+snowball
+Pluto
+freeze
+being
+go around
+send ... into ...
+move around
+at least
+neither ... nor ...
+as well as
+be similar to
+at a distance of
+be alive with
+make up
+play an important role in
+be related to
+on the other hand
+have something in common
+run away
+so ... that ...

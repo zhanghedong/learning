@@ -1,9 +1,9 @@
 """Build first-letter recitation data.
 
 Grade 8 (source has char_pinyin):
-  python3 -I build_firstletter_data.py ~/Downloads/recitation_data-v4.json
+  python3 -I scripts/build_firstletter_data.py ~/Downloads/recitation_data-v4.json
 Grade 4 (no char_pinyin; generated with pypinyin, the source's first letters pick polyphone readings):
-  <python with pypinyin> -I build_firstletter_data.py ~/Downloads/recitation.json \
+  <python with pypinyin> -I scripts/build_firstletter_data.py ~/Downloads/recitation.json \
       web/assets/data/pep-chinese-grade4a-firstletter.json
 """
 import json
@@ -12,7 +12,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent / "web/assets/data/pep-chinese-grade8a-midterm-firstletter.json"
+OUT = Path(__file__).resolve().parents[1] / "web/assets/data/pep-chinese-grade8a-midterm-firstletter.json"
 # Source pinyin fixes: (title, char) -> textbook reading
 PINYIN_FIXES = {
     ("钱塘湖春行", "贾"): "jiǎ", ("赤壁", "铁"): "tiě",

@@ -146,6 +146,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <span class="stat num" id="stat">0 / 0 项</span>
     <div class="track" role="progressbar" aria-label="完成进度" aria-valuemin="0" aria-valuemax="100" id="track"><div class="fill" id="fill"></div></div>
     <button class="btn" id="jump" type="button">跳到今天</button>
+    <button class="btn" id="export" type="button">导出勾选到 App</button>
     <button class="btn" id="reset" type="button">清空勾选</button>
   </div>
 
@@ -351,6 +352,13 @@ const todayEl = document.getElementById("d-" + todayStr);
 if (!todayEl) jump.hidden = true;
 jump.addEventListener("click", () => todayEl && todayEl.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block:"center"}));
 
+document.getElementById("export").addEventListener("click", () => {
+  const known = Object.fromEntries(boxes.map(b => [b.dataset.k, b.checked]));
+  const blob = new Blob([JSON.stringify({app:KEY,version:1,checks:known},null,2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a"); link.href = url; link.download = "review-midterm-plan-2026.json";
+  link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 const reset = document.getElementById("reset");
 let armed = false, timer;
 reset.addEventListener("click", () => {
