@@ -1,3 +1,4 @@
+import { File, UploadTask, UploadType } from 'expo-file-system';
 import { normalizeServer, request } from './client';
 
 export type TutorMode = 'socratic' | 'explain';
@@ -149,21 +150,28 @@ export async function fetchTutorMetrics(base: string, token: string): Promise<Tu
 }
 
 /**
- * Direct PUT upload of a local compressed image URI to Aliyun OSS presigned URL.
+ * Direct binary PUT upload of a local compressed image URI to Aliyun OSS presigned URL.
+ * Uses native expo-file-system UploadTask so Android OkHttp preserves the exact signed Content-Type
+ * header (avoiding fetch+Blob Content-Type mutation that triggers OSS 403 SignatureDoesNotMatch).
  */
 export async function uploadImageToOSS(
   uploadUrl: string,
   localUri: string,
   contentType: string,
 ): Promise<void> {
-  const fileResp = await fetch(localUri);
-  const blob = await fileResp.blob();
-  const putResp = await fetch(uploadUrl, {
-    method: 'PUT',
+  const task = new UploadTask(new File(localUri), uploadUrl, {
+    httpMethod: 'PUT',
+    uploadType: UploadType.BINARY_CONTENT,
     headers: { 'Content-Type': contentType },
-    body: blob,
   });
-  if (!putResp.ok) {
-    throw new Error(`图片上传失败（HTTP ${putResp.status}）`);
+  try {
+    const result = await task.uploadAsync();
+    if (result.status < 200 || result.status >= 300) {
+      const codeMatch = result.body?.match(/<Code>([^<]+)<\/Code>/);
+      const detail = codeMatch ? ` · ${codeMatch[1]}` : '';
+      throw new Error(`图片上传失败（HTTP ${result.status}${detail}）`);
+    }
+  } finally {
+    task.release();
   }
 }

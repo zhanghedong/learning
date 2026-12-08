@@ -42,7 +42,14 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "允许竹简访问相册以选择题目图片",
+          "cameraPermission": "允许竹简使用相机以拍摄题目图片"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
