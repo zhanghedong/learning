@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Award,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -9,13 +10,20 @@ import {
   Clock,
   Flag,
   Gift,
+  Image as ImageIcon,
   Moon,
   NotebookPen,
   Play,
   Plus,
   RefreshCw,
+  Send,
   SlidersHorizontal,
+  Sparkles,
+  Square,
   Sun,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
   User,
   Volume2,
   VolumeX,
@@ -43,7 +51,15 @@ export type FlatIconName =
   | 'sliders'
   | 'plus'
   | 'gift'
-  | 'history';
+  | 'history'
+  | 'sparkles'
+  | 'camera'
+  | 'image'
+  | 'send'
+  | 'stop'
+  | 'thumbsUp'
+  | 'thumbsDown'
+  | 'trash';
 
 interface FlatIconProps {
   name: FlatIconName;
@@ -103,5 +119,21 @@ export function FlatIcon({
       return <Gift size={size} color={color} strokeWidth={strokeWidth} />;
     case 'history':
       return <Clock size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'sparkles':
+      return <Sparkles size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'camera':
+      return <Camera size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'image':
+      return <ImageIcon size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'send':
+      return <Send size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'stop':
+      return <Square size={size} color={color} strokeWidth={strokeWidth} fill={color} />;
+    case 'thumbsUp':
+      return <ThumbsUp size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'thumbsDown':
+      return <ThumbsDown size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'trash':
+      return <Trash2 size={size} color={color} strokeWidth={strokeWidth} />;
   }
 }

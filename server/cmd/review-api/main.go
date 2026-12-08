@@ -56,6 +56,15 @@ func run() error {
 		CodeSecret:     os.Getenv("REVIEW_CODE_SECRET"),
 		AIWorkerSecret: os.Getenv("AI_WORKER_SECRET"),
 	}
+	if os.Getenv("OSS_BUCKET") != "" {
+		config.OSS = &api.OSSConfig{
+			Endpoint:        os.Getenv("OSS_ENDPOINT"),
+			Bucket:          os.Getenv("OSS_BUCKET"),
+			AccessKeyID:     os.Getenv("OSS_ACCESS_KEY_ID"),
+			AccessKeySecret: os.Getenv("OSS_ACCESS_KEY_SECRET"),
+			PublicBaseURL:   os.Getenv("OSS_PUBLIC_BASE_URL"),
+		}
+	}
 	if os.Getenv("ALIBABA_APP_KEY") != "" {
 		key, e := base64.StdEncoding.DecodeString(os.Getenv("ALIBABA_TOKEN_KEY"))
 		if e != nil {

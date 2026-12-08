@@ -1,0 +1,153 @@
+import { normalizeServer, request } from './client';
+
+export type TutorMode = 'socratic' | 'explain';
+export type TutorEngine = 'auto' | 'codex' | 'agy';
+
+export interface TutorAttachment {
+  kind: string;
+  url: string;
+}
+
+export interface TutorSessionItem {
+  id: string;
+  title: string;
+  mode: TutorMode;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface TutorMessageItem {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  images: string[];
+  attachments: TutorAttachment[];
+  mode: TutorMode;
+  engineUsed: string;
+  status: 'streaming' | 'completed' | 'cancelled' | 'failed';
+  feedback: -1 | 0 | 1;
+  createdAt: number;
+}
+
+export interface TutorStatusResponse {
+  online: boolean;
+  workers: number;
+  engines: string[];
+  queueLen: number;
+}
+
+export interface PresignUploadResponse {
+  uploadUrl: string;
+  viewUrl: string;
+  objectKey: string;
+  contentType: string;
+  expiresIn: number;
+}
+
+export interface TutorWSFrame {
+  type:
+    | 'worker.availability'
+    | 'task.status'
+    | 'task.delta'
+    | 'task.attachment'
+    | 'task.done'
+    | 'task.error';
+  client_msg_id?: string;
+  task_id?: string;
+  session_id?: string;
+  message_id?: string;
+  status?: string;
+  detail?: string;
+  queue_pos?: number;
+  seq?: number;
+  delta?: string;
+  kind?: string;
+  url?: string;
+  engine_used?: string;
+  ttft_ms?: number;
+  duration_ms?: number;
+  code?: string;
+  message?: string;
+  online?: boolean;
+  workers?: number;
+  engines?: string[];
+  attachments?: TutorAttachment[];
+}
+
+export function buildTutorWSUrl(base: string, token: string): string {
+  const origin = normalizeServer(base);
+  const wsOrigin = origin.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+  return `${wsOrigin}/api/v1/ai/ws?token=${encodeURIComponent(token)}`;
+}
+
+export async function fetchTutorStatus(base: string, token: string): Promise<TutorStatusResponse> {
+  return request<TutorStatusResponse>(base, '/ai/status', undefined, token);
+}
+
+export async function fetchTutorSessions(base: string, token: string): Promise<TutorSessionItem[]> {
+  const res = await request<{ sessions: TutorSessionItem[] }>(base, '/ai/sessions', undefined, token);
+  return res.sessions ?? [];
+}
+
+export async function fetchTutorMessages(
+  base: string,
+  token: string,
+  sessionId: string,
+): Promise<TutorMessageItem[]> {
+  const res = await request<{ messages: TutorMessageItem[] }>(
+    base,
+    `/ai/sessions/${encodeURIComponent(sessionId)}/messages`,
+    undefined,
+    token,
+  );
+  return res.messages ?? [];
+}
+
+export async function deleteTutorSession(base: string, token: string, sessionId: string): Promise<void> {
+  await request<{ ok: boolean }>(base, `/ai/sessions/${encodeURIComponent(sessionId)}`, undefined, token, {
+    method: 'DELETE',
+  });
+}
+
+export async function submitTutorFeedback(
+  base: string,
+  token: string,
+  messageId: string,
+  feedback: -1 | 0 | 1,
+): Promise<void> {
+  await request<{ ok: boolean }>(
+    base,
+    `/ai/messages/${encodeURIComponent(messageId)}/feedback`,
+    { feedback },
+    token,
+  );
+}
+
+export async function presignTutorImageUpload(
+  base: string,
+  token: string,
+  contentType: string,
+  sizeBytes: number,
+): Promise<PresignUploadResponse> {
+  return request<PresignUploadResponse>(base, '/ai/uploads/presign', { contentType, sizeBytes }, token);
+}
+
+/**
+ * Direct PUT upload of a local compressed image URI to Aliyun OSS presigned URL.
+ */
+export async function uploadImageToOSS(
+  uploadUrl: string,
+  localUri: string,
+  contentType: string,
+): Promise<void> {
+  const fileResp = await fetch(localUri);
+  const blob = await fileResp.blob();
+  const putResp = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': contentType },
+    body: blob,
+  });
+  if (!putResp.ok) {
+    throw new Error(`图片上传失败（HTTP ${putResp.status}）`);
+  }
+}

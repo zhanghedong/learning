@@ -270,3 +270,54 @@ func TestAITutorQueueAndCancel(t *testing.T) {
 		}
 	}
 }
+
+func TestAIPresignOSSUpload(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "oss.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := CreateUserWithRole(context.Background(), db, "u@example.com", "user-pass-123", false, "student"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Without OSS configured -> 503.
+	sDisabled, err := New(db, Config{CodeSecret: "test-only-secret-at-least-thirty-two-bytes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fDisabled := &fixture{t: t, db: db, s: sDisabled, handler: sDisabled.Handler()}
+	tok := fDisabled.login("u@example.com", "user-pass-123")["token"].(string)
+	fDisabled.request("POST", "/api/v1/ai/uploads/presign", tok, map[string]any{"contentType": "image/jpeg", "sizeBytes": 1024}, 503)
+
+	// 2. With OSS configured -> valid presigned PUT + GET URLs.
+	sEnabled, err := New(db, Config{
+		CodeSecret: "test-only-secret-at-least-thirty-two-bytes",
+		OSS: &OSSConfig{
+			Endpoint:        "oss-cn-hangzhou.aliyuncs.com",
+			Bucket:          "zhujian-tutor",
+			AccessKeyID:     "LTAI5tTestKey",
+			AccessKeySecret: "TestSecretKey123456",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fEnabled := &fixture{t: t, db: db, s: sEnabled, handler: sEnabled.Handler()}
+	fEnabled.request("POST", "/api/v1/ai/uploads/presign", tok, map[string]any{"contentType": "application/pdf", "sizeBytes": 1024}, 400)
+	fEnabled.request("POST", "/api/v1/ai/uploads/presign", tok, map[string]any{"contentType": "image/jpeg", "sizeBytes": 20 * 1024 * 1024}, 400)
+
+	out := fEnabled.request("POST", "/api/v1/ai/uploads/presign", tok, map[string]any{"contentType": "image/jpeg", "sizeBytes": 204800}, 200)
+	uploadURL, _ := out["uploadUrl"].(string)
+	viewURL, _ := out["viewUrl"].(string)
+	objectKey, _ := out["objectKey"].(string)
+	if !strings.HasPrefix(uploadURL, "https://zhujian-tutor.oss-cn-hangzhou.aliyuncs.com/tutor/") || !strings.Contains(uploadURL, "Signature=") {
+		t.Fatalf("unexpected uploadUrl: %s", uploadURL)
+	}
+	if !strings.Contains(viewURL, "OSSAccessKeyId=LTAI5tTestKey") {
+		t.Fatalf("unexpected viewUrl: %s", viewURL)
+	}
+	if !strings.HasSuffix(objectKey, ".jpg") {
+		t.Fatalf("unexpected objectKey: %s", objectKey)
+	}
+}

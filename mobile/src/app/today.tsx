@@ -58,6 +58,7 @@ import { BackButton } from '../components/BackButton';
 import { BottomSheetDrawer } from '../components/BottomSheetDrawer';
 import { FlatIcon } from '../components/FlatIcon';
 import { FloatingNav, type FloatingNavItem } from '../components/FloatingNav';
+import { AiTutorTab } from '../components/AiTutorTab';
 import { TactilePressable } from '../components/TactilePressable';
 import { TextbookDrawer } from '../components/TextbookDrawer';
 import {
@@ -86,7 +87,7 @@ const EASE_OUT = ReanimatedEasing.bezier(0.23, 1, 0.32, 1);
 const APP_LOGO = require('../../assets/icon.png');
 const AUTO_SPEAK_PREF_KEY = 'review_pref_auto_speak_v1';
 
-type MainTab = 'today' | 'library' | 'profile';
+type MainTab = 'today' | 'library' | 'tutor' | 'profile';
 type StageFilter = 'all' | 'primary' | 'junior' | 'senior' | 'extra';
 
 const STAGE_LABELS: Record<StageFilter, string> = {
@@ -187,6 +188,7 @@ const STARTER_CARDS: LocalCard[] = [
 const NAV_ITEMS: FloatingNavItem<MainTab>[] = [
   { key: 'today', label: '今日', icon: 'sun' },
   { key: 'library', label: '教材', icon: 'book' },
+  { key: 'tutor', label: '答疑', icon: 'sparkles' },
   { key: 'profile', label: '我的', icon: 'user' },
 ];
 
@@ -1858,7 +1860,14 @@ export default function TodayScreen() {
         )}
 
         <View style={{ flex: 1 }}>
-          {tab === 'library' ? (
+          {tab === 'tutor' ? (
+            <AiTutorTab
+              theme={theme}
+              isPhone={isPhone}
+              isLandscapePad={isLandscapePad}
+              onOpenAccount={() => setTab('profile')}
+            />
+          ) : tab === 'library' ? (
             <>
               {/* Fixed top-right '+ 添加教材' entry bar */}
               <View

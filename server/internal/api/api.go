@@ -24,6 +24,7 @@ type Config struct {
 	CodeSecret     string
 	Alibaba        *AlibabaConfig
 	AIWorkerSecret string
+	OSS            *OSSConfig
 }
 type Server struct {
 	db      *sql.DB
@@ -68,6 +69,11 @@ func New(db *sql.DB, c Config) (*Server, error) {
 	}
 	if c.Alibaba != nil {
 		if err := c.Alibaba.validate(); err != nil {
+			return nil, err
+		}
+	}
+	if c.OSS != nil {
+		if err := c.OSS.validate(); err != nil {
 			return nil, err
 		}
 	}

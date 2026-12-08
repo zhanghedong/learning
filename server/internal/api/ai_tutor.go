@@ -23,6 +23,7 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/ai/sessions/{id}", s.wrap(s.aiDeleteSession))
 	mux.HandleFunc("POST /api/v1/ai/messages/{id}/feedback", s.wrap(s.aiMessageFeedback))
 	mux.HandleFunc("GET /api/v1/ai/metrics", s.wrap(s.aiMetrics))
+	mux.HandleFunc("POST /api/v1/ai/uploads/presign", s.wrap(s.aiPresignUpload))
 }
 
 func (s *Server) principalFromWS(r *http.Request) (principal, error) {
