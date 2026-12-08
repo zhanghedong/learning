@@ -36,6 +36,7 @@ import {
   fetchLearningContent,
   fetchLearningState,
   fetchPersonalCards,
+  fetchRewardsHistory,
   fetchRewardsSummary,
   redeemWishGoal,
   saveLearningSettings,
@@ -45,6 +46,8 @@ import {
   type PersonalCardItem,
   type RemoteNode,
   type RemoteSubject,
+  type RewardLedgerItem,
+  type RewardRedemptionItem,
   type RewardSummaryResponse,
   type WeeklyDurationPoint,
 } from '../api/learningApi';
@@ -248,6 +251,15 @@ export default function TodayScreen() {
   const [redeemingWish, setRedeemingWish] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<'all' | 'redemptions'>('all');
+  const [ledgerItems, setLedgerItems] = useState<RewardLedgerItem[]>([]);
+  const [ledgerOffset, setLedgerOffset] = useState(0);
+  const [ledgerHasMore, setLedgerHasMore] = useState(false);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [redemptionItems, setRedemptionItems] = useState<RewardRedemptionItem[]>([]);
+  const [redemptionOffset, setRedemptionOffset] = useState(0);
+  const [redemptionHasMore, setRedemptionHasMore] = useState(false);
+  const [redemptionLoading, setRedemptionLoading] = useState(false);
+  const historyFetchLockRef = useRef<{ all: boolean; redemptions: boolean }>({ all: false, redemptions: false });
   const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
   const [todayDurationMs, setTodayDurationMs] = useState(0);
   const [weeklyDurations, setWeeklyDurations] = useState<WeeklyDurationPoint[]>([]);
@@ -888,11 +900,60 @@ export default function TodayScreen() {
     setStatusMsg('已清空心愿目标');
   };
 
+  const loadHistoryPage = useCallback(
+    async (kind: 'all' | 'redemptions', reset: boolean) => {
+      if (!auth.session || !auth.base) return;
+      if (historyFetchLockRef.current[kind]) return;
+      const offset = reset ? 0 : kind === 'all' ? ledgerOffset : redemptionOffset;
+      if (!reset && !(kind === 'all' ? ledgerHasMore : redemptionHasMore)) return;
+
+      historyFetchLockRef.current[kind] = true;
+      if (kind === 'all') setLedgerLoading(true);
+      else setRedemptionLoading(true);
+
+      try {
+        if (kind === 'all') {
+          const page = await fetchRewardsHistory(auth.base, auth.session.token, 'all', offset, 30);
+          setLedgerItems((prev) => {
+            if (reset) return page.items;
+            const seen = new Set(prev.map((x) => x.id));
+            return [...prev, ...page.items.filter((x) => !seen.has(x.id))];
+          });
+          setLedgerOffset(page.nextOffset);
+          setLedgerHasMore(page.hasMore);
+        } else {
+          const page = await fetchRewardsHistory(auth.base, auth.session.token, 'redemptions', offset, 30);
+          setRedemptionItems((prev) => {
+            if (reset) return page.items;
+            const seen = new Set(prev.map((x) => x.id));
+            return [...prev, ...page.items.filter((x) => !seen.has(x.id))];
+          });
+          setRedemptionOffset(page.nextOffset);
+          setRedemptionHasMore(page.hasMore);
+        }
+      } catch {
+        // Keep existing items on network hiccup
+      } finally {
+        historyFetchLockRef.current[kind] = false;
+        if (kind === 'all') setLedgerLoading(false);
+        else setRedemptionLoading(false);
+      }
+    },
+    [auth.session, auth.base, ledgerOffset, ledgerHasMore, redemptionOffset, redemptionHasMore],
+  );
+
   const openHistoryModal = () => {
     setHistoryFilter('all');
+    if (ledgerItems.length === 0 && rewardsData?.ledger?.length) {
+      setLedgerItems(rewardsData.ledger);
+    }
+    if (redemptionItems.length === 0 && rewardsData?.redemptions?.length) {
+      setRedemptionItems(rewardsData.redemptions);
+    }
     setHistoryModalOpen(true);
     if (auth.session && auth.base) {
-      fetchRewardsSummary(auth.base, auth.session.token).then(setRewardsData).catch(() => undefined);
+      void loadHistoryPage('all', true);
+      void loadHistoryPage('redemptions', true);
     }
   };
 
@@ -1341,6 +1402,7 @@ export default function TodayScreen() {
                     paddingTop: cardPad,
                     paddingBottom: 0,
                     backgroundColor: theme.bgSurface,
+                    borderWidth: 1,
                     borderColor: theme.border,
                     overflow: 'hidden',
                   },
@@ -1415,7 +1477,7 @@ export default function TodayScreen() {
                           style={[
                             styles.poemAuthorPill,
                             flipped || revealedPoemAuthor
-                              ? { backgroundColor: theme.bgPaper, borderColor: theme.border }
+                              ? { backgroundColor: theme.bgInset, borderColor: theme.border }
                               : { backgroundColor: theme.bgSubtle, borderColor: theme.borderStrong, borderStyle: 'dashed' },
                           ]}
                         >
@@ -1485,7 +1547,7 @@ export default function TodayScreen() {
                                 styles.poemLineBox,
                                 visible
                                   ? {
-                                      backgroundColor: theme.bgPaper,
+                                      backgroundColor: theme.bgInset,
                                       borderColor: theme.border,
                                     }
                                   : {
@@ -1534,7 +1596,7 @@ export default function TodayScreen() {
                             {parsedNotes.notes.length > 0 && (
                               <View style={{ gap: 6 }}>
                                 <Text style={[styles.poemSectionLabel, { color: palette.fg }]}>重点释词</Text>
-                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderWidth: 0 }]}>
+                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgInset, borderColor: theme.border }]}>
                                   {parsedNotes.notes.map((n, i) => (
                                     <Text key={i} style={[styles.poemNoteItem, { color: theme.textSecondary }]}>
                                       <Text style={{ fontWeight: '700', color: theme.textPrimary }}>【{n.term}】</Text>
@@ -1545,14 +1607,14 @@ export default function TodayScreen() {
                               </View>
                             )}
                             {Boolean(parsedNotes.fallback) && (
-                              <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderWidth: 0 }]}>
+                              <View style={[styles.poemNotesCard, { backgroundColor: theme.bgInset, borderColor: theme.border }]}>
                                 <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>{parsedNotes.fallback}</Text>
                               </View>
                             )}
                             {Boolean(parsedNotes.translation) && (
                               <View style={{ gap: 6, marginTop: 4 }}>
                                 <Text style={[styles.poemSectionLabel, { color: theme.textSecondary }]}>白话译文</Text>
-                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgPaper, borderWidth: 0 }]}>
+                                <View style={[styles.poemNotesCard, { backgroundColor: theme.bgInset, borderColor: theme.border }]}>
                                   <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>{parsedNotes.translation}</Text>
                                 </View>
                               </View>
@@ -1585,7 +1647,7 @@ export default function TodayScreen() {
                       </Text>
                       <Text style={[styles.ansMeaning, { color: theme.textPrimary }]}>{String(card.answer.meaning ?? '')}</Text>
                       {Boolean(card.answer.example) && (
-                        <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper }]}>
+                        <View style={[styles.exampleBox, { backgroundColor: theme.bgInset, borderWidth: 1, borderColor: theme.border }]}>
                           <Text style={[styles.exampleText, { color: theme.textSecondary }]}>{String(card.answer.example)}</Text>
                         </View>
                       )}
@@ -1627,7 +1689,7 @@ export default function TodayScreen() {
                           <Text style={[styles.ansMeaning, { color: theme.textPrimary, marginTop: 4 }]}>{backZh}</Text>
                         )}
                         {Boolean(card.answer.example) && (
-                          <View style={[styles.exampleBox, { backgroundColor: theme.bgPaper }]}>
+                          <View style={[styles.exampleBox, { backgroundColor: theme.bgInset, borderWidth: 1, borderColor: theme.border }]}>
                             <Text style={[styles.exampleText, { color: theme.textSecondary }]}>{String(card.answer.example)}</Text>
                           </View>
                         )}
@@ -1640,7 +1702,7 @@ export default function TodayScreen() {
                         {String(card.answer.answer ?? '')}
                       </Text>
                       {Boolean(card.answer.detail) && (
-                        <View style={[styles.poemNotesCard, { width: '100%', backgroundColor: theme.bgPaper, borderColor: theme.border }]}>
+                        <View style={[styles.poemNotesCard, { width: '100%', backgroundColor: theme.bgInset, borderColor: theme.border }]}>
                           <Text style={[styles.poemNoteItem, { color: theme.textSecondary }]}>
                             {String(card.answer.detail)}
                           </Text>
@@ -1668,27 +1730,53 @@ export default function TodayScreen() {
               <>
                 <TactilePressable
                   disabled={ratingLocked}
-                  style={[styles.rateBtn, { backgroundColor: theme.stateForgotBg }, ratingLocked && { opacity: 0.45 }]}
+                  style={[
+                    styles.rateBtn,
+                    {
+                      backgroundColor: themeMode === 'dark' ? theme.stateForgotBg : '#FFF5F4',
+                      borderColor: theme.stateForgotBorder,
+                      borderBottomColor: themeMode === 'dark' ? 'rgba(224, 117, 117, 0.4)' : 'rgba(196, 77, 77, 0.34)',
+                    },
+                    ratingLocked && { opacity: 0.45 },
+                  ]}
                   onPress={() => void handleRate('forgot')}
                 >
                   <Text style={[styles.rateMain, { color: theme.stateForgot }]}>忘了</Text>
-                  <Text style={[styles.rateSub, { color: theme.stateForgot, opacity: 0.78 }]}>{ratingSubs.forgot}</Text>
+                  <Text style={[styles.rateSub, { color: theme.stateForgot, opacity: 0.8 }]}>{ratingSubs.forgot}</Text>
                 </TactilePressable>
                 <TactilePressable
                   disabled={ratingLocked}
-                  style={[styles.rateBtn, { backgroundColor: theme.stateFuzzyBg }, ratingLocked && { opacity: 0.45 }]}
+                  style={[
+                    styles.rateBtn,
+                    {
+                      backgroundColor: themeMode === 'dark' ? theme.stateFuzzyBg : '#FFF9EC',
+                      borderColor: theme.stateFuzzyBorder,
+                      borderBottomColor: themeMode === 'dark' ? 'rgba(226, 168, 75, 0.42)' : 'rgba(194, 130, 34, 0.36)',
+                    },
+                    ratingLocked && { opacity: 0.45 },
+                  ]}
                   onPress={() => void handleRate('fuzzy')}
                 >
                   <Text style={[styles.rateMain, { color: theme.stateFuzzy }]}>模糊</Text>
-                  <Text style={[styles.rateSub, { color: theme.stateFuzzy, opacity: 0.78 }]}>{ratingSubs.fuzzy}</Text>
+                  <Text style={[styles.rateSub, { color: theme.stateFuzzy, opacity: 0.8 }]}>{ratingSubs.fuzzy}</Text>
                 </TactilePressable>
                 <TactilePressable
                   disabled={ratingLocked}
-                  style={[styles.rateBtn, { backgroundColor: theme.subjectChinese }, ratingLocked && { opacity: 0.45 }]}
+                  style={[
+                    styles.rateBtn,
+                    {
+                      backgroundColor: theme.subjectChinese,
+                      borderColor: themeMode === 'dark' ? 'rgba(82, 183, 136, 0.42)' : 'rgba(24, 62, 46, 0.28)',
+                      borderBottomColor: themeMode === 'dark' ? '#368A62' : '#1B4332',
+                      shadowColor: '#1B4332',
+                      shadowOpacity: themeMode === 'dark' ? 0.26 : 0.2,
+                    },
+                    ratingLocked && { opacity: 0.45 },
+                  ]}
                   onPress={() => void handleRate('good')}
                 >
                   <Text style={[styles.rateMain, { color: '#FFFFFF' }]}>记得</Text>
-                  <Text style={[styles.rateSub, { color: 'rgba(255,255,255,0.82)' }]}>{ratingSubs.good}</Text>
+                  <Text style={[styles.rateSub, { color: 'rgba(255,255,255,0.85)' }]}>{ratingSubs.good}</Text>
                 </TactilePressable>
               </>
             )}
@@ -3000,6 +3088,9 @@ export default function TodayScreen() {
         title="积分与兑换记录"
         heightRatio={0.76}
         onClose={() => setHistoryModalOpen(false)}
+        onEndReached={() => {
+          void loadHistoryPage(historyFilter, false);
+        }}
         headerExtra={
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(
@@ -3012,7 +3103,14 @@ export default function TodayScreen() {
               return (
                 <TactilePressable
                   key={item.key}
-                  onPress={() => setHistoryFilter(item.key)}
+                  onPress={() => {
+                    setHistoryFilter(item.key);
+                    if (item.key === 'all' && ledgerItems.length === 0) {
+                      void loadHistoryPage('all', true);
+                    } else if (item.key === 'redemptions' && redemptionItems.length === 0) {
+                      void loadHistoryPage('redemptions', true);
+                    }
+                  }}
                   style={{
                     flex: 1,
                     paddingVertical: 8,
@@ -3032,79 +3130,101 @@ export default function TodayScreen() {
       >
             <View>
               {historyFilter === 'all' ? (
-                (rewardsData?.ledger ?? []).length === 0 ? (
+                ledgerItems.length === 0 && !ledgerLoading ? (
                   <Text style={{ fontSize: 14, color: theme.textMuted, textAlign: 'center', paddingVertical: 36 }}>
                     暂无积分记录，完成复习后会自动累计积分
                   </Text>
                 ) : (
-                  (rewardsData?.ledger ?? []).map((entry, idx) => {
-                    const isPositive = entry.delta >= 0;
-                    return (
-                      <View
-                        key={entry.id}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          paddingVertical: 12,
-                          gap: 12,
-                          borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
-                          borderTopColor: theme.border,
-                        }}
-                      >
-                        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                          <Text numberOfLines={1} style={{ fontSize: 14.5, fontWeight: '600', color: theme.textPrimary }}>
-                            {entry.reason}
-                          </Text>
-                          <Text style={{ fontSize: 12, color: theme.textMuted, fontVariant: ['tabular-nums'] }}>
-                            {formatLedgerTime(entry.createdAt)}
-                          </Text>
-                        </View>
-                        <Text
+                  <>
+                    {ledgerItems.map((entry, idx) => {
+                      const isPositive = entry.delta >= 0;
+                      return (
+                        <View
+                          key={entry.id}
                           style={{
-                            fontSize: 15.5,
-                            fontWeight: '700',
-                            color: isPositive ? theme.stateGood : theme.accentGold,
-                            fontVariant: ['tabular-nums'],
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingVertical: 12,
+                            gap: 12,
+                            borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                            borderTopColor: theme.border,
                           }}
                         >
-                          {isPositive ? `+${entry.delta}` : `${entry.delta}`} 分
-                        </Text>
+                          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                            <Text numberOfLines={1} style={{ fontSize: 14.5, fontWeight: '600', color: theme.textPrimary }}>
+                              {entry.reason}
+                            </Text>
+                            <Text style={{ fontSize: 12, color: theme.textMuted, fontVariant: ['tabular-nums'] }}>
+                              {formatLedgerTime(entry.createdAt)}
+                            </Text>
+                          </View>
+                          <Text
+                            style={{
+                              fontSize: 15.5,
+                              fontWeight: '700',
+                              color: isPositive ? theme.stateGood : theme.accentGold,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                          >
+                            {isPositive ? `+${entry.delta}` : `${entry.delta}`} 分
+                          </Text>
+                        </View>
+                      );
+                    })}
+                    {ledgerLoading ? (
+                      <View style={{ paddingVertical: 16, alignItems: 'center' }}>
+                        <ActivityIndicator size="small" color={theme.subjectChinese} />
                       </View>
-                    );
-                  })
+                    ) : ledgerItems.length > 0 && !ledgerHasMore ? (
+                      <Text style={{ fontSize: 12.5, color: theme.textMuted, textAlign: 'center', paddingVertical: 14 }}>
+                        已显示全部记录
+                      </Text>
+                    ) : null}
+                  </>
                 )
-              ) : (rewardsData?.redemptions ?? []).length === 0 ? (
+              ) : redemptionItems.length === 0 && !redemptionLoading ? (
                 <Text style={{ fontSize: 14, color: theme.textMuted, textAlign: 'center', paddingVertical: 36 }}>
                   还没有兑换记录，攒够积分就能实现心愿啦
                 </Text>
               ) : (
-                (rewardsData?.redemptions ?? []).map((rd, idx) => (
-                  <View
-                    key={rd.id}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      paddingVertical: 12,
-                      gap: 12,
-                      borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
-                      borderTopColor: theme.border,
-                    }}
-                  >
-                    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                      <Text numberOfLines={1} style={{ fontSize: 14.5, fontWeight: '600', color: theme.textPrimary }}>
-                        {rd.rewardTitle}
-                      </Text>
-                      <Text style={{ fontSize: 12, color: theme.textMuted, fontVariant: ['tabular-nums'] }}>
-                        {formatLedgerTime(rd.createdAt)} · {rd.status === 'fulfilled' ? '已兑换' : rd.status === 'rejected' ? '已退回' : '待核销'}
+                <>
+                  {redemptionItems.map((rd, idx) => (
+                    <View
+                      key={rd.id}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingVertical: 12,
+                        gap: 12,
+                        borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                        borderTopColor: theme.border,
+                      }}
+                    >
+                      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                        <Text numberOfLines={1} style={{ fontSize: 14.5, fontWeight: '600', color: theme.textPrimary }}>
+                          {rd.rewardTitle}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: theme.textMuted, fontVariant: ['tabular-nums'] }}>
+                          {formatLedgerTime(rd.createdAt)} · {rd.status === 'fulfilled' ? '已兑换' : rd.status === 'rejected' ? '已退回' : '待核销'}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 15.5, fontWeight: '700', color: theme.accentGold, fontVariant: ['tabular-nums'] }}>
+                        -{rd.cost} 分
                       </Text>
                     </View>
-                    <Text style={{ fontSize: 15.5, fontWeight: '700', color: theme.accentGold, fontVariant: ['tabular-nums'] }}>
-                      -{rd.cost} 分
+                  ))}
+                  {redemptionLoading ? (
+                    <View style={{ paddingVertical: 16, alignItems: 'center' }}>
+                      <ActivityIndicator size="small" color={theme.subjectChinese} />
+                    </View>
+                  ) : redemptionItems.length > 0 && !redemptionHasMore ? (
+                    <Text style={{ fontSize: 12.5, color: theme.textMuted, textAlign: 'center', paddingVertical: 14 }}>
+                      已显示全部记录
                     </Text>
-                  </View>
-                ))
+                  ) : null}
+                </>
               )}
             </View>
       </BottomSheetDrawer>
@@ -3601,14 +3721,16 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 68,
     borderRadius: 18,
+    borderWidth: 1,
+    borderBottomWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
     shadowColor: '#1B2226',
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
+    shadowOpacity: 0.09,
+    shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
+    elevation: 3,
   },
   rateForgot: { backgroundColor: colors.stateForgotBg },
   rateFuzzy: { backgroundColor: colors.stateFuzzyBg },

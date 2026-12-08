@@ -36,6 +36,8 @@ interface BottomSheetDrawerProps {
   heightRatio?: number;
   /** Optional fixed sub-header rendered below title and above the ScrollView (e.g. segmented tabs) */
   headerExtra?: React.ReactNode;
+  /** Optional infinite-scroll callback fired when scrolled near the bottom */
+  onEndReached?: () => void;
   onClose: () => void;
   /** Optional fixed footer pinned below the scroll area (e.g. Cancel / Save buttons) */
   footer?: React.ReactNode;
@@ -59,6 +61,7 @@ export function BottomSheetDrawer({
   subtitle,
   heightRatio,
   headerExtra,
+  onEndReached,
   onClose,
   footer,
   children,
@@ -271,6 +274,17 @@ export function BottomSheetDrawer({
             style={(!isLandscapePad && heightRatio) || isLandscapePad ? styles.scrollFlex : styles.scroll}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={
+              onEndReached
+                ? (e) => {
+                    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+                    if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 140) {
+                      onEndReached();
+                    }
+                  }
+                : undefined
+            }
             contentContainerStyle={[
               styles.scrollContent,
               headerExtra ? { paddingTop: 10 } : null,

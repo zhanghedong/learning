@@ -156,12 +156,35 @@ export interface RewardCatalogItem {
   limitLabel: string;
 }
 
+export interface RewardRedemptionItem {
+  id: string;
+  rewardTitle: string;
+  cost: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface RewardLedgerItem {
+  id: string;
+  delta: number;
+  kind: string;
+  reason: string;
+  createdAt: string;
+}
+
 export interface RewardSummaryResponse {
   balance: number;
   weekDaysDone: number;
   rewards: RewardCatalogItem[];
-  redemptions: Array<{ id: string; rewardTitle: string; cost: number; status: string; createdAt: string }>;
-  ledger: Array<{ id: string; delta: number; kind: string; reason: string; createdAt: string }>;
+  redemptions: RewardRedemptionItem[];
+  ledger: RewardLedgerItem[];
+}
+
+export interface RewardHistoryPage<T> {
+  type: 'all' | 'redemptions';
+  items: T[];
+  hasMore: boolean;
+  nextOffset: number;
 }
 
 export function fetchPersonalCards(base: string, token: string) {
@@ -201,5 +224,35 @@ export function redeemWishGoal(base: string, token: string, payload?: { title?: 
     payload ?? {},
     token,
     { method: 'POST' },
+  );
+}
+
+export function fetchRewardsHistory(
+  base: string,
+  token: string,
+  type: 'all',
+  offset: number,
+  limit?: number,
+): Promise<RewardHistoryPage<RewardLedgerItem>>;
+export function fetchRewardsHistory(
+  base: string,
+  token: string,
+  type: 'redemptions',
+  offset: number,
+  limit?: number,
+): Promise<RewardHistoryPage<RewardRedemptionItem>>;
+export function fetchRewardsHistory(
+  base: string,
+  token: string,
+  type: 'all' | 'redemptions',
+  offset: number,
+  limit = 30,
+) {
+  return request<RewardHistoryPage<RewardLedgerItem | RewardRedemptionItem>>(
+    base,
+    `/rewards/history?type=${type}&offset=${offset}&limit=${limit}`,
+    undefined,
+    token,
+    { method: 'GET' },
   );
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,6 +19,7 @@ func (s *Server) phase2Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/learning/feedback", s.wrap(s.createFeedback))
 
 	mux.HandleFunc("GET /api/v1/rewards/summary", s.wrap(s.getRewardsSummary))
+	mux.HandleFunc("GET /api/v1/rewards/history", s.wrap(s.getRewardsHistory))
 	mux.HandleFunc("POST /api/v1/rewards/redemptions", s.wrap(s.createRedemption))
 	mux.HandleFunc("POST /api/v1/rewards/redeem-wish", s.wrap(s.redeemWishGoal))
 
@@ -552,6 +554,95 @@ func (s *Server) getRewardsSummary(w http.ResponseWriter, r *http.Request) error
 		"rewards":      rewards,
 		"redemptions":  redemptions,
 		"ledger":       ledger,
+	})
+}
+
+func (s *Server) getRewardsHistory(w http.ResponseWriter, r *http.Request) error {
+	p, err := s.learningPrincipal(r)
+	if err != nil {
+		return err
+	}
+	q := r.URL.Query()
+	kind := q.Get("type")
+	if kind != "redemptions" {
+		kind = "all"
+	}
+	offset := 0
+	if raw := strings.TrimSpace(q.Get("offset")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
+			offset = n
+		}
+	}
+	limit := 30
+	if raw := strings.TrimSpace(q.Get("limit")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			if n > 100 {
+				n = 100
+			}
+			limit = n
+		}
+	}
+
+	if kind == "redemptions" {
+		rows, err := s.db.QueryContext(r.Context(), `
+			SELECT id, user_id, reward_id, reward_title, cost, status, created_at, decided_at
+			FROM reward_redemptions
+			WHERE user_id=?
+			ORDER BY created_at DESC, id DESC
+			LIMIT ? OFFSET ?
+		`, p.user.ID, limit+1, offset)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		items := []RedemptionRecord{}
+		for rows.Next() {
+			var rd RedemptionRecord
+			if err := rows.Scan(&rd.ID, &rd.UserID, &rd.RewardID, &rd.RewardTitle, &rd.Cost, &rd.Status, &rd.CreatedAt, &rd.DecidedAt); err != nil {
+				return err
+			}
+			items = append(items, rd)
+		}
+		hasMore := len(items) > limit
+		if hasMore {
+			items = items[:limit]
+		}
+		return send(w, 200, map[string]any{
+			"type":       "redemptions",
+			"items":      items,
+			"hasMore":    hasMore,
+			"nextOffset": offset + len(items),
+		})
+	}
+
+	rows, err := s.db.QueryContext(r.Context(), `
+		SELECT id, delta, kind, reason, created_at
+		FROM reward_ledger
+		WHERE user_id=?
+		ORDER BY created_at DESC, id DESC
+		LIMIT ? OFFSET ?
+	`, p.user.ID, limit+1, offset)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	items := []LedgerEntry{}
+	for rows.Next() {
+		var le LedgerEntry
+		if err := rows.Scan(&le.ID, &le.Delta, &le.Kind, &le.Reason, &le.CreatedAt); err != nil {
+			return err
+		}
+		items = append(items, le)
+	}
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	return send(w, 200, map[string]any{
+		"type":       "all",
+		"items":      items,
+		"hasMore":    hasMore,
+		"nextOffset": offset + len(items),
 	})
 }
 

@@ -4,6 +4,7 @@
 export const lightColors = {
   bgPaper: '#F6F3EC',
   bgSurface: '#FFFFFF',
+  bgInset: '#FAF8F3',
   bgSubtle: '#EFECE4',
   border: 'rgba(28, 34, 38, 0.08)',
   borderStrong: 'rgba(28, 34, 38, 0.16)',
@@ -39,6 +40,7 @@ export const lightColors = {
 export const darkColors: typeof lightColors = {
   bgPaper: '#14171A',
   bgSurface: '#1E2227',
+  bgInset: '#23282F',
   bgSubtle: '#272C33',
   border: 'rgba(255, 255, 255, 0.09)',
   borderStrong: 'rgba(255, 255, 255, 0.18)',
