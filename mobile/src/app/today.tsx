@@ -264,6 +264,7 @@ export default function TodayScreen() {
   const [todayDurationMs, setTodayDurationMs] = useState(0);
   const [weeklyDurations, setWeeklyDurations] = useState<WeeklyDurationPoint[]>([]);
   const durationTrackerRef = useRef(new CardDurationTracker());
+  const answerScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const rapidStreakRef = useRef(0);
   const [ratingLocked, setRatingLocked] = useState(false);
   const [brakeHint, setBrakeHint] = useState(false);
@@ -1040,9 +1041,10 @@ export default function TodayScreen() {
     };
   }, []);
 
-  // UI-thread card enter transition when advancing cards
+  // UI-thread card enter transition & reset answer scroll to top when advancing cards
   useEffect(() => {
     if (!studying || sessionDone) return;
+    answerScrollRef.current?.scrollTo({ y: 0, animated: false });
     cardEnterX.set(14);
     cardEnterOpacity.set(0.35);
     cardEnterX.set(withTiming(0, { duration: 160, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
@@ -1518,6 +1520,7 @@ export default function TodayScreen() {
 
                 {/* Flex-1 Edge-to-Edge Scrollable Answer Zone (scrollbar sits at outer right edge of card, content glides cleanly to rounded bottom) */}
                 <ScrollView
+                  ref={answerScrollRef}
                   style={styles.answerZone}
                   contentContainerStyle={[
                     styles.answerZoneInner,
