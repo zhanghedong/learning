@@ -44,6 +44,17 @@ export interface PresignUploadResponse {
   expiresIn: number;
 }
 
+export interface TutorEngineMetric {
+  engine: string;
+  totalRuns: number;
+  completedRuns: number;
+  failedRuns: number;
+  avgTtftMs: number;
+  avgDurationMs: number;
+  thumbsUp: number;
+  thumbsDown: number;
+}
+
 export interface TutorWSFrame {
   type:
     | 'worker.availability'
@@ -130,6 +141,11 @@ export async function presignTutorImageUpload(
   sizeBytes: number,
 ): Promise<PresignUploadResponse> {
   return request<PresignUploadResponse>(base, '/ai/uploads/presign', { contentType, sizeBytes }, token);
+}
+
+export async function fetchTutorMetrics(base: string, token: string): Promise<TutorEngineMetric[]> {
+  const res = await request<{ metrics: TutorEngineMetric[] }>(base, '/ai/metrics', undefined, token);
+  return res.metrics ?? [];
 }
 
 /**

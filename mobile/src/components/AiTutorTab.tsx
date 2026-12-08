@@ -20,10 +20,13 @@ import {
   buildTutorWSUrl,
   deleteTutorSession,
   fetchTutorMessages,
+  fetchTutorMetrics,
   fetchTutorSessions,
   presignTutorImageUpload,
   submitTutorFeedback,
   uploadImageToOSS,
+  type TutorEngine,
+  type TutorEngineMetric,
   type TutorMessageItem,
   type TutorMode,
   type TutorSessionItem,
@@ -67,10 +70,15 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
   const base = auth.base;
 
   const [mode, setMode] = useState<TutorMode>('socratic');
+  const [preferredEngine, setPreferredEngine] = useState<TutorEngine>('auto');
   const [sessionId, setSessionId] = useState<string>('');
   const [messages, setMessages] = useState<TutorMessageItem[]>([]);
   const [sessions, setSessions] = useState<TutorSessionItem[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [metricsOpen, setMetricsOpen] = useState(false);
+  const [metrics, setMetrics] = useState<TutorEngineMetric[]>([]);
+  const [loadingMetrics, setLoadingMetrics] = useState(false);
+  const isParent = auth.session?.user?.role === 'parent';
 
   const [inputText, setInputText] = useState('');
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
@@ -104,6 +112,20 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
       // Ignore transient network errors when refreshing sidebar list.
     }
   }, [base, token]);
+
+  const openMetricsDrawer = useCallback(async () => {
+    if (!token || !isParent) return;
+    setMetricsOpen(true);
+    setLoadingMetrics(true);
+    try {
+      const list = await fetchTutorMetrics(base, token);
+      setMetrics(list);
+    } catch {
+      // Keep previous list on transient error.
+    } finally {
+      setLoadingMetrics(false);
+    }
+  }, [base, token, isParent]);
 
   const loadSession = useCallback(
     async (id: string) => {
@@ -439,13 +461,13 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
           client_msg_id: clientMsgId,
           session_id: sessionId || undefined,
           mode,
-          engine: 'auto',
+          engine: preferredEngine,
           text,
           images: uploadedUrls,
         }),
       );
     },
-    [inputText, pendingImages, mode, sessionId, scrollToBottom],
+    [inputText, pendingImages, mode, preferredEngine, sessionId, scrollToBottom],
   );
 
   const handleCancel = useCallback(() => {
@@ -571,6 +593,14 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
         </View>
 
         <View style={styles.headerActions}>
+          {isParent ? (
+            <TactilePressable
+              onPress={() => void openMetricsDrawer()}
+              style={[styles.iconBtn, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+            >
+              <FlatIcon name="sliders" size={17} color={theme.textPrimary} />
+            </TactilePressable>
+          ) : null}
           <TactilePressable
             onPress={() => {
               void refreshSessions();
@@ -921,6 +951,93 @@ export function AiTutorTab({ theme, isPhone, isLandscapePad, onOpenAccount }: Ai
             })}
           </View>
         )}
+      </BottomSheetDrawer>
+
+      {/* Parent Engine Evaluation & A/B Drawer */}
+      <BottomSheetDrawer
+        visible={metricsOpen}
+        isLandscapePad={isLandscapePad}
+        theme={theme}
+        title="引擎评估与调度"
+        onClose={() => setMetricsOpen(false)}
+      >
+        <View style={{ gap: 14 }}>
+          <View>
+            <Text style={[styles.metricSectionTitle, { color: theme.textSecondary }]}>
+              指定测试引擎（仅影响当前设备提问）
+            </Text>
+            <View style={[styles.modeGroup, { backgroundColor: theme.bgSubtle, marginTop: 8 }]}>
+              {(['auto', 'codex', 'agy'] as const).map((eng) => {
+                const active = preferredEngine === eng;
+                return (
+                  <Pressable
+                    key={eng}
+                    onPress={() => setPreferredEngine(eng)}
+                    style={[
+                      styles.modePill,
+                      { flex: 1, alignItems: 'center' },
+                      active && { backgroundColor: theme.bgSurface },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.modeLabel,
+                        { color: active ? theme.subjectChinese : theme.textSecondary },
+                      ]}
+                    >
+                      {eng === 'auto' ? '自动交叉' : eng}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View>
+            <Text style={[styles.metricSectionTitle, { color: theme.textSecondary }]}>
+              各引擎历史表现对比
+            </Text>
+            {loadingMetrics ? (
+              <ActivityIndicator style={{ marginVertical: 16 }} color={theme.subjectChinese} />
+            ) : metrics.length === 0 ? (
+              <Text style={[styles.emptyHistory, { color: theme.textMuted }]}>暂无答疑统计数据</Text>
+            ) : (
+              <View style={{ gap: 8, marginTop: 8 }}>
+                {metrics.map((m) => {
+                  const rate = m.totalRuns > 0 ? Math.round((m.completedRuns / m.totalRuns) * 100) : 0;
+                  return (
+                    <View
+                      key={m.engine}
+                      style={[
+                        styles.metricCard,
+                        { backgroundColor: theme.bgInset, borderColor: theme.border },
+                      ]}
+                    >
+                      <View style={styles.metricCardTop}>
+                        <Text style={[styles.metricEngine, { color: theme.textPrimary }]}>{m.engine}</Text>
+                        <Text style={[styles.metricSub, { color: theme.textSecondary }]}>
+                          {m.totalRuns} 次 · 成功率 {rate}%
+                        </Text>
+                      </View>
+                      <View style={styles.metricStatsRow}>
+                        <Text style={[styles.metricStat, { color: theme.textSecondary }]}>
+                          首字 {(m.avgTtftMs / 1000).toFixed(1)}s
+                        </Text>
+                        <Text style={[styles.metricStat, { color: theme.textSecondary }]}>
+                          总耗时 {(m.avgDurationMs / 1000).toFixed(1)}s
+                        </Text>
+                        <Text style={[styles.metricStat, { color: theme.stateGood }]}>👍 {m.thumbsUp}</Text>
+                        <Text style={[styles.metricStat, { color: theme.stateForgot }]}>
+                          👎 {m.thumbsDown}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        </View>
       </BottomSheetDrawer>
 
       {/* Fullscreen Image Lightbox */}
@@ -1310,5 +1427,36 @@ const styles = StyleSheet.create({
   lightboxImg: {
     width: '100%',
     height: '85%',
+  },
+  metricSectionTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  metricCard: {
+    padding: 12,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    gap: 6,
+  },
+  metricCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  metricEngine: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  metricSub: {
+    fontSize: 12.5,
+  },
+  metricStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  metricStat: {
+    fontSize: 12.5,
+    fontWeight: '500',
   },
 });

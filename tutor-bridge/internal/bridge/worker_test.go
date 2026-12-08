@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -145,5 +147,42 @@ func TestWorkerAlternatesEnginesAndStreams(t *testing.T) {
 	defer mu.Unlock()
 	if enginesUsed["codex"] != 1 || enginesUsed["agy"] != 1 {
 		t.Fatalf("expected codex=1 and agy=1 alternating, got %+v", enginesUsed)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestOSSUploaderGeneratedImages(t *testing.T) {
+	outDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outDir, "plot.png"), []byte("fake-png-bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "notes.txt"), []byte("ignore-me"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var putURLs []string
+	uploader := NewOSSUploader("oss-cn-hangzhou.aliyuncs.com", "zhujian-tutor-assets", "LTAI5tKey", "Secret123", "")
+	uploader.HTTPClient = &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.Method != http.MethodPut {
+				t.Fatalf("expected PUT, got %s", r.Method)
+			}
+			putURLs = append(putURLs, r.URL.String())
+			return &http.Response{StatusCode: 200, Body: http.NoBody, Header: http.Header{}}, nil
+		}),
+	}
+
+	urls, err := uploader.UploadGeneratedImages(context.Background(), "task_123", outDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(putURLs) != 1 || !strings.Contains(putURLs[0], "zhujian-tutor-assets.oss-cn-hangzhou.aliyuncs.com/tutor/out/") {
+		t.Fatalf("unexpected putURLs: %+v", putURLs)
+	}
+	if len(urls) != 1 || !strings.Contains(urls[0], "Signature=") || !strings.Contains(urls[0], "plot.png") {
+		t.Fatalf("unexpected view urls: %+v", urls)
 	}
 }

@@ -24,6 +24,7 @@ type WorkerConfig struct {
 	WorkRoot       string
 	TemplateDir    string
 	Runners        []EngineRunner
+	OSS            *OSSUploader
 }
 
 type Worker struct {
@@ -313,6 +314,22 @@ func (w *Worker) executeTask(parentCtx context.Context, task ServerFrame, sendFr
 			Message:    "答疑引擎执行失败，请稍后重试",
 		})
 		return
+	}
+
+	if w.cfg.OSS != nil {
+		if attURLs, upErr := w.cfg.OSS.UploadGeneratedImages(taskCtx, task.TaskID, filepath.Join(taskDir, "out")); upErr != nil {
+			slog.Warn("upload generated plots failed", "task_id", task.TaskID, "error", upErr)
+		} else {
+			for _, u := range attURLs {
+				sendFrame(WorkerFrame{
+					Type:       "task.attachment",
+					TaskID:     task.TaskID,
+					Kind:       "image",
+					URL:        u,
+					EngineUsed: runner.Name(),
+				})
+			}
+		}
 	}
 
 	sendFrame(WorkerFrame{
