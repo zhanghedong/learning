@@ -2259,15 +2259,17 @@ export default function TodayScreen() {
                       onPress={() => (hasWish ? handleTabSelect('rewards') : openWishModal())}
                       style={[styles.cardBox, isPhone && { padding: 20 }, { flex: 1, backgroundColor: theme.bgSurface, justifyContent: 'space-between', gap: 14 }]}
                     >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }}>下一个心愿</Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                          <Text style={{ fontSize: 13, fontWeight: '600', color: canRedeem ? theme.stateGood : theme.accentGold }}>
-                            {canRedeem ? '已可兑换' : hasWish ? '去看看' : '去设定'}
-                          </Text>
-                          <FlatIcon name="chevronRight" size={15} color={canRedeem ? theme.stateGood : theme.accentGold} />
+                      {!isPhone && (
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }}>下一个心愿</Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '600', color: canRedeem ? theme.stateGood : theme.accentGold }}>
+                              {canRedeem ? '已可兑换' : hasWish ? '去看看' : '去设定'}
+                            </Text>
+                            <FlatIcon name="chevronRight" size={15} color={canRedeem ? theme.stateGood : theme.accentGold} />
+                          </View>
                         </View>
-                      </View>
+                      )}
 
                       {hasWish ? (
                         <View style={{ gap: 10 }}>
