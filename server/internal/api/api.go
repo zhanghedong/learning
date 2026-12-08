@@ -20,9 +20,10 @@ import (
 )
 
 type Config struct {
-	Sender     Sender
-	CodeSecret string
-	Alibaba    *AlibabaConfig
+	Sender         Sender
+	CodeSecret     string
+	Alibaba        *AlibabaConfig
+	AIWorkerSecret string
 }
 type Server struct {
 	db      *sql.DB
@@ -31,6 +32,7 @@ type Server struct {
 	mu      sync.Mutex
 	buckets map[string]bucket
 	work    chan struct{}
+	aiHub   *aiHub
 }
 type bucket struct {
 	count int
@@ -69,12 +71,13 @@ func New(db *sql.DB, c Config) (*Server, error) {
 			return nil, err
 		}
 	}
-	return &Server{db: db, config: c, dummy: hashPassword(randomToken()), buckets: map[string]bucket{}, work: make(chan struct{}, 4)}, nil
+	return &Server{db: db, config: c, dummy: hashPassword(randomToken()), buckets: map[string]bucket{}, work: make(chan struct{}, 4), aiHub: newAIHub()}, nil
 }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.alibabaRoutes(mux)
 	s.learningRoutes(mux)
+	s.aiRoutes(mux)
 	mux.HandleFunc("GET /healthz", s.wrap(func(w http.ResponseWriter, r *http.Request) error {
 		if e := s.db.PingContext(r.Context()); e != nil {
 			return e
@@ -566,4 +569,8 @@ type responseRecorder struct {
 func (w *responseRecorder) WriteHeader(status int) {
 	w.status = status
 	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *responseRecorder) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }

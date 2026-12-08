@@ -52,7 +52,10 @@ func run() error {
 		}
 		return api.Backup(context.Background(), db, os.Args[2])
 	}
-	config := api.Config{CodeSecret: os.Getenv("REVIEW_CODE_SECRET")}
+	config := api.Config{
+		CodeSecret:     os.Getenv("REVIEW_CODE_SECRET"),
+		AIWorkerSecret: os.Getenv("AI_WORKER_SECRET"),
+	}
 	if os.Getenv("ALIBABA_APP_KEY") != "" {
 		key, e := base64.StdEncoding.DecodeString(os.Getenv("ALIBABA_TOKEN_KEY"))
 		if e != nil {

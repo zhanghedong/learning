@@ -1,0 +1,149 @@
+package bridge
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+func TestExtractStreamChunk(t *testing.T) {
+	tests := []struct {
+		line       string
+		wantDelta  string
+		wantStatus string
+		wantJSON   bool
+	}{
+		{
+			line:      `{"type":"response.output_text.delta","delta":"你好"}`,
+			wantDelta: "你好",
+			wantJSON:  true,
+		},
+		{
+			line:      `{"type":"content_block_delta","delta":{"text":"$x^2$"}}`,
+			wantDelta: "$x^2$",
+			wantJSON:  true,
+		},
+		{
+			line:      `{"type":"item.completed","item":{"type":"agent_message","text":"完整回答"}}`,
+			wantDelta: "完整回答",
+			wantJSON:  true,
+		},
+		{
+			line:       `{"type":"item.started","item":{"type":"command_execution"}}`,
+			wantStatus: "正在验算或调用工具...",
+			wantJSON:   true,
+		},
+		{
+			line:     "普通流式文本行",
+			wantJSON: false,
+		},
+	}
+	for _, tc := range tests {
+		gotDelta, gotStatus, gotJSON := extractStreamChunk(tc.line)
+		if gotDelta != tc.wantDelta || gotStatus != tc.wantStatus || gotJSON != tc.wantJSON {
+			t.Errorf("line=%q: got (%q,%q,%v), want (%q,%q,%v)",
+				tc.line, gotDelta, gotStatus, gotJSON, tc.wantDelta, tc.wantStatus, tc.wantJSON)
+		}
+	}
+}
+
+func TestWorkerAlternatesEnginesAndStreams(t *testing.T) {
+	var mu sync.Mutex
+	enginesUsed := map[string]int{}
+	doneCh := make(chan string, 2)
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-AI-Worker-Secret") != "sec-1" {
+			w.WriteHeader(401)
+			return
+		}
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+
+		ctx := r.Context()
+		_, raw, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		var hello WorkerFrame
+		_ = json.Unmarshal(raw, &hello)
+		if hello.Type != "worker.hello" || len(hello.Engines) != 2 {
+			t.Errorf("unexpected hello: %+v", hello)
+			return
+		}
+
+		// Dispatch 2 auto tasks concurrently.
+		for _, id := range []string{"task-a", "task-b"} {
+			data, _ := json.Marshal(ServerFrame{
+				Type:    "task.dispatch",
+				TaskID:  id,
+				Mode:    "socratic",
+				Engine:  "auto",
+				Current: &HistoryItem{Role: "user", Text: "求根"},
+			})
+			_ = conn.Write(ctx, websocket.MessageText, data)
+		}
+
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			var f WorkerFrame
+			_ = json.Unmarshal(data, &f)
+			if f.Type == "task.done" {
+				mu.Lock()
+				enginesUsed[f.EngineUsed]++
+				mu.Unlock()
+				doneCh <- f.TaskID
+			}
+		}
+	}))
+	defer ts.Close()
+
+	worker, err := NewWorker(WorkerConfig{
+		ServerWSURL:    "ws" + strings.TrimPrefix(ts.URL, "http"),
+		Secret:         "sec-1",
+		WorkerID:       "test-mac",
+		MaxConcurrency: 2,
+		WorkRoot:       t.TempDir(),
+		Runners: []EngineRunner{
+			&MockRunner{EngineName: "codex", StepDelay: 5 * time.Millisecond},
+			&MockRunner{EngineName: "agy", StepDelay: 5 * time.Millisecond},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	go func() {
+		_ = worker.RunOnce(ctx)
+	}()
+
+	for i := 0; i < 2; i++ {
+		select {
+		case <-doneCh:
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for mock tasks to finish")
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if enginesUsed["codex"] != 1 || enginesUsed["agy"] != 1 {
+		t.Fatalf("expected codex=1 and agy=1 alternating, got %+v", enginesUsed)
+	}
+}

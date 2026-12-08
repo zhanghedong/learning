@@ -1,0 +1,63 @@
+# tutor-bridge（Mac mini 反向 WebSocket 执行桥）
+
+运行在家里 Mac mini 上的 Go 单二进制守护进程：主动通过 WSS 反连公网 `review-api`，接收学生答疑任务，在 Docker 沙盒或隔离目录中调度 `codex` / `agy`（支持交叉并发），并将回答逐字流式推回云端。
+
+## 1. 本地联调（Mock 模式，零配额消耗）
+
+```sh
+# 终端 1：启动云端 Go Server（开启 AI_WORKER_SECRET）
+cd server
+REVIEW_CODE_SECRET=dev-secret-at-least-32-bytes-long-0001 \
+AI_WORKER_SECRET=dev-worker-secret \
+go run ./cmd/review-api
+
+# 终端 2：启动 Mac mini Bridge
+cd tutor-bridge
+TUTOR_SERVER_WS_URL=ws://127.0.0.1:3108/api/v1/ai/worker/ws \
+AI_WORKER_SECRET=dev-worker-secret \
+ENGINES=mock \
+MAX_CONCURRENCY=2 \
+go run ./cmd/tutor-bridge
+```
+
+## 2. 生产运行（Mac mini + Docker 模式 A）
+
+构建沙盒镜像：
+
+```sh
+cd tutor-bridge
+docker build -t tutor-codex:latest -f docker/Dockerfile.codex .
+```
+
+编译单文件二进制并启动（`codex` 与 `agy` 交叉并发）：
+
+```sh
+cd tutor-bridge
+go build -o bin/tutor-bridge ./cmd/tutor-bridge
+
+TUTOR_SERVER_WS_URL=wss://review.studynote.me/api/v1/ai/worker/ws \
+AI_WORKER_SECRET="<与服务端一致的随机密钥>" \
+WORKER_ID=mac-mini-home \
+ENGINES=codex,agy \
+MAX_CONCURRENCY=2 \
+TEMPLATE_DIR="$(pwd)/template" \
+CODEX_DOCKER_IMAGE=tutor-codex:latest \
+CODEX_AUTH_HOST_DIR="$HOME/.codex" \
+AGY_CMD="agy chat --stream -" \
+caffeinate -s ./bin/tutor-bridge
+```
+
+## 3. 环境变量说明
+
+| 变量 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `TUTOR_SERVER_WS_URL` | `ws://127.0.0.1:3108/api/v1/ai/worker/ws` | 云端 Go Server Worker WS 地址 |
+| `AI_WORKER_SECRET` | （必填） | 与 Go Server `.env` 一致的鉴权密钥 |
+| `WORKER_ID` | `mac-mini-home` | 节点标识（记录在评估日志中） |
+| `ENGINES` | `mock` | 逗号分隔可用引擎，如 `codex,agy` |
+| `MAX_CONCURRENCY` | `2` | 最大并发槽位数（建议 2~3） |
+| `TEMPLATE_DIR` | `./template` | 精简 `AGENTS.md` 与必要 Skill 模板目录 |
+| `CODEX_DOCKER_IMAGE` | 空（直跑） | 非空时启用模式 A（全量 Docker 沙盒） |
+| `CODEX_AUTH_HOST_DIR` | 空 | 宿主机 Codex 认证目录（只读挂载进容器） |
+| `AGY_DOCKER_IMAGE` | 空（直跑） | 非空时 AGY 也跑在 Docker 沙盒中 |
+| `ENGINE_TIMEOUT_SEC` | `120` | 单次答疑超时时间（秒） |
