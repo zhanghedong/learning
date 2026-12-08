@@ -1,4 +1,3 @@
-import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -367,17 +366,12 @@ export function AiTutorTab({
       setErrorBanner('');
 
       try {
-        const manipulated = await ImageManipulator.manipulateAsync(
-          rawUri,
-          [{ resize: { width: 1600 } }],
-          { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG },
-        );
         const presign = await presignTutorImageUpload(base, token, 'image/jpeg', 0);
-        await uploadImageToOSS(presign.uploadUrl, manipulated.uri, presign.contentType);
+        await uploadImageToOSS(presign.uploadUrl, rawUri, presign.contentType);
         setPendingImages((prev) =>
           prev.map((img) =>
             img.id === itemId
-              ? { ...img, localUri: manipulated.uri, viewUrl: presign.viewUrl, uploading: false }
+              ? { ...img, localUri: rawUri, viewUrl: presign.viewUrl, uploading: false }
               : img,
           ),
         );
@@ -407,7 +401,7 @@ export function AiTutorTab({
         }
         const res = await ImagePicker.launchCameraAsync({
           mediaTypes: ['images'],
-          quality: 0.9,
+          quality: 0.65,
         });
         if (!res.canceled && res.assets[0]?.uri) {
           void processAndUploadImage(res.assets[0].uri);
@@ -420,7 +414,7 @@ export function AiTutorTab({
         }
         const res = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ['images'],
-          quality: 0.9,
+          quality: 0.65,
         });
         if (!res.canceled && res.assets[0]?.uri) {
           void processAndUploadImage(res.assets[0].uri);
