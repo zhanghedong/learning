@@ -185,9 +185,9 @@ const STARTER_CARDS: LocalCard[] = [
   },
 ];
 
-const NAV_ITEMS: FloatingNavItem<MainTab>[] = [
+type NavTab = 'today' | 'tutor' | 'profile';
+const NAV_ITEMS: FloatingNavItem<NavTab>[] = [
   { key: 'today', label: '今日', icon: 'sun' },
-  { key: 'library', label: '教材', icon: 'book' },
   { key: 'tutor', label: '答疑', icon: 'sparkles' },
   { key: 'profile', label: '我的', icon: 'user' },
 ];
@@ -1853,7 +1853,7 @@ export default function TodayScreen() {
         {isLandscapePad && (
           <FloatingNav
             items={NAV_ITEMS}
-            activeKey={tab}
+            activeKey={tab === 'library' ? 'profile' : tab}
             onSelect={handleTabSelect}
             orientation="vertical"
             theme={theme}
@@ -1871,7 +1871,7 @@ export default function TodayScreen() {
             />
           ) : tab === 'library' ? (
             <>
-              {/* Fixed top-right '+ 添加教材' entry bar */}
+              {/* Fixed top bar: Back to Profile + '+ 添加教材' */}
               <View
                 style={{
                   width: '100%',
@@ -1881,11 +1881,26 @@ export default function TodayScreen() {
                   paddingTop: isPhone ? 10 : 18,
                   paddingBottom: 8,
                   flexDirection: 'row',
-                  justifyContent: 'flex-end',
+                  justifyContent: 'space-between',
                   alignItems: 'center',
                   backgroundColor: theme.bgPaper,
                 }}
               >
+                <TactilePressable
+                  accessibilityLabel="返回我的"
+                  onPress={() => setTab('profile')}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    height: 36,
+                    paddingHorizontal: 10,
+                    borderRadius: radii.pill,
+                  }}
+                >
+                  <FlatIcon name="back" size={18} color={theme.textPrimary} />
+                  <Text style={{ fontSize: 15, fontWeight: '600', color: theme.textPrimary }}>教材管理</Text>
+                </TactilePressable>
                 <TactilePressable
                   accessibilityLabel="添加教材"
                   onPress={() => setAddBookDrawerOpen(true)}
@@ -2405,6 +2420,47 @@ export default function TodayScreen() {
                 <FlatIcon name="chevronRight" size={18} color={theme.textMuted} />
               </TactilePressable>
 
+              {/* Textbook Library Entry Card (moved into Profile) */}
+              <TactilePressable
+                haptic="none"
+                onPress={() => setTab('library')}
+                style={[
+                  styles.cardBox,
+                  isPhone && { padding: 18 },
+                  {
+                    backgroundColor: theme.bgSurface,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 14,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
+                  <View
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 22,
+                      backgroundColor: theme.subjectChineseBg,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <FlatIcon name="book" size={20} color={theme.subjectChinese} />
+                  </View>
+                  <View style={{ gap: 2, flex: 1, minWidth: 0 }}>
+                    <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }}>
+                      我的教材
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontSize: 13, color: theme.textSecondary }}>
+                      已添加 {enabledBookIds.size} 套教材 · 添加与学习范围管理
+                    </Text>
+                  </View>
+                </View>
+                <FlatIcon name="chevronRight" size={18} color={theme.textMuted} />
+              </TactilePressable>
+
               {/* Unified Points & Wish Goal Card */}
               <View style={[styles.cardBox, isPhone && { padding: 20 }, { backgroundColor: theme.bgSurface, gap: 16 }]}>
                 {/* Balance Row */}
@@ -2657,7 +2713,7 @@ export default function TodayScreen() {
         {!isLandscapePad && !(tab === 'tutor' && tutorKeyboardOpen) && (
           <FloatingNav
             items={NAV_ITEMS}
-            activeKey={tab}
+            activeKey={tab === 'library' ? 'profile' : tab}
             onSelect={handleTabSelect}
             orientation="horizontal"
             theme={theme}

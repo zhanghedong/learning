@@ -552,7 +552,9 @@ export function AiTutorTab({
       : Math.max(76, insets.bottom + (isPhone ? 58 : 74));
 
   const composerBottomPadding = keyboardOpen
-    ? keyboardHeight + Math.max(20, insets.bottom + 10)
+    ? Platform.OS === 'ios'
+      ? keyboardHeight + 8
+      : keyboardHeight + Math.max(20, insets.bottom + 10)
     : bottomDockReserve;
 
   if (!token) {
@@ -773,45 +775,6 @@ export function AiTutorTab({
           },
         ]}
       >
-        {/* Floating "+" Attachment Menu (Reference Image #2) */}
-        {plusMenuOpen ? (
-          <View
-            style={[
-              styles.plusPopover,
-              {
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            <Pressable
-              onPress={() => void pickImage('camera')}
-              style={({ pressed }) => [
-                styles.plusMenuItem,
-                pressed && { backgroundColor: theme.bgSubtle },
-              ]}
-            >
-              <View style={[styles.plusMenuIcon, { backgroundColor: theme.bgInset }]}>
-                <FlatIcon name="camera" size={18} color={theme.textPrimary} />
-              </View>
-              <Text style={[styles.plusMenuLabel, { color: theme.textPrimary }]}>相机</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => void pickImage('library')}
-              style={({ pressed }) => [
-                styles.plusMenuItem,
-                pressed && { backgroundColor: theme.bgSubtle },
-              ]}
-            >
-              <View style={[styles.plusMenuIcon, { backgroundColor: theme.bgInset }]}>
-                <FlatIcon name="image" size={18} color={theme.textPrimary} />
-              </View>
-              <Text style={[styles.plusMenuLabel, { color: theme.textPrimary }]}>照片</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
         {/* Pending Uploaded Image Thumbnails */}
         {pendingImages.length > 0 ? (
           <View style={styles.pendingStrip}>
@@ -835,7 +798,8 @@ export function AiTutorTab({
           </View>
         ) : null}
 
-        {/* Single persistent TextInput: narrow pill when idle (Image #1), expands to 2-row card with mode toggle on focus/keyboard (Image #3) */}
+        {/* Single persistent multiline TextInput: narrow pill when idle, expands to 2-row card on focus/keyboard.
+            Always multiline=true so iOS never recreates UITextField -> UITextView on focus (which would dismiss keyboard). */}
         <View
           style={[
             composerExpanded ? styles.composerCard : styles.composerPill,
@@ -869,7 +833,8 @@ export function AiTutorTab({
               onBlur={() => setInputFocused(false)}
               placeholder="有问题，随便问"
               placeholderTextColor={theme.textMuted}
-              multiline={composerExpanded}
+              multiline
+              scrollEnabled={composerExpanded}
               maxLength={4000}
               style={[
                 composerExpanded ? styles.expandedInput : styles.pillInput,
@@ -932,6 +897,53 @@ export function AiTutorTab({
           ) : null}
         </View>
       </View>
+
+      {/* Floating "+" Attachment Popover — absolutely positioned so it NEVER shifts page content */}
+      {plusMenuOpen ? (
+        <>
+          <Pressable
+            style={styles.plusBackdrop}
+            onPress={() => setPlusMenuOpen(false)}
+          />
+          <View
+            style={[
+              styles.plusPopover,
+              {
+                left: isPhone ? 14 : 24,
+                bottom: composerBottomPadding + (composerExpanded ? 112 : 64),
+                backgroundColor: theme.bgSurface,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <Pressable
+              onPress={() => void pickImage('camera')}
+              style={({ pressed }) => [
+                styles.plusMenuItem,
+                pressed && { backgroundColor: theme.bgSubtle },
+              ]}
+            >
+              <View style={[styles.plusMenuIcon, { backgroundColor: theme.bgInset }]}>
+                <FlatIcon name="camera" size={18} color={theme.textPrimary} />
+              </View>
+              <Text style={[styles.plusMenuLabel, { color: theme.textPrimary }]}>相机</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => void pickImage('library')}
+              style={({ pressed }) => [
+                styles.plusMenuItem,
+                pressed && { backgroundColor: theme.bgSubtle },
+              ]}
+            >
+              <View style={[styles.plusMenuIcon, { backgroundColor: theme.bgInset }]}>
+                <FlatIcon name="image" size={18} color={theme.textPrimary} />
+              </View>
+              <Text style={[styles.plusMenuLabel, { color: theme.textPrimary }]}>照片</Text>
+            </Pressable>
+          </View>
+        </>
+      ) : null}
 
       {/* Left Slide-Over Drawer for Recent Sessions (Reference Image #4) */}
       <Modal
@@ -1284,19 +1296,27 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     position: 'relative',
   },
+  plusBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 20,
+  },
   plusPopover: {
-    alignSelf: 'flex-start',
+    position: 'absolute',
+    zIndex: 30,
     width: 210,
     borderRadius: 22,
     borderWidth: StyleSheet.hairlineWidth,
     paddingVertical: 8,
     paddingHorizontal: 8,
-    marginBottom: 10,
     shadowColor: '#000',
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
+    elevation: 10,
     gap: 2,
   },
   plusMenuItem: {
@@ -1379,7 +1399,10 @@ const styles = StyleSheet.create({
   pillInput: {
     flex: 1,
     fontSize: 15.5,
-    paddingVertical: 6,
+    lineHeight: 22,
+    maxHeight: 36,
+    paddingTop: Platform.OS === 'ios' ? 7 : 6,
+    paddingBottom: Platform.OS === 'ios' ? 7 : 6,
   },
   pillModeChip: {
     paddingHorizontal: 10,
