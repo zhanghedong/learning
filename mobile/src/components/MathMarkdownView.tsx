@@ -115,6 +115,30 @@ th {
   text-align: center;
   padding: 2px 0;
 }
+.svg-figure {
+  margin: 10px 0;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.svg-figure svg {
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+  display: block;
+  margin: 0 auto;
+}
+.svg-pending {
+  margin: 10px 0;
+  padding: 14px 12px;
+  border-radius: 12px;
+  background: var(--code-bg);
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
 .katex {
   font-family: "STIXGeneral", "Cambria Math", "Times New Roman", Georgia, serif;
   font-size: 1.06em;
@@ -191,6 +215,20 @@ th {
     return s;
   }
 
+  function sanitizeSvg(raw) {
+    var s = raw.trim();
+    // Strip dangerous tags/attributes while preserving SMIL animations (<animate>, <animateTransform>, <animateMotion>) and <style> @keyframes.
+    s = s.replace(/<script[\s\S]*?<\/script>/gi, '');
+    s = s.replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '');
+    s = s.replace(/<iframe[\s\S]*?<\/iframe>/gi, '');
+    s = s.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    s = s.replace(/javascript:/gi, '');
+    if (!/^<svg[\s>]/i.test(s)) {
+      return '<pre><code>' + escHtml(raw) + '</code></pre>';
+    }
+    return '<div class="svg-figure">' + s + '</div>';
+  }
+
   function renderMarkdown(md, streaming) {
     if (!md) return '';
     var text = md.replace(/\\r\\n/g, '\\n');
@@ -203,9 +241,19 @@ th {
       return '\\n@@BLK' + idx + '@@\\n';
     }
 
-    text = text.replace(/\`\`\`([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)\`\`\`/g, function(_, _lang, code) {
+    text = text.replace(/\`\`\`([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)\`\`\`/g, function(_, lang, code) {
+      var l = (lang || '').toLowerCase();
+      if (l === 'svg' || l === 'xml-svg') {
+        return stashBlock(sanitizeSvg(code));
+      }
       return stashBlock('<pre><code>' + escHtml(code.replace(/\\n$/, '')) + '</code></pre>');
     });
+    // While streaming an unclosed \`\`\`svg block, show a clean placeholder instead of flashing raw XML tags.
+    if (streaming) {
+      text = text.replace(/\`\`\`svg\\n[\\s\\S]*$/i, function() {
+        return stashBlock('<div class="svg-pending">正在绘制动态示意图…</div>');
+      });
+    }
     text = text.replace(/\\$\\$([\\s\\S]+?)\\$\\$/g, function(_, tex) {
       return stashBlock(renderMath(tex, true));
     });
