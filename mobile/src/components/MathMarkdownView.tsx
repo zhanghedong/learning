@@ -218,12 +218,12 @@ th {
   function sanitizeSvg(raw) {
     var s = raw.trim();
     // Strip dangerous tags/attributes while preserving SMIL animations (<animate>, <animateTransform>, <animateMotion>) and <style> @keyframes.
-    s = s.replace(/<script[\s\S]*?<\/script>/gi, '');
-    s = s.replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '');
-    s = s.replace(/<iframe[\s\S]*?<\/iframe>/gi, '');
-    s = s.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    s = s.replace(new RegExp('<scr' + 'ipt[\\\\s\\\\S]*?<\\\\/scr' + 'ipt>', 'gi'), '');
+    s = s.replace(new RegExp('<foreignObject[\\\\s\\\\S]*?<\\\\/foreignObject>', 'gi'), '');
+    s = s.replace(new RegExp('<iframe[\\\\s\\\\S]*?<\\\\/iframe>', 'gi'), '');
+    s = s.replace(/\\son[a-z]+\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)/gi, '');
     s = s.replace(/javascript:/gi, '');
-    if (!/^<svg[\s>]/i.test(s)) {
+    if (!/^<svg[\\s>]/i.test(s)) {
       return '<pre><code>' + escHtml(raw) + '</code></pre>';
     }
     return '<div class="svg-figure">' + s + '</div>';
