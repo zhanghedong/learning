@@ -83,7 +83,7 @@ const sessionMemoryCache: {
 const MODE_OPTIONS: { key: TutorMode; title: string; subtitle: string }[] = [
   { key: 'socratic', title: '启发引导', subtitle: '一步步提示思路，不直接给答案' },
   { key: 'explain', title: '直接精讲', subtitle: '批改步骤并给出完整规范解析' },
-  { key: 'chat', title: '自由聊天', subtitle: '无系统提示词，极速自由对话' },
+  { key: 'chat', title: '自由聊天', subtitle: '自由对话' },
 ];
 
 function makeId(prefix: string): string {
@@ -1072,7 +1072,7 @@ export function AiTutorTab({
                   ]}
                   hitSlop={6}
                 >
-                  <Text style={[styles.inlineModePrimary, { color: theme.textPrimary }]}>
+                  <Text style={[styles.inlineModePrimary, { color: theme.textSecondary }]}>
                     {getModeTitle(mode)}
                   </Text>
                 </Pressable>
@@ -1713,8 +1713,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
   inlineModePrimary: {
-    fontSize: 14.5,
-    fontWeight: '600',
+    fontSize: 13.5,
+    fontWeight: '500',
   },
   sendBtn: {
     width: 36,
