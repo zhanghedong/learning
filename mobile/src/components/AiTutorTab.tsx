@@ -155,6 +155,7 @@ export function AiTutorTab({
   const sendAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<FlatList<TutorMessageItem>>(null);
   const streamingMsgIdRef = useRef<string>('');
+  const lastDeltaSeqRef = useRef<number>(0);
   const sessionIdRef = useRef<string>(sessionId);
   sessionIdRef.current = sessionId;
 
@@ -391,13 +392,13 @@ export function AiTutorTab({
       wsRef.current = ws;
 
       ws.onopen = () => {
-        if (disposed) return;
+        if (disposed || wsRef.current !== ws) return;
         attempt = 0;
         setErrorBanner('');
       };
 
       ws.onmessage = (event) => {
-        if (disposed || typeof event.data !== 'string') return;
+        if (disposed || wsRef.current !== ws || typeof event.data !== 'string') return;
         let frame: TutorWSFrame;
         try {
           frame = JSON.parse(event.data) as TutorWSFrame;
@@ -441,6 +442,11 @@ export function AiTutorTab({
             setStatusBanner('');
             const delta = frame.delta ?? '';
             if (!delta) break;
+            // Strictly deduplicate by seq so reconnects or duplicate socket frames never repeat text.
+            if (typeof frame.seq === 'number' && frame.seq > 0) {
+              if (frame.seq <= lastDeltaSeqRef.current) break;
+              lastDeltaSeqRef.current = frame.seq;
+            }
             const targetId = streamingMsgIdRef.current;
             if (targetId) {
               setMessages((prev) =>
@@ -469,6 +475,7 @@ export function AiTutorTab({
           case 'task.done': {
             const targetId = streamingMsgIdRef.current;
             streamingMsgIdRef.current = '';
+            lastDeltaSeqRef.current = 0;
             setActiveTaskId('');
             setStatusBanner('');
             if (targetId) {
@@ -477,7 +484,10 @@ export function AiTutorTab({
                   m.id === targetId
                     ? {
                         ...m,
+                        // Preserve localKey so FlatList never unmounts/remounts the WebView (eliminates end-of-stream jump).
+                        localKey: m.localKey ?? m.id,
                         id: frame.message_id || m.id,
+                        content: frame.content && frame.content.length > 0 ? frame.content : m.content,
                         engineUsed: frame.engine_used ?? m.engineUsed,
                         status: 'completed',
                       }
@@ -513,10 +523,8 @@ export function AiTutorTab({
       };
 
       ws.onclose = () => {
-        if (disposed) return;
-        if (wsRef.current === ws) {
-          wsRef.current = null;
-        }
+        if (disposed || wsRef.current !== ws) return;
+        wsRef.current = null;
         if (streamingMsgIdRef.current) {
           failPendingStream('连接已中断，请重新发送');
         }
@@ -545,10 +553,16 @@ export function AiTutorTab({
         }
         const old = wsRef.current;
         wsRef.current = null;
-        try {
-          old?.close();
-        } catch {
-          // Ignore close errors on dead socket.
+        if (old) {
+          old.onopen = null;
+          old.onmessage = null;
+          old.onclose = null;
+          old.onerror = null;
+          try {
+            old.close();
+          } catch {
+            // Ignore close errors on dead socket.
+          }
         }
         connect();
         if (sessionIdRef.current) {
@@ -661,12 +675,14 @@ export function AiTutorTab({
       const userMsgId = makeId('u');
       const assistantPlaceholderId = makeId('a');
       streamingMsgIdRef.current = assistantPlaceholderId;
+      lastDeltaSeqRef.current = 0;
 
       const now = Math.floor(Date.now() / 1000);
       setMessages((prev) => [
         ...prev,
         {
           id: userMsgId,
+          localKey: userMsgId,
           role: 'user',
           content: text,
           images: uploadedUrls,
@@ -679,6 +695,7 @@ export function AiTutorTab({
         },
         {
           id: assistantPlaceholderId,
+          localKey: assistantPlaceholderId,
           role: 'assistant',
           content: '',
           images: [],
@@ -854,7 +871,7 @@ export function AiTutorTab({
       <FlatList
         ref={listRef}
         data={messages}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => item.localKey ?? item.id}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         onLayout={() => {

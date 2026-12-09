@@ -19,6 +19,8 @@ export interface TutorSessionItem {
 
 export interface TutorMessageItem {
   id: string;
+  /** Stable React list key that never changes when server assigns final message_id (prevents WebView remount jump). */
+  localKey?: string;
   role: 'user' | 'assistant';
   content: string;
   images: string[];
@@ -73,6 +75,7 @@ export interface TutorWSFrame {
   queue_pos?: number;
   seq?: number;
   delta?: string;
+  content?: string;
   kind?: string;
   url?: string;
   engine_used?: string;

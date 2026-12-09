@@ -343,6 +343,7 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 		TaskID:      task.taskID,
 		SessionID:   task.sessionID,
 		MessageID:   assistantMsgID,
+		Content:     content,
 		EngineUsed:  task.engineUsed,
 		TTFTMs:      ttftMs,
 		DurationMs:  durationMs,

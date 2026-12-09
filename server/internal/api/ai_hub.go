@@ -97,6 +97,7 @@ type aiClientOutbound struct {
 	QueuePos    int            `json:"queue_pos,omitempty"`
 	Seq         int            `json:"seq,omitempty"`
 	Delta       string         `json:"delta,omitempty"`
+	Content     string         `json:"content,omitempty"`
 	Kind        string         `json:"kind,omitempty"`
 	URL         string         `json:"url,omitempty"`
 	EngineUsed  string         `json:"engine_used,omitempty"`
