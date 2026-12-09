@@ -33,6 +33,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
   buildTutorWSUrl,
   deleteTutorSession,
@@ -49,6 +50,7 @@ import {
   type TutorWSFrame,
 } from '../api/tutorApi';
 import { useAuth } from '../auth/AuthProvider';
+import { useTheme } from '../theme/ThemeProvider';
 import { radii, type ThemeColors } from '../theme/tokens';
 import { BottomSheetDrawer } from './BottomSheetDrawer';
 import { FlatIcon } from './FlatIcon';
@@ -120,6 +122,8 @@ export function AiTutorTab({
   onDrawerActiveChange,
 }: AiTutorTabProps) {
   const auth = useAuth();
+  const { themeMode } = useTheme();
+  const isDark = themeMode === 'dark';
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const token = auth.session?.token ?? '';
@@ -1063,23 +1067,43 @@ export function AiTutorTab({
           }}
         />
 
-        {/* Subtle Top Status Bar Frost so edge-to-edge scrolling text blurs softly under clock/icons */}
-        {Platform.OS === 'ios' ? (
-          <BlurView
-            pointerEvents="none"
-            intensity={28}
-            tint="default"
-            style={[styles.topStatusFrost, { height: insets.top + 8 }]}
-          />
-        ) : (
+        {/* Smooth Top Gradient Scrim so scrolled content melts naturally into the status bar */}
+        <View
+          pointerEvents="none"
+          style={[styles.topGradientWrap, { height: insets.top + 64 }]}
+        >
+          <Svg width="100%" height="100%">
+            <Defs>
+              <LinearGradient id="tutorTopFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={theme.bgPaper} stopOpacity="1" />
+                <Stop offset="0.48" stopColor={theme.bgPaper} stopOpacity="0.92" />
+                <Stop offset="0.78" stopColor={theme.bgPaper} stopOpacity="0.45" />
+                <Stop offset="1" stopColor={theme.bgPaper} stopOpacity="0" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#tutorTopFade)" />
+          </Svg>
+        </View>
+
+        {/* Bottom Gradient Scrim: keeps bottom tab bar area clean while letting composer blur content behind it */}
+        {!keyboardOpen ? (
           <View
             pointerEvents="none"
-            style={[
-              styles.topStatusFrost,
-              { height: insets.top + 6, backgroundColor: theme.bgPaper, opacity: 0.88 },
-            ]}
-          />
-        )}
+            style={[styles.bottomGradientWrap, { height: bottomDockReserve + 32 }]}
+          >
+            <Svg width="100%" height="100%">
+              <Defs>
+                <LinearGradient id="tutorBottomFade" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={theme.bgPaper} stopOpacity="0" />
+                  <Stop offset="0.28" stopColor={theme.bgPaper} stopOpacity="0.82" />
+                  <Stop offset="0.52" stopColor={theme.bgPaper} stopOpacity="0.98" />
+                  <Stop offset="1" stopColor={theme.bgPaper} stopOpacity="1" />
+                </LinearGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill="url(#tutorBottomFade)" />
+            </Svg>
+          </View>
+        ) : null}
 
         {/* Floating Minimal Top Bar */}
         <View
@@ -1203,14 +1227,35 @@ export function AiTutorTab({
           </View>
         ) : null}
 
-        {/* Single persistent multiline TextInput: narrow pill when idle, expands to 2-row card on focus/keyboard */}
+        {/* Single persistent multiline TextInput: frosted-glass narrow pill when idle, expands to 2-row card on focus/keyboard */}
         <View
           style={[
-            composerExpanded ? styles.composerCard : styles.composerPill,
-            { backgroundColor: theme.bgSurface, borderColor: theme.borderStrong },
+            composerExpanded ? styles.composerCardShadow : styles.composerPillShadow,
           ]}
         >
-          <View style={composerExpanded ? styles.inputRowExpanded : styles.inputRowCompact}>
+          <View
+            style={[
+              composerExpanded ? styles.composerCard : styles.composerPill,
+              {
+                backgroundColor:
+                  Platform.OS === 'ios'
+                    ? isDark
+                      ? 'rgba(30, 32, 31, 0.72)'
+                      : 'rgba(255, 255, 255, 0.72)'
+                    : theme.bgSurface,
+                borderColor: theme.borderStrong,
+              },
+            ]}
+          >
+            {Platform.OS === 'ios' ? (
+              <BlurView
+                pointerEvents="none"
+                intensity={46}
+                tint={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+            <View style={composerExpanded ? styles.inputRowExpanded : styles.inputRowCompact}>
             {!composerExpanded ? (
               <Pressable
                 onPress={() => {
@@ -1313,6 +1358,7 @@ export function AiTutorTab({
               )}
             </View>
           ) : null}
+          </View>
         </View>
       </View>
 
@@ -1693,9 +1739,16 @@ const styles = StyleSheet.create({
   fullList: {
     flex: 1,
   },
-  topStatusFrost: {
+  topGradientWrap: {
     position: 'absolute',
     top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 11,
+  },
+  bottomGradientWrap: {
+    position: 'absolute',
+    bottom: 0,
     left: 0,
     right: 0,
     zIndex: 11,
@@ -1975,6 +2028,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  composerPillShadow: {
+    borderRadius: 28,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+  },
   composerPill: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 28,
@@ -1982,11 +2043,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     minHeight: 48,
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    overflow: 'hidden',
   },
   inputRowCompact: {
     flexDirection: 'row',
@@ -2004,17 +2061,21 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'ios' ? 7 : 6,
     paddingBottom: Platform.OS === 'ios' ? 7 : 6,
   },
+  composerCardShadow: {
+    borderRadius: 22,
+    shadowColor: '#000',
+    shadowOpacity: 0.07,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
   composerCard: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingTop: 12,
     paddingBottom: 10,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
+    overflow: 'hidden',
   },
   expandedInput: {
     fontSize: 15.5,
