@@ -102,7 +102,7 @@ export function FloatingNav<T extends string>({
 
   const isDark = theme.bgSurface.toLowerCase().startsWith('#1') || theme.bgSurface.toLowerCase().startsWith('#2');
   // iOS uses native Liquid Glass BlurView; Android uses a crisp frosted surface to avoid dimezisBlurView white-box artifacts on landscape rails
-  const glassTintOverlay = isDark ? 'rgba(26, 30, 36, 0.52)' : 'rgba(255, 254, 250, 0.58)';
+  const glassTintOverlay = isDark ? 'rgba(26, 30, 36, 0.84)' : 'rgba(255, 254, 250, 0.88)';
   const androidSurfaceBg = isDark ? 'rgba(30, 34, 39, 0.96)' : 'rgba(255, 253, 249, 0.96)';
   const specularRim = isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.72)';
 

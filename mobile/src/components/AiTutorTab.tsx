@@ -168,6 +168,11 @@ export function AiTutorTab({
   const sendAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<FlatList<TutorMessageItem>>(null);
   const isNearBottomRef = useRef<boolean>(true);
+  const contentHeightRef = useRef<number>(0);
+  const listHeightRef = useRef<number>(0);
+  const pinToBottomUntilRef = useRef<number>(
+    sameCachedUser && sessionMemoryCache.messages.length > 0 ? Date.now() + 800 : 0,
+  );
   const streamingMsgIdRef = useRef<string>('');
   const lastDeltaSeqRef = useRef<number>(0);
   const sessionIdRef = useRef<string>(sessionId);
@@ -290,7 +295,12 @@ export function AiTutorTab({
 
   const scrollToBottom = useCallback((animated = true) => {
     requestAnimationFrame(() => {
-      listRef.current?.scrollToEnd({ animated });
+      if (contentHeightRef.current > 0 && listHeightRef.current > 0) {
+        const targetOffset = Math.max(0, contentHeightRef.current - listHeightRef.current);
+        listRef.current?.scrollToOffset({ offset: targetOffset, animated });
+      } else {
+        listRef.current?.scrollToEnd({ animated });
+      }
     });
   }, []);
 
@@ -389,8 +399,10 @@ export function AiTutorTab({
         setErrorBanner('');
         setStatusBanner('');
         isNearBottomRef.current = true;
+        pinToBottomUntilRef.current = Date.now() + 900;
         setShowScrollToBottom(false);
-        setTimeout(() => scrollToBottom(false), 80);
+        setTimeout(() => scrollToBottom(false), 60);
+        setTimeout(() => scrollToBottom(false), 260);
       } catch (e) {
         setErrorBanner(e instanceof Error ? e.message : '加载历史会话失败');
       }
@@ -766,6 +778,7 @@ export function AiTutorTab({
       setErrorBanner('');
       setStatusBanner('正在思考...');
       isNearBottomRef.current = true;
+      pinToBottomUntilRef.current = Date.now() + 600;
       setShowScrollToBottom(false);
       Keyboard.dismiss();
       setTimeout(() => scrollToBottom(true), 60);
@@ -831,12 +844,18 @@ export function AiTutorTab({
 
   const handleListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    contentHeightRef.current = contentSize.height;
+    listHeightRef.current = layoutMeasurement.height;
+    if (Date.now() < pinToBottomUntilRef.current) {
+      isNearBottomRef.current = true;
+      return;
+    }
     const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
-    isNearBottomRef.current = distanceFromBottom < 80;
+    isNearBottomRef.current = distanceFromBottom < 90;
     const showThreshold = Math.min(320, Math.max(200, layoutMeasurement.height * 0.42));
     if (distanceFromBottom > showThreshold) {
       setShowScrollToBottom((prev) => (prev ? prev : true));
-    } else if (distanceFromBottom < 120) {
+    } else if (distanceFromBottom < 110) {
       setShowScrollToBottom((prev) => (prev ? false : prev));
     }
   }, []);
@@ -964,17 +983,20 @@ export function AiTutorTab({
           keyboardShouldPersistTaps="handled"
           scrollEventThrottle={16}
           onScroll={handleListScroll}
-          onLayout={() => {
-            if (messages.length > 0 && isNearBottomRef.current) {
+          onLayout={(e) => {
+            listHeightRef.current = e.nativeEvent.layout.height;
+            if (messages.length > 0 && (isNearBottomRef.current || Date.now() < pinToBottomUntilRef.current)) {
               scrollToBottom(false);
             }
           }}
-          onContentSizeChange={() => {
-            if (messages.length > 0 && isNearBottomRef.current) {
-              scrollToBottom(true);
+          onContentSizeChange={(_w, h) => {
+            contentHeightRef.current = h;
+            if (messages.length > 0 && (isNearBottomRef.current || Date.now() < pinToBottomUntilRef.current)) {
+              scrollToBottom(Date.now() >= pinToBottomUntilRef.current);
             }
           }}
           onScrollBeginDrag={() => {
+            pinToBottomUntilRef.current = 0;
             if (plusMenuOpen) setPlusMenuOpen(false);
             if (modeMenuOpen) setModeMenuOpen(false);
           }}
@@ -983,7 +1005,7 @@ export function AiTutorTab({
             {
               paddingHorizontal: isPhone ? 16 : 28,
               paddingTop: insets.top + 62,
-              paddingBottom: composerOverlayHeight + 18,
+              paddingBottom: composerOverlayHeight + 28,
             },
           ]}
           ListEmptyComponent={
@@ -1085,18 +1107,18 @@ export function AiTutorTab({
           </Svg>
         </View>
 
-        {/* Bottom Gradient Scrim: starts gently near the composer top and turns solid above the bottom tab bar */}
+        {/* Bottom Gradient Scrim: gentle fade behind composer, fully opaque solid bgPaper across the bottom tab bar */}
         {!keyboardOpen ? (
           <View
             pointerEvents="none"
-            style={[styles.bottomGradientWrap, { height: bottomDockReserve + 64 }]}
+            style={[styles.bottomGradientWrap, { height: bottomDockReserve + 62 }]}
           >
             <Svg width="100%" height="100%">
               <Defs>
                 <LinearGradient id="tutorBottomFade" x1="0" y1="0" x2="0" y2="1">
                   <Stop offset="0" stopColor={theme.bgPaper} stopOpacity="0" />
-                  <Stop offset="0.32" stopColor={theme.bgPaper} stopOpacity="0.48" />
-                  <Stop offset="0.58" stopColor={theme.bgPaper} stopOpacity="0.96" />
+                  <Stop offset="0.22" stopColor={theme.bgPaper} stopOpacity="0.45" />
+                  <Stop offset="0.40" stopColor={theme.bgPaper} stopOpacity="1" />
                   <Stop offset="1" stopColor={theme.bgPaper} stopOpacity="1" />
                 </LinearGradient>
               </Defs>
@@ -1181,6 +1203,7 @@ export function AiTutorTab({
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
               isNearBottomRef.current = true;
+              pinToBottomUntilRef.current = Date.now() + 450;
               setShowScrollToBottom(false);
               scrollToBottom(true);
             }}
