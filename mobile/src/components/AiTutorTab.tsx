@@ -1,7 +1,8 @@
+import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,6 +11,8 @@ import {
   Image,
   Keyboard,
   Modal,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -19,9 +22,11 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   ReduceMotion,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -56,6 +61,7 @@ interface AiTutorTabProps {
   isLandscapePad: boolean;
   onOpenAccount: () => void;
   onKeyboardVisibilityChange?: (visible: boolean) => void;
+  onDrawerActiveChange?: (active: boolean) => void;
 }
 
 interface PendingImage {
@@ -111,6 +117,7 @@ export function AiTutorTab({
   isLandscapePad,
   onOpenAccount,
   onKeyboardVisibilityChange,
+  onDrawerActiveChange,
 }: AiTutorTabProps) {
   const auth = useAuth();
   const insets = useSafeAreaInsets();
@@ -133,7 +140,9 @@ export function AiTutorTab({
   const [sessions, setSessions] = useState<TutorSessionItem[]>([]);
 
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
-  const [drawerMounted, setDrawerMounted] = useState(false);
+  const [drawerInteractive, setDrawerInteractive] = useState(false);
+  const [drawerFilter, setDrawerFilter] = useState<'all' | TutorMode>('all');
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
@@ -154,6 +163,7 @@ export function AiTutorTab({
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sendAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<FlatList<TutorMessageItem>>(null);
+  const isNearBottomRef = useRef<boolean>(true);
   const streamingMsgIdRef = useRef<string>('');
   const lastDeltaSeqRef = useRef<number>(0);
   const sessionIdRef = useRef<string>(sessionId);
@@ -161,10 +171,22 @@ export function AiTutorTab({
 
   const drawerWidth = Math.min(310, Math.round(screenWidth * 0.82));
 
-  // UI-thread Reanimated 4 values for ChatGPT-style crisp popovers and left drawer.
+  // UI-thread Reanimated 4 values for ChatGPT-style crisp popovers, scroll-to-bottom button, and 1:1 swipe drawer.
   const plusAnim = useSharedValue(0);
   const modeAnim = useSharedValue(0);
+  const scrollBtnAnim = useSharedValue(0);
   const drawerProgress = useSharedValue(0);
+  const dragStartProgress = useSharedValue(0);
+
+  useEffect(() => {
+    onDrawerActiveChange?.(drawerInteractive);
+  }, [drawerInteractive, onDrawerActiveChange]);
+
+  useEffect(() => {
+    return () => {
+      onDrawerActiveChange?.(false);
+    };
+  }, [onDrawerActiveChange]);
 
   useEffect(() => {
     plusAnim.set(
@@ -183,19 +205,27 @@ export function AiTutorTab({
   }, [modeMenuOpen, modeAnim]);
 
   useEffect(() => {
+    scrollBtnAnim.set(
+      showScrollToBottom
+        ? withSpring(1, { duration: 220, dampingRatio: 0.92, reduceMotion: ReduceMotion.System })
+        : withTiming(0, { duration: 140, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.System }),
+    );
+  }, [showScrollToBottom, scrollBtnAnim]);
+
+  useEffect(() => {
     if (leftDrawerOpen) {
-      setDrawerMounted(true);
+      setDrawerInteractive(true);
       drawerProgress.set(
         withSpring(1, { duration: 300, dampingRatio: 0.95, reduceMotion: ReduceMotion.System }),
       );
-    } else if (drawerMounted) {
+    } else if (drawerInteractive) {
       drawerProgress.set(
-        withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System }),
+        withTiming(0, { duration: 210, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System }),
       );
-      const t = setTimeout(() => setDrawerMounted(false), 210);
+      const t = setTimeout(() => setDrawerInteractive(false), 220);
       return () => clearTimeout(t);
     }
-  }, [leftDrawerOpen, drawerMounted, drawerProgress]);
+  }, [leftDrawerOpen, drawerInteractive, drawerProgress]);
 
   const plusPopoverAnimStyle = useAnimatedStyle(() => {
     const p = plusAnim.get();
@@ -210,6 +240,14 @@ export function AiTutorTab({
     return {
       opacity: p,
       transform: [{ translateY: (1 - p) * 10 }, { scale: 0.94 + 0.06 * p }],
+    };
+  });
+
+  const scrollBtnAnimStyle = useAnimatedStyle(() => {
+    const p = scrollBtnAnim.get();
+    return {
+      opacity: p,
+      transform: [{ translateY: (1 - p) * 10 }, { scale: 0.86 + 0.14 * p }],
     };
   });
 
@@ -336,17 +374,24 @@ export function AiTutorTab({
       if (!token) return;
       try {
         const list = await fetchTutorMessages(base, token, id);
+        const matched = sessions.find((s) => s.id === id);
+        if (matched && (matched.mode === 'socratic' || matched.mode === 'explain' || matched.mode === 'chat')) {
+          setMode(matched.mode);
+          void SecureStore.setItemAsync(MODE_STORAGE_KEY, matched.mode).catch(() => {});
+        }
         setSessionId(id);
         setMessages(list);
         setLeftDrawerOpen(false);
         setErrorBanner('');
         setStatusBanner('');
+        isNearBottomRef.current = true;
+        setShowScrollToBottom(false);
         setTimeout(() => scrollToBottom(false), 80);
       } catch (e) {
         setErrorBanner(e instanceof Error ? e.message : '加载历史会话失败');
       }
     },
-    [base, token, scrollToBottom],
+    [base, token, sessions, scrollToBottom],
   );
 
   const startNewChat = useCallback(() => {
@@ -359,6 +404,8 @@ export function AiTutorTab({
     streamingMsgIdRef.current = '';
     setStatusBanner('');
     setErrorBanner('');
+    isNearBottomRef.current = true;
+    setShowScrollToBottom(false);
     setLeftDrawerOpen(false);
     setPlusMenuOpen(false);
     setModeMenuOpen(false);
@@ -714,6 +761,8 @@ export function AiTutorTab({
       setModeMenuOpen(false);
       setErrorBanner('');
       setStatusBanner('正在思考...');
+      isNearBottomRef.current = true;
+      setShowScrollToBottom(false);
       Keyboard.dismiss();
       setTimeout(() => scrollToBottom(true), 60);
 
@@ -776,6 +825,86 @@ export function AiTutorTab({
     [base, token, sessionId, startNewChat],
   );
 
+  const handleListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    isNearBottomRef.current = distanceFromBottom < 80;
+    const showThreshold = Math.min(320, Math.max(200, layoutMeasurement.height * 0.42));
+    if (distanceFromBottom > showThreshold) {
+      setShowScrollToBottom((prev) => (prev ? prev : true));
+    } else if (distanceFromBottom < 120) {
+      setShowScrollToBottom((prev) => (prev ? false : prev));
+    }
+  }, []);
+
+  const handleDrawerDragStart = useCallback(() => {
+    setDrawerInteractive(true);
+    Keyboard.dismiss();
+    setPlusMenuOpen(false);
+    setModeMenuOpen(false);
+    if (!leftDrawerOpen) {
+      void refreshSessions();
+    }
+  }, [leftDrawerOpen, refreshSessions]);
+
+  const handleDrawerDragFinish = useCallback((shouldOpen: boolean) => {
+    setLeftDrawerOpen(shouldOpen);
+    if (!shouldOpen) {
+      setTimeout(() => setDrawerInteractive(false), 240);
+    }
+  }, []);
+
+  const drawerPanGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-18, 18])
+        .failOffsetY([-12, 12])
+        .onStart(() => {
+          dragStartProgress.value = drawerProgress.value;
+          runOnJS(handleDrawerDragStart)();
+        })
+        .onUpdate((e) => {
+          const next = Math.max(0, Math.min(1, dragStartProgress.value + e.translationX / drawerWidth));
+          drawerProgress.value = next;
+        })
+        .onEnd((e) => {
+          const shouldOpen =
+            e.velocityX > 420
+              ? true
+              : e.velocityX < -420
+                ? false
+                : drawerProgress.value > 0.32;
+          drawerProgress.value = withSpring(shouldOpen ? 1 : 0, {
+            duration: 280,
+            dampingRatio: 0.94,
+            reduceMotion: ReduceMotion.System,
+          });
+          runOnJS(handleDrawerDragFinish)(shouldOpen);
+        }),
+    [drawerWidth, drawerProgress, dragStartProgress, handleDrawerDragStart, handleDrawerDragFinish],
+  );
+
+  const sessionGroups = useMemo(() => {
+    const order: TutorMode[] = ['socratic', 'explain', 'chat'];
+    const buckets: Record<TutorMode, TutorSessionItem[]> = {
+      socratic: [],
+      explain: [],
+      chat: [],
+    };
+    for (const s of sessions) {
+      const k: TutorMode =
+        s.mode === 'explain' || s.mode === 'chat' ? s.mode : 'socratic';
+      buckets[k].push(s);
+    }
+    return order
+      .map((key) => ({
+        key,
+        title: getModeTitle(key),
+        items: buckets[key],
+      }))
+      .filter((g) => (drawerFilter === 'all' ? g.items.length > 0 : g.key === drawerFilter));
+  }, [sessions, drawerFilter]);
+
   const keyboardOpen = keyboardHeight > 0;
   const bottomDockReserve = isLandscapePad
     ? Math.max(12, insets.bottom)
@@ -791,7 +920,7 @@ export function AiTutorTab({
 
   if (!token) {
     return (
-      <View style={[styles.guestWrap, { paddingHorizontal: isPhone ? 20 : 32 }]}>
+      <View style={[styles.guestWrap, { paddingHorizontal: isPhone ? 20 : 32, paddingTop: insets.top }]}>
         <View style={[styles.guestCard, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
           <View style={[styles.guestIcon, { backgroundColor: theme.subjectChineseBg }]}>
             <FlatIcon name="sparkles" size={26} color={theme.subjectChinese} />
@@ -815,174 +944,242 @@ export function AiTutorTab({
   const canSend = Boolean(inputText.trim() || pendingImages.some((p) => p.viewUrl));
   const composerExpanded =
     keyboardOpen || inputFocused || inputText.length > 0 || pendingImages.length > 0 || isBusy;
+  const composerOverlayHeight =
+    composerBottomPadding + (composerExpanded ? 114 : 62) + (pendingImages.length > 0 ? 66 : 0);
 
   return (
-    <View style={styles.root}>
-      {/* Minimal Top Bar */}
-      <View style={[styles.header, { paddingHorizontal: isPhone ? 16 : 28 }]}>
-        <TactilePressable
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            Keyboard.dismiss();
-            setPlusMenuOpen(false);
-            setModeMenuOpen(false);
-            void refreshSessions();
-            setLeftDrawerOpen(true);
+    <GestureDetector gesture={drawerPanGesture}>
+      <View style={styles.root}>
+        {/* Full-screen Edge-to-Edge Messages List */}
+        <FlatList
+          ref={listRef}
+          data={messages}
+          keyExtractor={(item) => item.localKey ?? item.id}
+          style={styles.fullList}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={16}
+          onScroll={handleListScroll}
+          onLayout={() => {
+            if (messages.length > 0 && isNearBottomRef.current) {
+              scrollToBottom(false);
+            }
           }}
+          onContentSizeChange={() => {
+            if (messages.length > 0 && isNearBottomRef.current) {
+              scrollToBottom(true);
+            }
+          }}
+          onScrollBeginDrag={() => {
+            if (plusMenuOpen) setPlusMenuOpen(false);
+            if (modeMenuOpen) setModeMenuOpen(false);
+          }}
+          contentContainerStyle={[
+            styles.listContent,
+            {
+              paddingHorizontal: isPhone ? 16 : 28,
+              paddingTop: insets.top + 62,
+              paddingBottom: composerOverlayHeight + 18,
+            },
+          ]}
+          ListEmptyComponent={
+            <Pressable
+              style={styles.emptyWrap}
+              onPress={() => {
+                setPlusMenuOpen(false);
+                setModeMenuOpen(false);
+                Keyboard.dismiss();
+              }}
+            >
+              <Text style={[styles.greetingTitle, { color: theme.textPrimary }]}>
+                {getTimeGreeting()}
+              </Text>
+              <Text style={[styles.greetingSub, { color: theme.textSecondary }]}>
+                有什么题目想一起看看？
+              </Text>
+            </Pressable>
+          }
+          renderItem={({ item }) => {
+            const isUser = item.role === 'user';
+            if (isUser) {
+              return (
+                <View style={styles.userRow}>
+                  <View style={[styles.userBubble, { backgroundColor: theme.subjectChinese }]}>
+                    {item.images.length > 0 ? (
+                      <View style={styles.thumbGrid}>
+                        {item.images.map((url, idx) => (
+                          <Pressable key={`${url}-${idx}`} onPress={() => setPreviewImageUrl(url)}>
+                            <Image source={{ uri: url }} style={styles.msgThumb} />
+                          </Pressable>
+                        ))}
+                      </View>
+                    ) : null}
+                    {item.content ? (
+                      <Text selectable style={styles.userText}>
+                        {item.content}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+              );
+            }
+
+            const isStreamingThis = item.status === 'streaming';
+            return (
+              <View style={styles.aiRow}>
+                <View
+                  style={[
+                    styles.aiBubble,
+                    { backgroundColor: theme.bgSurface, borderColor: theme.border },
+                  ]}
+                >
+                  {item.content ? (
+                    <MathMarkdownView content={item.content} theme={theme} streaming={isStreamingThis} />
+                  ) : isStreamingThis ? (
+                    <View style={styles.thinkingRow}>
+                      <ActivityIndicator size="small" color={theme.subjectChinese} />
+                      <Text style={[styles.thinkingText, { color: theme.textSecondary }]}>
+                        {statusBanner || '正在思考...'}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {isStreamingThis && item.content && statusBanner ? (
+                    <Text style={[styles.inlineStatus, { color: theme.textMuted }]}>{statusBanner}</Text>
+                  ) : null}
+
+                  {item.attachments.length > 0 ? (
+                    <View style={styles.attWrap}>
+                      {item.attachments.map((att, idx) => (
+                        <Pressable key={`${att.url}-${idx}`} onPress={() => setPreviewImageUrl(att.url)}>
+                          <Image source={{ uri: att.url }} style={styles.attImage} resizeMode="contain" />
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            );
+          }}
+        />
+
+        {/* Subtle Top Status Bar Frost so edge-to-edge scrolling text blurs softly under clock/icons */}
+        {Platform.OS === 'ios' ? (
+          <BlurView
+            pointerEvents="none"
+            intensity={28}
+            tint="default"
+            style={[styles.topStatusFrost, { height: insets.top + 8 }]}
+          />
+        ) : (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.topStatusFrost,
+              { height: insets.top + 6, backgroundColor: theme.bgPaper, opacity: 0.88 },
+            ]}
+          />
+        )}
+
+        {/* Floating Minimal Top Bar */}
+        <View
+          pointerEvents="box-none"
           style={[
-            styles.circleBtn,
-            { backgroundColor: theme.bgSurface, borderColor: theme.border },
+            styles.floatingHeader,
+            {
+              paddingTop: insets.top + 8,
+              paddingHorizontal: isPhone ? 16 : 28,
+            },
           ]}
         >
-          <FlatIcon name="menu" size={19} color={theme.textPrimary} />
-        </TactilePressable>
-
-        {messages.length > 0 ? (
           <TactilePressable
-            onPress={startNewChat}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              Keyboard.dismiss();
+              setPlusMenuOpen(false);
+              setModeMenuOpen(false);
+              void refreshSessions();
+              setLeftDrawerOpen(true);
+            }}
             style={[
               styles.circleBtn,
               { backgroundColor: theme.bgSurface, borderColor: theme.border },
             ]}
           >
-            <FlatIcon name="plus" size={19} color={theme.textPrimary} />
+            <FlatIcon name="menu" size={19} color={theme.textPrimary} />
           </TactilePressable>
-        ) : (
-          <View style={{ width: 42 }} />
-        )}
-      </View>
 
-      {/* Error Banner */}
-      {errorBanner ? (
-        <View
+          {messages.length > 0 ? (
+            <TactilePressable
+              onPress={startNewChat}
+              style={[
+                styles.circleBtn,
+                { backgroundColor: theme.bgSurface, borderColor: theme.border },
+              ]}
+            >
+              <FlatIcon name="plus" size={19} color={theme.textPrimary} />
+            </TactilePressable>
+          ) : (
+            <View style={{ width: 42 }} />
+          )}
+        </View>
+
+        {/* Floating Error Banner */}
+        {errorBanner ? (
+          <View
+            style={[
+              styles.floatingBanner,
+              {
+                top: insets.top + 58,
+                backgroundColor: theme.stateForgotBg,
+                borderColor: theme.stateForgotBorder,
+              },
+            ]}
+          >
+            <Text style={[styles.bannerText, { color: theme.stateForgot }]}>{errorBanner}</Text>
+            <Pressable onPress={() => setErrorBanner('')} hitSlop={8}>
+              <FlatIcon name="close" size={15} color={theme.stateForgot} />
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* Floating Scroll-to-Bottom Button (appears when scrolled up) */}
+        <Animated.View
+          pointerEvents={showScrollToBottom ? 'auto' : 'none'}
           style={[
-            styles.banner,
-            { backgroundColor: theme.stateForgotBg, borderColor: theme.stateForgotBorder },
+            styles.scrollBottomWrap,
+            scrollBtnAnimStyle,
+            { bottom: composerOverlayHeight + 12 },
           ]}
         >
-          <Text style={[styles.bannerText, { color: theme.stateForgot }]}>{errorBanner}</Text>
-          <Pressable onPress={() => setErrorBanner('')} hitSlop={8}>
-            <FlatIcon name="close" size={15} color={theme.stateForgot} />
-          </Pressable>
-        </View>
-      ) : null}
-
-      {/* Messages List: auto-scrolls on layout shrink (keyboard open) and content growth */}
-      <FlatList
-        ref={listRef}
-        data={messages}
-        keyExtractor={(item) => item.localKey ?? item.id}
-        keyboardDismissMode="interactive"
-        keyboardShouldPersistTaps="handled"
-        onLayout={() => {
-          if (messages.length > 0) {
-            scrollToBottom(false);
-          }
-        }}
-        onContentSizeChange={() => {
-          if (messages.length > 0) {
-            scrollToBottom(true);
-          }
-        }}
-        onScrollBeginDrag={() => {
-          if (plusMenuOpen) setPlusMenuOpen(false);
-          if (modeMenuOpen) setModeMenuOpen(false);
-        }}
-        contentContainerStyle={[
-          styles.listContent,
-          { paddingHorizontal: isPhone ? 16 : 28, paddingBottom: 14 },
-        ]}
-        ListEmptyComponent={
-          <Pressable
-            style={styles.emptyWrap}
+          <TactilePressable
+            accessibilityLabel="滚动到底部"
             onPress={() => {
-              setPlusMenuOpen(false);
-              setModeMenuOpen(false);
-              Keyboard.dismiss();
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              isNearBottomRef.current = true;
+              setShowScrollToBottom(false);
+              scrollToBottom(true);
             }}
+            style={[
+              styles.scrollBottomBtn,
+              { backgroundColor: theme.bgSurface, borderColor: theme.border },
+            ]}
           >
-            <Text style={[styles.greetingTitle, { color: theme.textPrimary }]}>
-              {getTimeGreeting()}
-            </Text>
-            <Text style={[styles.greetingSub, { color: theme.textSecondary }]}>
-              有什么题目想一起看看？
-            </Text>
-          </Pressable>
-        }
-        renderItem={({ item }) => {
-          const isUser = item.role === 'user';
-          if (isUser) {
-            return (
-              <View style={styles.userRow}>
-                <View style={[styles.userBubble, { backgroundColor: theme.subjectChinese }]}>
-                  {item.images.length > 0 ? (
-                    <View style={styles.thumbGrid}>
-                      {item.images.map((url, idx) => (
-                        <Pressable key={`${url}-${idx}`} onPress={() => setPreviewImageUrl(url)}>
-                          <Image source={{ uri: url }} style={styles.msgThumb} />
-                        </Pressable>
-                      ))}
-                    </View>
-                  ) : null}
-                  {item.content ? (
-                    <Text selectable style={styles.userText}>
-                      {item.content}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-            );
-          }
+            <FlatIcon name="arrowDown" size={18} color={theme.textPrimary} />
+          </TactilePressable>
+        </Animated.View>
 
-          const isStreamingThis = item.status === 'streaming';
-          return (
-            <View style={styles.aiRow}>
-              <View
-                style={[
-                  styles.aiBubble,
-                  { backgroundColor: theme.bgSurface, borderColor: theme.border },
-                ]}
-              >
-                {item.content ? (
-                  <MathMarkdownView content={item.content} theme={theme} streaming={isStreamingThis} />
-                ) : isStreamingThis ? (
-                  <View style={styles.thinkingRow}>
-                    <ActivityIndicator size="small" color={theme.subjectChinese} />
-                    <Text style={[styles.thinkingText, { color: theme.textSecondary }]}>
-                      {statusBanner || '正在思考...'}
-                    </Text>
-                  </View>
-                ) : null}
-
-                {isStreamingThis && item.content && statusBanner ? (
-                  <Text style={[styles.inlineStatus, { color: theme.textMuted }]}>{statusBanner}</Text>
-                ) : null}
-
-                {item.attachments.length > 0 ? (
-                  <View style={styles.attWrap}>
-                    {item.attachments.map((att, idx) => (
-                      <Pressable key={`${att.url}-${idx}`} onPress={() => setPreviewImageUrl(att.url)}>
-                        <Image source={{ uri: att.url }} style={styles.attImage} resizeMode="contain" />
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            </View>
-          );
-        }}
-      />
-
-      {/* Composer Area */}
-      <View
-        style={[
-          styles.composerWrap,
-          {
-            paddingHorizontal: isPhone ? 14 : 24,
-            paddingBottom: composerBottomPadding,
-          },
-        ]}
-      >
+        {/* Floating Composer Area */}
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.floatingComposerWrap,
+            {
+              paddingHorizontal: isPhone ? 14 : 24,
+              paddingBottom: composerBottomPadding,
+            },
+          ]}
+        >
         {/* Pending Uploaded Image Thumbnails */}
         {pendingImages.length > 0 ? (
           <View style={styles.pendingStrip}>
@@ -1217,97 +1414,165 @@ export function AiTutorTab({
         })}
       </Animated.View>
 
-      {/* Left Slide-Over Drawer for Recent Sessions — smooth UI-thread horizontal slide */}
-      <Modal
-        visible={drawerMounted}
-        transparent
-        animationType="none"
-        onRequestClose={() => setLeftDrawerOpen(false)}
+      {/* Left Slide-Over Drawer for Recent Sessions — 1:1 swipeable in-tree overlay with mode grouping */}
+      <View
+        pointerEvents={drawerInteractive ? 'auto' : 'none'}
+        style={styles.drawerOverlay}
       >
-        <View style={styles.drawerRoot}>
-          <Animated.View style={[styles.drawerBackdropFill, drawerBackdropAnimStyle]}>
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              onPress={() => setLeftDrawerOpen(false)}
-            />
-          </Animated.View>
+        <Animated.View style={[styles.drawerBackdropFill, drawerBackdropAnimStyle]}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setLeftDrawerOpen(false)}
+          />
+        </Animated.View>
 
-          <Animated.View
-            style={[
-              styles.leftDrawer,
-              leftDrawerAnimStyle,
-              {
-                width: drawerWidth,
-                backgroundColor: theme.bgPaper,
-                paddingTop: Math.max(16, insets.top + 8),
-                paddingBottom: Math.max(20, insets.bottom + 12),
-              },
-            ]}
+        <Animated.View
+          style={[
+            styles.leftDrawer,
+            leftDrawerAnimStyle,
+            {
+              width: drawerWidth,
+              backgroundColor: theme.bgPaper,
+              paddingTop: Math.max(16, insets.top + 8),
+              paddingBottom: Math.max(20, insets.bottom + 12),
+            },
+          ]}
+        >
+          <Text style={[styles.drawerSectionLabel, { color: theme.textMuted }]}>历史会话</Text>
+
+          {/* Category Filter Pills */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.drawerFilterScroll}
+            contentContainerStyle={styles.drawerFilterRow}
           >
-            <Text style={[styles.drawerSectionLabel, { color: theme.textMuted }]}>聊天</Text>
-
-            <ScrollView
-              style={styles.drawerList}
-              contentContainerStyle={{ gap: 4, paddingBottom: 16 }}
-              showsVerticalScrollIndicator={false}
-            >
-              {sessions.length === 0 ? (
-                <Text style={[styles.emptyHistory, { color: theme.textMuted }]}>暂无最近答疑</Text>
-              ) : (
-                sessions.map((s) => {
-                  const active = s.id === sessionId;
-                  return (
-                    <View
-                      key={s.id}
-                      style={[
-                        styles.drawerSessionRow,
-                        active && { backgroundColor: theme.subjectChineseBg },
-                      ]}
-                    >
-                      <Pressable onPress={() => void loadSession(s.id)} style={{ flex: 1 }}>
-                        <Text
-                          style={[
-                            styles.drawerSessionTitle,
-                            { color: active ? theme.subjectChinese : theme.textPrimary },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {s.title}
-                        </Text>
-                      </Pressable>
-                      <Pressable onPress={() => void handleDeleteSession(s.id)} hitSlop={8}>
-                        <FlatIcon name="trash" size={15} color={theme.textMuted} />
-                      </Pressable>
-                    </View>
-                  );
-                })
-              )}
-            </ScrollView>
-
-            <View style={styles.drawerFooter}>
-              <TactilePressable
-                onPress={startNewChat}
-                style={[styles.newChatPill, { backgroundColor: theme.subjectChinese }]}
-              >
-                <FlatIcon name="plus" size={17} color="#FFFFFF" />
-                <Text style={styles.newChatPillText}>新建</Text>
-              </TactilePressable>
-
-              {isParent ? (
-                <TactilePressable
-                  onPress={() => void openMetricsDrawer()}
+            {(
+              [
+                { key: 'all', label: '全部' },
+                { key: 'socratic', label: '启发引导' },
+                { key: 'explain', label: '直接精讲' },
+                { key: 'chat', label: '自由聊天' },
+              ] as const
+            ).map((tabItem) => {
+              const selected = drawerFilter === tabItem.key;
+              return (
+                <Pressable
+                  key={tabItem.key}
+                  onPress={() => {
+                    void Haptics.selectionAsync().catch(() => {});
+                    setDrawerFilter(tabItem.key);
+                  }}
                   style={[
-                    styles.drawerGearBtn,
-                    { backgroundColor: theme.bgSurface, borderColor: theme.border },
+                    styles.drawerFilterPill,
+                    {
+                      backgroundColor: selected ? theme.subjectChinese : theme.bgSurface,
+                      borderColor: selected ? theme.subjectChinese : theme.border,
+                    },
                   ]}
                 >
-                  <FlatIcon name="sliders" size={18} color={theme.textPrimary} />
-                </TactilePressable>
-              ) : null}
-            </View>
-          </Animated.View>
-        </View>
-      </Modal>
+                  <Text
+                    style={[
+                      styles.drawerFilterPillText,
+                      { color: selected ? '#FFFFFF' : theme.textSecondary },
+                    ]}
+                  >
+                    {tabItem.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          <ScrollView
+            style={styles.drawerList}
+            contentContainerStyle={{ gap: 12, paddingBottom: 16 }}
+            showsVerticalScrollIndicator={false}
+          >
+            {sessions.length === 0 ? (
+              <Text style={[styles.emptyHistory, { color: theme.textMuted }]}>暂无最近答疑</Text>
+            ) : sessionGroups.every((g) => g.items.length === 0) ? (
+              <Text style={[styles.emptyHistory, { color: theme.textMuted }]}>
+                该分类下暂无会话
+              </Text>
+            ) : (
+              sessionGroups.map((group) => {
+                if (group.items.length === 0) return null;
+                const dotColor =
+                  group.key === 'socratic'
+                    ? theme.subjectChinese
+                    : group.key === 'explain'
+                      ? theme.accentGold
+                      : theme.textSecondary;
+                return (
+                  <View key={group.key} style={styles.drawerGroup}>
+                    <View style={styles.drawerGroupHeader}>
+                      <View style={[styles.drawerGroupDot, { backgroundColor: dotColor }]} />
+                      <Text style={[styles.drawerGroupTitle, { color: theme.textSecondary }]}>
+                        {group.title}
+                      </Text>
+                      <Text style={[styles.drawerGroupCount, { color: theme.textMuted }]}>
+                        {group.items.length}
+                      </Text>
+                    </View>
+                    <View style={{ gap: 2 }}>
+                      {group.items.map((s) => {
+                        const active = s.id === sessionId;
+                        return (
+                          <View
+                            key={s.id}
+                            style={[
+                              styles.drawerSessionRow,
+                              active && { backgroundColor: theme.subjectChineseBg },
+                            ]}
+                          >
+                            <Pressable onPress={() => void loadSession(s.id)} style={{ flex: 1 }}>
+                              <Text
+                                style={[
+                                  styles.drawerSessionTitle,
+                                  { color: active ? theme.subjectChinese : theme.textPrimary },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {s.title}
+                              </Text>
+                            </Pressable>
+                            <Pressable onPress={() => void handleDeleteSession(s.id)} hitSlop={8}>
+                              <FlatIcon name="trash" size={15} color={theme.textMuted} />
+                            </Pressable>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              })
+            )}
+          </ScrollView>
+
+          <View style={styles.drawerFooter}>
+            <TactilePressable
+              onPress={startNewChat}
+              style={[styles.newChatPill, { backgroundColor: theme.subjectChinese }]}
+            >
+              <FlatIcon name="plus" size={17} color="#FFFFFF" />
+              <Text style={styles.newChatPillText}>新建</Text>
+            </TactilePressable>
+
+            {isParent ? (
+              <TactilePressable
+                onPress={() => void openMetricsDrawer()}
+                style={[
+                  styles.drawerGearBtn,
+                  { backgroundColor: theme.bgSurface, borderColor: theme.border },
+                ]}
+              >
+                <FlatIcon name="sliders" size={18} color={theme.textPrimary} />
+              </TactilePressable>
+            ) : null}
+          </View>
+        </Animated.View>
+      </View>
 
       {/* Parent Engine Evaluation & A/B Drawer */}
       <BottomSheetDrawer
@@ -1412,7 +1677,8 @@ export function AiTutorTab({
           ) : null}
         </Pressable>
       </Modal>
-    </View>
+      </View>
+    </GestureDetector>
   );
 }
 
@@ -1422,13 +1688,68 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 960,
     alignSelf: 'center',
+    position: 'relative',
   },
-  header: {
+  fullList: {
+    flex: 1,
+  },
+  topStatusFrost: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 11,
+  },
+  floatingHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 10,
     paddingBottom: 6,
+  },
+  floatingBanner: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    gap: 8,
+  },
+  scrollBottomWrap: {
+    position: 'absolute',
+    alignSelf: 'center',
+    zIndex: 13,
+  },
+  scrollBottomBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+  floatingComposerWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 12,
+    paddingTop: 6,
   },
   circleBtn: {
     width: 42,
@@ -1740,8 +2061,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  drawerRoot: {
-    flex: 1,
+  drawerOverlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 50,
   },
   drawerBackdropFill: {
     ...StyleSheet.absoluteFill,
@@ -1752,7 +2074,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     left: 0,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     shadowColor: '#000',
     shadowOpacity: 0.16,
     shadowRadius: 18,
@@ -1763,8 +2085,51 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     marginTop: 8,
-    marginBottom: 12,
+    marginBottom: 10,
     paddingHorizontal: 6,
+  },
+  drawerFilterScroll: {
+    flexGrow: 0,
+    marginBottom: 12,
+  },
+  drawerFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 2,
+  },
+  drawerFilterPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  drawerFilterPillText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  drawerGroup: {
+    gap: 4,
+  },
+  drawerGroupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  drawerGroupDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  drawerGroupTitle: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  drawerGroupCount: {
+    fontSize: 11.5,
+    fontVariant: ['tabular-nums'],
   },
   drawerList: {
     flex: 1,

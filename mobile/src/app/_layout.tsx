@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AuthProvider } from '../auth/AuthProvider';
 import { LearningProvider } from '../sync/LearningProvider';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
@@ -16,12 +17,14 @@ function ThemedStack() {
 
 export default function RootLayout() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <LearningProvider>
-          <ThemedStack />
-        </LearningProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider>
+        <AuthProvider>
+          <LearningProvider>
+            <ThemedStack />
+          </LearningProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }

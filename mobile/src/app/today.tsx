@@ -202,6 +202,7 @@ export default function TodayScreen() {
 
   const [tab, setTab] = useState<MainTab>('today');
   const [tutorKeyboardOpen, setTutorKeyboardOpen] = useState(false);
+  const [tutorDrawerActive, setTutorDrawerActive] = useState(false);
   const { themeMode, theme, toggleTheme } = useTheme();
   const [addBookDrawerOpen, setAddBookDrawerOpen] = useState(false);
   const handleCloseAddBookDrawer = useCallback(() => setAddBookDrawerOpen(false), []);
@@ -1848,7 +1849,10 @@ export default function TodayScreen() {
   );
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
+    <SafeAreaView
+      edges={tab === 'tutor' ? ['left', 'right'] : ['top', 'left', 'right']}
+      style={[styles.safe, { backgroundColor: theme.bgPaper }]}
+    >
       <View style={[styles.shell, !isLandscapePad && { flexDirection: 'column' }]}>
         {isLandscapePad && (
           <FloatingNav
@@ -1860,7 +1864,7 @@ export default function TodayScreen() {
           />
         )}
 
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, zIndex: tab === 'tutor' && tutorDrawerActive ? 100 : undefined }}>
           {tab === 'tutor' ? (
             <AiTutorTab
               theme={theme}
@@ -1868,6 +1872,7 @@ export default function TodayScreen() {
               isLandscapePad={isLandscapePad}
               onOpenAccount={() => setTab('profile')}
               onKeyboardVisibilityChange={setTutorKeyboardOpen}
+              onDrawerActiveChange={setTutorDrawerActive}
             />
           ) : tab === 'library' ? (
             <>
