@@ -1,8 +1,8 @@
 import { File, UploadTask, UploadType } from 'expo-file-system';
 import { normalizeServer, request } from './client';
 
-export type TutorMode = 'socratic' | 'explain';
-export type TutorEngine = 'auto' | 'codex' | 'agy';
+export type TutorMode = 'socratic' | 'explain' | 'chat';
+export type TutorEngine = 'auto' | 'magpie' | 'codex' | 'agy';
 
 export interface TutorAttachment {
   kind: string;

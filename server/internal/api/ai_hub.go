@@ -16,17 +16,21 @@ import (
 const (
 	aiModeSocratic = "socratic"
 	aiModeExplain  = "explain"
+	aiModeChat     = "chat"
 
-	aiEngineAuto  = "auto"
-	aiEngineCodex = "codex"
-	aiEngineAgy   = "agy"
-	aiEngineMock  = "mock"
+	aiEngineAuto   = "auto"
+	aiEngineMagpie = "magpie"
+	aiEngineCodex  = "codex"
+	aiEngineAgy    = "agy"
+	aiEngineMock   = "mock"
 )
 
 func normalizeAIMode(mode string) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case aiModeExplain:
 		return aiModeExplain
+	case aiModeChat:
+		return aiModeChat
 	default:
 		return aiModeSocratic
 	}
@@ -34,6 +38,8 @@ func normalizeAIMode(mode string) string {
 
 func normalizeAIEngine(engine string) string {
 	switch strings.ToLower(strings.TrimSpace(engine)) {
+	case aiEngineMagpie:
+		return aiEngineMagpie
 	case aiEngineCodex:
 		return aiEngineCodex
 	case aiEngineAgy:
@@ -46,6 +52,10 @@ func normalizeAIEngine(engine string) string {
 }
 
 func aiSystemPrompt(mode string) string {
+	if mode == aiModeChat {
+		// 自由聊天模式：无系统提示词、无额外约束，最快响应。
+		return ""
+	}
 	if mode == aiModeExplain {
 		return "你是耐心的初高中全科辅导老师。请自动识别学生提问的学科（数学、物理、化学、英语、语文等）。当前为「直接精讲」模式：如果学生附带了自己的解题过程，先逐行批改并指出错因；随后给出清晰、规范的完整解题步骤，并在最后用 1~2 句话总结核心知识点或易错点。所有数学、物理、化学公式统一使用标准 LaTeX 语法（行内用 $...$，独立公式用 $$...$$）。"
 	}

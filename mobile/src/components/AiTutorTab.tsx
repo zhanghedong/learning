@@ -535,8 +535,13 @@ export function AiTutorTab({
   );
 
   const toggleMode = useCallback(() => {
-    setMode((prev) => (prev === 'socratic' ? 'explain' : 'socratic'));
+    setMode((prev) =>
+      prev === 'socratic' ? 'explain' : prev === 'explain' ? 'chat' : 'socratic',
+    );
   }, []);
+
+  const modeLabel = (m: TutorMode) =>
+    m === 'explain' ? '直接精讲' : m === 'chat' ? '自由聊天' : '启发引导';
 
   const keyboardOpen = keyboardHeight > 0;
   // When keyboard is open, bottom FloatingNav is hidden and composer lifts flush above keyboard.
@@ -718,8 +723,7 @@ export function AiTutorTab({
                 {item.status === 'completed' ? (
                   <View style={[styles.aiFooter, { borderTopColor: theme.border }]}>
                     <Text style={[styles.engineTag, { color: theme.textMuted }]}>
-                      {item.engineUsed ? item.engineUsed : 'AI'} ·{' '}
-                      {item.mode === 'explain' ? '直接精讲' : '启发引导'}
+                      {item.engineUsed ? item.engineUsed : 'AI'} · {modeLabel(item.mode)}
                     </Text>
                     <View style={styles.feedbackBtns}>
                       <Pressable
@@ -900,7 +904,7 @@ export function AiTutorTab({
                   hitSlop={6}
                 >
                   <Text style={[styles.inlineModePrimary, { color: theme.textPrimary }]}>
-                    {mode === 'socratic' ? '启发引导' : '直接精讲'}
+                    {modeLabel(mode)}
                   </Text>
                 </Pressable>
               </View>
@@ -1030,7 +1034,7 @@ export function AiTutorTab({
               指定测试引擎（仅影响当前设备提问）
             </Text>
             <View style={[styles.modeGroup, { backgroundColor: theme.bgSubtle, marginTop: 8 }]}>
-              {(['auto', 'codex', 'agy'] as const).map((eng) => {
+              {(['auto', 'magpie', 'codex', 'agy'] as const).map((eng) => {
                 const active = preferredEngine === eng;
                 return (
                   <Pressable
