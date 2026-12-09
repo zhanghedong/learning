@@ -1067,17 +1067,17 @@ export function AiTutorTab({
           }}
         />
 
-        {/* Smooth Top Gradient Scrim so scrolled content melts naturally into the status bar */}
+        {/* Smooth Top Gradient Scrim: fades cleanly above the floating action buttons */}
         <View
           pointerEvents="none"
-          style={[styles.topGradientWrap, { height: insets.top + 64 }]}
+          style={[styles.topGradientWrap, { height: insets.top + 28 }]}
         >
           <Svg width="100%" height="100%">
             <Defs>
               <LinearGradient id="tutorTopFade" x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor={theme.bgPaper} stopOpacity="1" />
-                <Stop offset="0.48" stopColor={theme.bgPaper} stopOpacity="0.92" />
-                <Stop offset="0.78" stopColor={theme.bgPaper} stopOpacity="0.45" />
+                <Stop offset="0.55" stopColor={theme.bgPaper} stopOpacity="0.88" />
+                <Stop offset="0.82" stopColor={theme.bgPaper} stopOpacity="0.32" />
                 <Stop offset="1" stopColor={theme.bgPaper} stopOpacity="0" />
               </LinearGradient>
             </Defs>
@@ -1085,18 +1085,18 @@ export function AiTutorTab({
           </Svg>
         </View>
 
-        {/* Bottom Gradient Scrim: keeps bottom tab bar area clean while letting composer blur content behind it */}
+        {/* Bottom Gradient Scrim: starts gently near the composer top and turns solid above the bottom tab bar */}
         {!keyboardOpen ? (
           <View
             pointerEvents="none"
-            style={[styles.bottomGradientWrap, { height: bottomDockReserve + 32 }]}
+            style={[styles.bottomGradientWrap, { height: bottomDockReserve + 64 }]}
           >
             <Svg width="100%" height="100%">
               <Defs>
                 <LinearGradient id="tutorBottomFade" x1="0" y1="0" x2="0" y2="1">
                   <Stop offset="0" stopColor={theme.bgPaper} stopOpacity="0" />
-                  <Stop offset="0.28" stopColor={theme.bgPaper} stopOpacity="0.82" />
-                  <Stop offset="0.52" stopColor={theme.bgPaper} stopOpacity="0.98" />
+                  <Stop offset="0.32" stopColor={theme.bgPaper} stopOpacity="0.48" />
+                  <Stop offset="0.58" stopColor={theme.bgPaper} stopOpacity="0.96" />
                   <Stop offset="1" stopColor={theme.bgPaper} stopOpacity="1" />
                 </LinearGradient>
               </Defs>
