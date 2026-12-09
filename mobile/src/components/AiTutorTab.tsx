@@ -1,4 +1,6 @@
+import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
+import * as SecureStore from 'expo-secure-store';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,6 +19,14 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   buildTutorWSUrl,
@@ -25,7 +35,6 @@ import {
   fetchTutorMetrics,
   fetchTutorSessions,
   presignTutorImageUpload,
-  submitTutorFeedback,
   uploadImageToOSS,
   type TutorEngine,
   type TutorEngineMetric,
@@ -57,6 +66,26 @@ interface PendingImage {
   error?: string;
 }
 
+const MODE_STORAGE_KEY = 'review.tutor.mode.v1';
+
+// In-memory cache preserves the active conversation across tab switches in the same App launch,
+// while naturally resetting to a fresh session on cold App restart.
+const sessionMemoryCache: {
+  userId: string;
+  sessionId: string;
+  messages: TutorMessageItem[];
+} = {
+  userId: '',
+  sessionId: '',
+  messages: [],
+};
+
+const MODE_OPTIONS: { key: TutorMode; title: string; subtitle: string }[] = [
+  { key: 'socratic', title: '启发引导', subtitle: '一步步提示思路，不直接给答案' },
+  { key: 'explain', title: '直接精讲', subtitle: '批改步骤并给出完整规范解析' },
+  { key: 'chat', title: '自由聊天', subtitle: '无系统提示词，极速自由对话' },
+];
+
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -70,6 +99,12 @@ function getTimeGreeting(): string {
   return '晚上好';
 }
 
+function getModeTitle(mode: TutorMode): string {
+  if (mode === 'explain') return '直接精讲';
+  if (mode === 'chat') return '自由聊天';
+  return '启发引导';
+}
+
 export function AiTutorTab({
   theme,
   isPhone,
@@ -81,17 +116,26 @@ export function AiTutorTab({
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const token = auth.session?.token ?? '';
+  const userId = auth.session?.user?.id ?? '';
   const base = auth.base;
   const isParent = auth.session?.user?.role === 'parent';
 
+  // Restore active session from memory cache if same user in current App run.
+  const sameCachedUser = Boolean(userId && sessionMemoryCache.userId === userId);
   const [mode, setMode] = useState<TutorMode>('socratic');
   const [preferredEngine, setPreferredEngine] = useState<TutorEngine>('auto');
-  const [sessionId, setSessionId] = useState<string>('');
-  const [messages, setMessages] = useState<TutorMessageItem[]>([]);
+  const [sessionId, setSessionId] = useState<string>(() =>
+    sameCachedUser ? sessionMemoryCache.sessionId : '',
+  );
+  const [messages, setMessages] = useState<TutorMessageItem[]>(() =>
+    sameCachedUser ? sessionMemoryCache.messages : [],
+  );
   const [sessions, setSessions] = useState<TutorSessionItem[]>([]);
 
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [metrics, setMetrics] = useState<TutorEngineMetric[]>([]);
   const [loadingMetrics, setLoadingMetrics] = useState(false);
@@ -111,8 +155,101 @@ export function AiTutorTab({
   const sendAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<FlatList<TutorMessageItem>>(null);
   const streamingMsgIdRef = useRef<string>('');
-  const sessionIdRef = useRef<string>('');
+  const sessionIdRef = useRef<string>(sessionId);
   sessionIdRef.current = sessionId;
+
+  const drawerWidth = Math.min(310, Math.round(screenWidth * 0.82));
+
+  // UI-thread Reanimated 4 values for ChatGPT-style crisp popovers and left drawer.
+  const plusAnim = useSharedValue(0);
+  const modeAnim = useSharedValue(0);
+  const drawerProgress = useSharedValue(0);
+
+  useEffect(() => {
+    plusAnim.set(
+      plusMenuOpen
+        ? withSpring(1, { duration: 240, dampingRatio: 0.9, reduceMotion: ReduceMotion.System })
+        : withTiming(0, { duration: 130, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.System }),
+    );
+  }, [plusMenuOpen, plusAnim]);
+
+  useEffect(() => {
+    modeAnim.set(
+      modeMenuOpen
+        ? withSpring(1, { duration: 240, dampingRatio: 0.9, reduceMotion: ReduceMotion.System })
+        : withTiming(0, { duration: 130, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.System }),
+    );
+  }, [modeMenuOpen, modeAnim]);
+
+  useEffect(() => {
+    if (leftDrawerOpen) {
+      setDrawerMounted(true);
+      drawerProgress.set(
+        withSpring(1, { duration: 300, dampingRatio: 0.95, reduceMotion: ReduceMotion.System }),
+      );
+    } else if (drawerMounted) {
+      drawerProgress.set(
+        withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System }),
+      );
+      const t = setTimeout(() => setDrawerMounted(false), 210);
+      return () => clearTimeout(t);
+    }
+  }, [leftDrawerOpen, drawerMounted, drawerProgress]);
+
+  const plusPopoverAnimStyle = useAnimatedStyle(() => {
+    const p = plusAnim.get();
+    return {
+      opacity: p,
+      transform: [{ translateY: (1 - p) * 12 }, { scale: 0.93 + 0.07 * p }],
+    };
+  });
+
+  const modePopoverAnimStyle = useAnimatedStyle(() => {
+    const p = modeAnim.get();
+    return {
+      opacity: p,
+      transform: [{ translateY: (1 - p) * 10 }, { scale: 0.94 + 0.06 * p }],
+    };
+  });
+
+  const leftDrawerAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: (drawerProgress.get() - 1) * drawerWidth }],
+  }));
+
+  const drawerBackdropAnimStyle = useAnimatedStyle(() => ({
+    opacity: drawerProgress.get(),
+  }));
+
+  // Load persisted mode preference once on mount.
+  useEffect(() => {
+    void SecureStore.getItemAsync(MODE_STORAGE_KEY)
+      .then((saved) => {
+        if (saved === 'socratic' || saved === 'explain' || saved === 'chat') {
+          setMode(saved);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Sync active session into in-memory cache so switching tabs never loses the ongoing chat.
+  useEffect(() => {
+    if (!userId) return;
+    if (sessionMemoryCache.userId && sessionMemoryCache.userId !== userId) {
+      sessionMemoryCache.sessionId = '';
+      sessionMemoryCache.messages = [];
+      setSessionId('');
+      setMessages([]);
+    }
+    sessionMemoryCache.userId = userId;
+    sessionMemoryCache.sessionId = sessionId;
+    sessionMemoryCache.messages = messages;
+  }, [userId, sessionId, messages]);
+
+  const scrollToBottom = useCallback((animated = true) => {
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToEnd({ animated });
+    });
+  }, []);
 
   const clearSendAckTimer = useCallback(() => {
     if (sendAckTimerRef.current) {
@@ -142,13 +279,7 @@ export function AiTutorTab({
     [clearSendAckTimer],
   );
 
-  const scrollToBottom = useCallback(() => {
-    requestAnimationFrame(() => {
-      listRef.current?.scrollToEnd({ animated: true });
-    });
-  }, []);
-
-  // Track software keyboard height reliably on both Android (including Android 15 edge-to-edge) and iOS.
+  // Track software keyboard height reliably on both iOS and Android.
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
@@ -157,11 +288,13 @@ export function AiTutorTab({
       const h = e.endCoordinates?.height ?? 0;
       setKeyboardHeight(h);
       setPlusMenuOpen(false);
+      setModeMenuOpen(false);
       onKeyboardVisibilityChange?.(true);
-      scrollToBottom();
+      setTimeout(() => scrollToBottom(true), 60);
     });
     const hideSub = Keyboard.addListener(hideEvent, () => {
       setKeyboardHeight(0);
+      setModeMenuOpen(false);
       onKeyboardVisibilityChange?.(false);
     });
 
@@ -207,7 +340,7 @@ export function AiTutorTab({
         setLeftDrawerOpen(false);
         setErrorBanner('');
         setStatusBanner('');
-        scrollToBottom();
+        setTimeout(() => scrollToBottom(false), 80);
       } catch (e) {
         setErrorBanner(e instanceof Error ? e.message : '加载历史会话失败');
       }
@@ -216,17 +349,28 @@ export function AiTutorTab({
   );
 
   const startNewChat = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setSessionId('');
     setMessages([]);
+    sessionMemoryCache.sessionId = '';
+    sessionMemoryCache.messages = [];
     setActiveTaskId('');
     streamingMsgIdRef.current = '';
     setStatusBanner('');
     setErrorBanner('');
     setLeftDrawerOpen(false);
     setPlusMenuOpen(false);
+    setModeMenuOpen(false);
   }, []);
 
-  // Native WebSocket connection with automatic exponential backoff reconnect.
+  const selectMode = useCallback((nextMode: TutorMode) => {
+    void Haptics.selectionAsync().catch(() => {});
+    setMode(nextMode);
+    setModeMenuOpen(false);
+    void SecureStore.setItemAsync(MODE_STORAGE_KEY, nextMode).catch(() => {});
+  }, []);
+
+  // Native WebSocket connection with automatic reconnect + iOS foreground recovery.
   useEffect(() => {
     if (!token) return;
 
@@ -265,7 +409,6 @@ export function AiTutorTab({
           return;
         }
 
-        // Any task frame confirms the server received our message.
         clearSendAckTimer();
 
         if (frame.session_id) {
@@ -303,7 +446,7 @@ export function AiTutorTab({
               setMessages((prev) =>
                 prev.map((m) => (m.id === targetId ? { ...m, content: m.content + delta } : m)),
               );
-              scrollToBottom();
+              scrollToBottom(true);
             }
             break;
           }
@@ -391,7 +534,6 @@ export function AiTutorTab({
     connect();
     void refreshSessions();
 
-    // iOS suspends WebSockets silently in background; force a fresh connection when returning to foreground.
     let lastAppState = AppState.currentState;
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (disposed) return;
@@ -513,6 +655,8 @@ export function AiTutorTab({
         return;
       }
 
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+
       const clientMsgId = makeId('cmsg');
       const userMsgId = makeId('u');
       const assistantPlaceholderId = makeId('a');
@@ -550,10 +694,11 @@ export function AiTutorTab({
       setInputText('');
       setPendingImages([]);
       setPlusMenuOpen(false);
+      setModeMenuOpen(false);
       setErrorBanner('');
-      setStatusBanner('正在发送给答疑老师...');
+      setStatusBanner('正在思考...');
       Keyboard.dismiss();
-      scrollToBottom();
+      setTimeout(() => scrollToBottom(true), 60);
 
       try {
         wsRef.current.send(
@@ -573,7 +718,6 @@ export function AiTutorTab({
         return;
       }
 
-      // Guard against half-open iOS zombie sockets: if no server ACK arrives within 10s, recover cleanly.
       clearSendAckTimer();
       sendAckTimerRef.current = setTimeout(() => {
         if (streamingMsgIdRef.current === assistantPlaceholderId) {
@@ -599,21 +743,6 @@ export function AiTutorTab({
     wsRef.current.send(JSON.stringify({ type: 'chat.cancel', task_id: activeTaskId }));
   }, [activeTaskId]);
 
-  const handleFeedback = useCallback(
-    async (msgId: string, next: -1 | 1) => {
-      if (!token) return;
-      const target = messages.find((m) => m.id === msgId);
-      const value: -1 | 0 | 1 = target?.feedback === next ? 0 : next;
-      setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, feedback: value } : m)));
-      try {
-        await submitTutorFeedback(base, token, msgId, value);
-      } catch {
-        // Non-blocking feedback error.
-      }
-    },
-    [base, token, messages],
-  );
-
   const handleDeleteSession = useCallback(
     async (id: string) => {
       if (!token) return;
@@ -630,17 +759,7 @@ export function AiTutorTab({
     [base, token, sessionId, startNewChat],
   );
 
-  const toggleMode = useCallback(() => {
-    setMode((prev) =>
-      prev === 'socratic' ? 'explain' : prev === 'explain' ? 'chat' : 'socratic',
-    );
-  }, []);
-
-  const modeLabel = (m: TutorMode) =>
-    m === 'explain' ? '直接精讲' : m === 'chat' ? '自由聊天' : '启发引导';
-
   const keyboardOpen = keyboardHeight > 0;
-  // When keyboard is open, bottom FloatingNav is hidden and composer lifts flush above keyboard.
   const bottomDockReserve = isLandscapePad
     ? Math.max(12, insets.bottom)
     : Platform.OS === 'android'
@@ -679,16 +798,17 @@ export function AiTutorTab({
   const canSend = Boolean(inputText.trim() || pendingImages.some((p) => p.viewUrl));
   const composerExpanded =
     keyboardOpen || inputFocused || inputText.length > 0 || pendingImages.length > 0 || isBusy;
-  const drawerWidth = Math.min(310, Math.round(screenWidth * 0.82));
 
   return (
     <View style={styles.root}>
-      {/* Minimal Top Bar: Left menu button (opens left session drawer); Right subtle new-chat when in conversation */}
+      {/* Minimal Top Bar */}
       <View style={[styles.header, { paddingHorizontal: isPhone ? 16 : 28 }]}>
         <TactilePressable
           onPress={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
             Keyboard.dismiss();
             setPlusMenuOpen(false);
+            setModeMenuOpen(false);
             void refreshSessions();
             setLeftDrawerOpen(true);
           }}
@@ -730,14 +850,26 @@ export function AiTutorTab({
         </View>
       ) : null}
 
-      {/* Messages List or Minimal Centered Greeting */}
+      {/* Messages List: auto-scrolls on layout shrink (keyboard open) and content growth */}
       <FlatList
         ref={listRef}
         data={messages}
         keyExtractor={(item) => item.id}
+        keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
+        onLayout={() => {
+          if (messages.length > 0) {
+            scrollToBottom(false);
+          }
+        }}
+        onContentSizeChange={() => {
+          if (messages.length > 0) {
+            scrollToBottom(true);
+          }
+        }}
         onScrollBeginDrag={() => {
           if (plusMenuOpen) setPlusMenuOpen(false);
+          if (modeMenuOpen) setModeMenuOpen(false);
         }}
         contentContainerStyle={[
           styles.listContent,
@@ -748,6 +880,7 @@ export function AiTutorTab({
             style={styles.emptyWrap}
             onPress={() => {
               setPlusMenuOpen(false);
+              setModeMenuOpen(false);
               Keyboard.dismiss();
             }}
           >
@@ -799,7 +932,7 @@ export function AiTutorTab({
                   <View style={styles.thinkingRow}>
                     <ActivityIndicator size="small" color={theme.subjectChinese} />
                     <Text style={[styles.thinkingText, { color: theme.textSecondary }]}>
-                      {statusBanner || '老师正在思考中...'}
+                      {statusBanner || '正在思考...'}
                     </Text>
                   </View>
                 ) : null}
@@ -817,51 +950,13 @@ export function AiTutorTab({
                     ))}
                   </View>
                 ) : null}
-
-                {item.status === 'completed' ? (
-                  <View style={[styles.aiFooter, { borderTopColor: theme.border }]}>
-                    <Text style={[styles.engineTag, { color: theme.textMuted }]}>
-                      {item.engineUsed ? item.engineUsed : 'AI'} · {modeLabel(item.mode)}
-                    </Text>
-                    <View style={styles.feedbackBtns}>
-                      <Pressable
-                        onPress={() => void handleFeedback(item.id, 1)}
-                        hitSlop={8}
-                        style={[
-                          styles.fbBtn,
-                          item.feedback === 1 && { backgroundColor: theme.stateGoodBg },
-                        ]}
-                      >
-                        <FlatIcon
-                          name="thumbsUp"
-                          size={14}
-                          color={item.feedback === 1 ? theme.stateGood : theme.textMuted}
-                        />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => void handleFeedback(item.id, -1)}
-                        hitSlop={8}
-                        style={[
-                          styles.fbBtn,
-                          item.feedback === -1 && { backgroundColor: theme.stateForgotBg },
-                        ]}
-                      >
-                        <FlatIcon
-                          name="thumbsDown"
-                          size={14}
-                          color={item.feedback === -1 ? theme.stateForgot : theme.textMuted}
-                        />
-                      </Pressable>
-                    </View>
-                  </View>
-                ) : null}
               </View>
             </View>
           );
         }}
       />
 
-      {/* Composer Area (lifts smoothly above keyboard; hides FloatingNav when keyboard is open) */}
+      {/* Composer Area */}
       <View
         style={[
           styles.composerWrap,
@@ -894,8 +989,7 @@ export function AiTutorTab({
           </View>
         ) : null}
 
-        {/* Single persistent multiline TextInput: narrow pill when idle, expands to 2-row card on focus/keyboard.
-            Always multiline=true so iOS never recreates UITextField -> UITextView on focus (which would dismiss keyboard). */}
+        {/* Single persistent multiline TextInput: narrow pill when idle, expands to 2-row card on focus/keyboard */}
         <View
           style={[
             composerExpanded ? styles.composerCard : styles.composerPill,
@@ -905,7 +999,11 @@ export function AiTutorTab({
           <View style={composerExpanded ? styles.inputRowExpanded : styles.inputRowCompact}>
             {!composerExpanded ? (
               <Pressable
-                onPress={() => setPlusMenuOpen((v) => !v)}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  setModeMenuOpen(false);
+                  setPlusMenuOpen((v) => !v);
+                }}
                 style={styles.plusBtn}
                 hitSlop={8}
                 disabled={isBusy}
@@ -925,6 +1023,7 @@ export function AiTutorTab({
               onFocus={() => {
                 setInputFocused(true);
                 setPlusMenuOpen(false);
+                setModeMenuOpen(false);
               }}
               onBlur={() => setInputFocused(false)}
               placeholder="有问题，随便问"
@@ -944,7 +1043,11 @@ export function AiTutorTab({
             <View style={styles.composerBottomRow}>
               <View style={styles.composerLeftActions}>
                 <Pressable
-                  onPress={() => setPlusMenuOpen((v) => !v)}
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    setModeMenuOpen(false);
+                    setPlusMenuOpen((v) => !v);
+                  }}
                   style={styles.plusBtn}
                   hitSlop={8}
                   disabled={isBusy}
@@ -956,16 +1059,21 @@ export function AiTutorTab({
                   />
                 </Pressable>
 
+                {/* ChatGPT-style Mode Picker trigger */}
                 <Pressable
-                  onPress={toggleMode}
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    setPlusMenuOpen(false);
+                    setModeMenuOpen((v) => !v);
+                  }}
                   style={({ pressed }) => [
                     styles.inlineModeBtn,
-                    { backgroundColor: pressed ? theme.bgSubtle : 'transparent' },
+                    { backgroundColor: pressed || modeMenuOpen ? theme.bgSubtle : 'transparent' },
                   ]}
                   hitSlop={6}
                 >
                   <Text style={[styles.inlineModePrimary, { color: theme.textPrimary }]}>
-                    {modeLabel(mode)}
+                    {getModeTitle(mode)}
                   </Text>
                 </Pressable>
               </View>
@@ -994,64 +1102,123 @@ export function AiTutorTab({
         </View>
       </View>
 
-      {/* Floating "+" Attachment Popover — absolutely positioned so it NEVER shifts page content */}
-      {plusMenuOpen ? (
-        <>
-          <Pressable
-            style={styles.plusBackdrop}
-            onPress={() => setPlusMenuOpen(false)}
-          />
-          <View
-            style={[
-              styles.plusPopover,
-              {
-                left: isPhone ? 14 : 24,
-                bottom: composerBottomPadding + (composerExpanded ? 112 : 64),
-                backgroundColor: theme.bgSurface,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            <Pressable
-              onPress={() => void pickImage('camera')}
-              style={({ pressed }) => [
-                styles.plusMenuItem,
-                pressed && { backgroundColor: theme.bgSubtle },
-              ]}
-            >
-              <View style={[styles.plusMenuIcon, { backgroundColor: theme.bgInset }]}>
-                <FlatIcon name="camera" size={18} color={theme.textPrimary} />
-              </View>
-              <Text style={[styles.plusMenuLabel, { color: theme.textPrimary }]}>相机</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => void pickImage('library')}
-              style={({ pressed }) => [
-                styles.plusMenuItem,
-                pressed && { backgroundColor: theme.bgSubtle },
-              ]}
-            >
-              <View style={[styles.plusMenuIcon, { backgroundColor: theme.bgInset }]}>
-                <FlatIcon name="image" size={18} color={theme.textPrimary} />
-              </View>
-              <Text style={[styles.plusMenuLabel, { color: theme.textPrimary }]}>照片</Text>
-            </Pressable>
-          </View>
-        </>
+      {/* Transparent Dismiss Layer for Floating Popovers */}
+      {plusMenuOpen || modeMenuOpen ? (
+        <Pressable
+          style={styles.popoverBackdrop}
+          onPress={() => {
+            setPlusMenuOpen(false);
+            setModeMenuOpen(false);
+          }}
+        />
       ) : null}
 
-      {/* Left Slide-Over Drawer for Recent Sessions (Reference Image #4) */}
+      {/* Floating "+" Attachment Popover — UI-thread spring, zero layout shift */}
+      <Animated.View
+        pointerEvents={plusMenuOpen ? 'auto' : 'none'}
+        style={[
+          styles.plusPopover,
+          plusPopoverAnimStyle,
+          {
+            left: isPhone ? 14 : 24,
+            bottom: composerBottomPadding + (composerExpanded ? 108 : 60),
+            backgroundColor: theme.bgSurface,
+            borderColor: theme.border,
+          },
+        ]}
+      >
+        <Pressable
+          onPress={() => void pickImage('camera')}
+          style={({ pressed }) => [
+            styles.plusMenuItem,
+            pressed && { backgroundColor: theme.bgSubtle },
+          ]}
+        >
+          <View style={[styles.plusMenuIcon, { backgroundColor: theme.bgInset }]}>
+            <FlatIcon name="camera" size={18} color={theme.textPrimary} />
+          </View>
+          <Text style={[styles.plusMenuLabel, { color: theme.textPrimary }]}>相机</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => void pickImage('library')}
+          style={({ pressed }) => [
+            styles.plusMenuItem,
+            pressed && { backgroundColor: theme.bgSubtle },
+          ]}
+        >
+          <View style={[styles.plusMenuIcon, { backgroundColor: theme.bgInset }]}>
+            <FlatIcon name="image" size={18} color={theme.textPrimary} />
+          </View>
+          <Text style={[styles.plusMenuLabel, { color: theme.textPrimary }]}>照片</Text>
+        </Pressable>
+      </Animated.View>
+
+      {/* ChatGPT-style Floating Mode Picker Popover — UI-thread spring, zero layout shift */}
+      <Animated.View
+        pointerEvents={modeMenuOpen ? 'auto' : 'none'}
+        style={[
+          styles.modePopover,
+          modePopoverAnimStyle,
+          {
+            left: isPhone ? 52 : 62,
+            bottom: composerBottomPadding + 108,
+            backgroundColor: theme.bgSurface,
+            borderColor: theme.border,
+          },
+        ]}
+      >
+        {MODE_OPTIONS.map((opt) => {
+          const selected = mode === opt.key;
+          return (
+            <Pressable
+              key={opt.key}
+              onPress={() => selectMode(opt.key)}
+              style={({ pressed }) => [
+                styles.modeOptionRow,
+                pressed && { backgroundColor: theme.bgSubtle },
+              ]}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text
+                  style={[
+                    styles.modeOptionTitle,
+                    { color: selected ? theme.subjectChinese : theme.textPrimary },
+                  ]}
+                >
+                  {opt.title}
+                </Text>
+                <Text style={[styles.modeOptionSub, { color: theme.textMuted }]}>
+                  {opt.subtitle}
+                </Text>
+              </View>
+              {selected ? (
+                <FlatIcon name="check" size={17} color={theme.subjectChinese} />
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </Animated.View>
+
+      {/* Left Slide-Over Drawer for Recent Sessions — smooth UI-thread horizontal slide */}
       <Modal
-        visible={leftDrawerOpen}
+        visible={drawerMounted}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setLeftDrawerOpen(false)}
       >
-        <View style={styles.drawerOverlay}>
-          <View
+        <View style={styles.drawerRoot}>
+          <Animated.View style={[styles.drawerBackdropFill, drawerBackdropAnimStyle]}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setLeftDrawerOpen(false)}
+            />
+          </Animated.View>
+
+          <Animated.View
             style={[
               styles.leftDrawer,
+              leftDrawerAnimStyle,
               {
                 width: drawerWidth,
                 backgroundColor: theme.bgPaper,
@@ -1100,7 +1267,6 @@ export function AiTutorTab({
               )}
             </ScrollView>
 
-            {/* Drawer Footer: Prominent "新建" Pill + Optional Parent Metrics Gear (Reference Image #4) */}
             <View style={styles.drawerFooter}>
               <TactilePressable
                 onPress={startNewChat}
@@ -1122,9 +1288,7 @@ export function AiTutorTab({
                 </TactilePressable>
               ) : null}
             </View>
-          </View>
-
-          <Pressable style={styles.drawerBackdrop} onPress={() => setLeftDrawerOpen(false)} />
+          </Animated.View>
         </View>
       </Modal>
 
@@ -1204,12 +1368,6 @@ export function AiTutorTab({
                         <Text style={[styles.metricStat, { color: theme.textSecondary }]}>
                           总耗时 {(m.avgDurationMs / 1000).toFixed(1)}s
                         </Text>
-                        <Text style={[styles.metricStat, { color: theme.stateGood }]}>
-                          👍 {m.thumbsUp}
-                        </Text>
-                        <Text style={[styles.metricStat, { color: theme.stateForgot }]}>
-                          👎 {m.thumbsDown}
-                        </Text>
                       </View>
                     </View>
                   );
@@ -1286,7 +1444,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingTop: 8,
-    gap: 12,
+    gap: 14,
     flexGrow: 1,
   },
   emptyWrap: {
@@ -1337,7 +1495,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   aiBubble: {
-    width: '92%',
+    width: '94%',
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderRadius: radii.lg,
@@ -1366,33 +1524,11 @@ const styles = StyleSheet.create({
     height: 200,
     borderRadius: 10,
   },
-  aiFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  engineTag: {
-    fontSize: 11.5,
-  },
-  feedbackBtns: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  fbBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   composerWrap: {
     paddingTop: 6,
     position: 'relative',
   },
-  plusBackdrop: {
+  popoverBackdrop: {
     position: 'absolute',
     top: 0,
     right: 0,
@@ -1433,6 +1569,36 @@ const styles = StyleSheet.create({
   plusMenuLabel: {
     fontSize: 15.5,
     fontWeight: '500',
+  },
+  modePopover: {
+    position: 'absolute',
+    zIndex: 30,
+    width: 248,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
+    gap: 2,
+  },
+  modeOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    gap: 10,
+  },
+  modeOptionTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  modeOptionSub: {
+    fontSize: 12,
   },
   pendingStrip: {
     flexDirection: 'row',
@@ -1500,15 +1666,6 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'ios' ? 7 : 6,
     paddingBottom: Platform.OS === 'ios' ? 7 : 6,
   },
-  pillModeChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-  },
-  pillModeText: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
   composerCard: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 22,
@@ -1556,11 +1713,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
   inlineModePrimary: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '600',
-  },
-  inlineModeHint: {
-    fontSize: 13,
   },
   sendBtn: {
     width: 36,
@@ -1569,22 +1723,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  drawerOverlay: {
+  drawerRoot: {
     flex: 1,
-    flexDirection: 'row',
+  },
+  drawerBackdropFill: {
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.32)',
   },
   leftDrawer: {
-    height: '100%',
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
     paddingHorizontal: 18,
     shadowColor: '#000',
     shadowOpacity: 0.16,
     shadowRadius: 18,
     shadowOffset: { width: 4, height: 0 },
     elevation: 12,
-  },
-  drawerBackdrop: {
-    flex: 1,
   },
   drawerSectionLabel: {
     fontSize: 13,
