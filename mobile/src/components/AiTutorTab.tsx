@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   FlatList,
   Image,
   Keyboard,
@@ -107,8 +108,39 @@ export function AiTutorTab({
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sendAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<FlatList<TutorMessageItem>>(null);
   const streamingMsgIdRef = useRef<string>('');
+  const sessionIdRef = useRef<string>('');
+  sessionIdRef.current = sessionId;
+
+  const clearSendAckTimer = useCallback(() => {
+    if (sendAckTimerRef.current) {
+      clearTimeout(sendAckTimerRef.current);
+      sendAckTimerRef.current = null;
+    }
+  }, []);
+
+  const failPendingStream = useCallback(
+    (message: string) => {
+      clearSendAckTimer();
+      const targetId = streamingMsgIdRef.current;
+      streamingMsgIdRef.current = '';
+      setActiveTaskId('');
+      setStatusBanner('');
+      setErrorBanner(message);
+      if (targetId) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === targetId && m.status === 'streaming'
+              ? { ...m, status: 'failed', content: m.content || message }
+              : m,
+          ),
+        );
+      }
+    },
+    [clearSendAckTimer],
+  );
 
   const scrollToBottom = useCallback(() => {
     requestAnimationFrame(() => {
@@ -233,6 +265,9 @@ export function AiTutorTab({
           return;
         }
 
+        // Any task frame confirms the server received our message.
+        clearSendAckTimer();
+
         if (frame.session_id) {
           setSessionId((prev) => prev || frame.session_id || '');
         }
@@ -336,9 +371,15 @@ export function AiTutorTab({
 
       ws.onclose = () => {
         if (disposed) return;
-        wsRef.current = null;
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+        }
+        if (streamingMsgIdRef.current) {
+          failPendingStream('连接已中断，请重新发送');
+        }
         const delay = Math.min(1000 * 2 ** attempt, 15000);
         attempt++;
+        if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = setTimeout(connect, delay);
       };
 
@@ -350,13 +391,44 @@ export function AiTutorTab({
     connect();
     void refreshSessions();
 
+    // iOS suspends WebSockets silently in background; force a fresh connection when returning to foreground.
+    let lastAppState = AppState.currentState;
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (disposed) return;
+      if (lastAppState !== 'active' && nextState === 'active') {
+        attempt = 0;
+        if (reconnectTimerRef.current) {
+          clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = null;
+        }
+        const old = wsRef.current;
+        wsRef.current = null;
+        try {
+          old?.close();
+        } catch {
+          // Ignore close errors on dead socket.
+        }
+        connect();
+        if (sessionIdRef.current) {
+          void fetchTutorMessages(base, token, sessionIdRef.current)
+            .then((list) => {
+              if (!disposed && !streamingMsgIdRef.current) setMessages(list);
+            })
+            .catch(() => {});
+        }
+      }
+      lastAppState = nextState;
+    });
+
     return () => {
       disposed = true;
+      appStateSub.remove();
+      clearSendAckTimer();
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       wsRef.current?.close();
       wsRef.current = null;
     };
-  }, [base, token, refreshSessions, scrollToBottom]);
+  }, [base, token, refreshSessions, scrollToBottom, clearSendAckTimer, failPendingStream]);
 
   const processAndUploadImage = useCallback(
     async (rawUri: string) => {
@@ -483,19 +555,43 @@ export function AiTutorTab({
       Keyboard.dismiss();
       scrollToBottom();
 
-      wsRef.current.send(
-        JSON.stringify({
-          type: 'chat.send',
-          client_msg_id: clientMsgId,
-          session_id: sessionId || undefined,
-          mode,
-          engine: preferredEngine,
-          text,
-          images: uploadedUrls,
-        }),
-      );
+      try {
+        wsRef.current.send(
+          JSON.stringify({
+            type: 'chat.send',
+            client_msg_id: clientMsgId,
+            session_id: sessionId || undefined,
+            mode,
+            engine: preferredEngine,
+            text,
+            images: uploadedUrls,
+          }),
+        );
+      } catch {
+        failPendingStream('发送失败，正在重连服务器，请重试');
+        wsRef.current?.close();
+        return;
+      }
+
+      // Guard against half-open iOS zombie sockets: if no server ACK arrives within 10s, recover cleanly.
+      clearSendAckTimer();
+      sendAckTimerRef.current = setTimeout(() => {
+        if (streamingMsgIdRef.current === assistantPlaceholderId) {
+          failPendingStream('发送超时，正在重连服务器，请重新发送');
+          wsRef.current?.close();
+        }
+      }, 10_000);
     },
-    [inputText, pendingImages, mode, preferredEngine, sessionId, scrollToBottom],
+    [
+      inputText,
+      pendingImages,
+      mode,
+      preferredEngine,
+      sessionId,
+      scrollToBottom,
+      clearSendAckTimer,
+      failPendingStream,
+    ],
   );
 
   const handleCancel = useCallback(() => {
