@@ -1,0 +1,5694 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "scripts/build_grade8a_chinese_cards.py",
+  "sourceDir": "sources/curated/pep-chinese-grade8a",
+  "decks": [
+    {
+      "textbookId": "tb_pep_cn_8a_full",
+      "subjectId": "chinese",
+      "stage": "junior",
+      "gradeLabel": "八年级上",
+      "publisher": "人教版（统编）",
+      "title": "统编版语文八年级上·读读写写",
+      "description": "严格按统编版八年级上册语文课本顺序整理的 18 课全册《读读写写》字词卡。",
+      "nodes": [
+        {
+          "id": "nd_cn8a_l01",
+          "parentId": null,
+          "title": "第一单元 · 第1课 《消息二则》",
+          "sortOrder": 1,
+          "textbookPage": 5
+        },
+        {
+          "id": "nd_cn8a_l02",
+          "parentId": null,
+          "title": "第一单元 · 第2课 《中国人首次进入自己的空间站》",
+          "sortOrder": 2,
+          "textbookPage": 7
+        },
+        {
+          "id": "nd_cn8a_l03",
+          "parentId": null,
+          "title": "第一单元 · 第3课 《首届诺贝尔奖颁发》",
+          "sortOrder": 3,
+          "textbookPage": 9
+        },
+        {
+          "id": "nd_cn8a_l04",
+          "parentId": null,
+          "title": "第一单元 · 第4课 《“飞天”凌空》",
+          "sortOrder": 4,
+          "textbookPage": 11
+        },
+        {
+          "id": "nd_cn8a_l05",
+          "parentId": null,
+          "title": "第一单元 · 第5课 《一着惊海天》",
+          "sortOrder": 5,
+          "textbookPage": 14
+        },
+        {
+          "id": "nd_cn8a_l06",
+          "parentId": null,
+          "title": "第一单元 · 第6课 《国行公祭》",
+          "sortOrder": 6,
+          "textbookPage": 16
+        },
+        {
+          "id": "nd_cn8a_l07",
+          "parentId": null,
+          "title": "第二单元 · 第7课 《藤野先生》",
+          "sortOrder": 7,
+          "textbookPage": 31
+        },
+        {
+          "id": "nd_cn8a_l08",
+          "parentId": null,
+          "title": "第二单元 · 第8课 《回忆鲁迅先生》",
+          "sortOrder": 8,
+          "textbookPage": 39
+        },
+        {
+          "id": "nd_cn8a_l09",
+          "parentId": null,
+          "title": "第二单元 · 第9课 《天上有颗“南仁东星”》",
+          "sortOrder": 9,
+          "textbookPage": 47
+        },
+        {
+          "id": "nd_cn8a_l10",
+          "parentId": null,
+          "title": "第二单元 · 第10课 《美丽的颜色》",
+          "sortOrder": 10,
+          "textbookPage": 52
+        },
+        {
+          "id": "nd_cn8a_l15",
+          "parentId": null,
+          "title": "第四单元 · 第15课 《背影》",
+          "sortOrder": 11,
+          "textbookPage": 87
+        },
+        {
+          "id": "nd_cn8a_l16",
+          "parentId": null,
+          "title": "第四单元 · 第16课 《白杨礼赞》",
+          "sortOrder": 12,
+          "textbookPage": 91
+        },
+        {
+          "id": "nd_cn8a_l17",
+          "parentId": null,
+          "title": "第四单元 · 第17课 《散文二篇》",
+          "sortOrder": 13,
+          "textbookPage": 95
+        },
+        {
+          "id": "nd_cn8a_l18",
+          "parentId": null,
+          "title": "第四单元 · 第18课 《昆明的雨》",
+          "sortOrder": 14,
+          "textbookPage": 100
+        },
+        {
+          "id": "nd_cn8a_l19",
+          "parentId": null,
+          "title": "第五单元 · 第19课 《中国石拱桥》",
+          "sortOrder": 15,
+          "textbookPage": 112
+        },
+        {
+          "id": "nd_cn8a_l20",
+          "parentId": null,
+          "title": "第五单元 · 第20课 《苏州园林》",
+          "sortOrder": 16,
+          "textbookPage": 116
+        },
+        {
+          "id": "nd_cn8a_l21",
+          "parentId": null,
+          "title": "第五单元 · 第21课 《人民英雄永垂不朽》",
+          "sortOrder": 17,
+          "textbookPage": 124
+        },
+        {
+          "id": "nd_cn8a_l22",
+          "parentId": null,
+          "title": "第五单元 · 第22课 《梦回繁华》",
+          "sortOrder": 18,
+          "textbookPage": 128
+        }
+      ],
+      "cards": [
+        {
+          "id": "cd_cn8a_w_001",
+          "itemId": "it_cn8a_w_001",
+          "nodeId": "nd_cn8a_l01",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L01|溃退",
+          "sortOrder": 1,
+          "prompt": {
+            "pinyin": "kuì tuì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第1课 《消息二则》 · P5"
+          },
+          "answer": {
+            "hanzi": "溃退",
+            "meaning": "（军队）被打垮而后退。",
+            "example": "和中路军所遇敌情一样，我西路军当面之敌亦纷纷溃退，毫无斗志，我军所遇之抵抗，甚为微弱。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_002",
+          "itemId": "it_cn8a_w_002",
+          "nodeId": "nd_cn8a_l01",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L01|泄气",
+          "sortOrder": 2,
+          "prompt": {
+            "pinyin": "xiè qì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第1课 《消息二则》 · P5"
+          },
+          "answer": {
+            "hanzi": "泄气",
+            "meaning": "泄劲，失去信心和勇气。",
+            "example": "国民党的广大官兵一致希望和平，不想再打了，听见南京拒绝和平，都很泄气。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_003",
+          "itemId": "it_cn8a_w_003",
+          "nodeId": "nd_cn8a_l01",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L01|督战",
+          "sortOrder": 3,
+          "prompt": {
+            "pinyin": "dū zhàn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第1课 《消息二则》 · P5"
+          },
+          "answer": {
+            "hanzi": "督战",
+            "meaning": "监督作战。",
+            "example": "战犯汤恩伯二十一日到芜湖督战，不起丝毫作用。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_004",
+          "itemId": "it_cn8a_w_004",
+          "nodeId": "nd_cn8a_l01",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L01|要塞",
+          "sortOrder": 4,
+          "prompt": {
+            "pinyin": "yào sài",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第1课 《消息二则》 · P5"
+          },
+          "answer": {
+            "hanzi": "要塞",
+            "meaning": "在军事上有重要意义的、有巩固防御设备的据点。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_005",
+          "itemId": "it_cn8a_w_005",
+          "nodeId": "nd_cn8a_l01",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L01|业已",
+          "sortOrder": 5,
+          "prompt": {
+            "pinyin": "yè yǐ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第1课 《消息二则》 · P5"
+          },
+          "answer": {
+            "hanzi": "业已",
+            "meaning": "已经。",
+            "example": "我军前锋，业已切断镇江、无锡段铁路线。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_006",
+          "itemId": "it_cn8a_w_006",
+          "nodeId": "nd_cn8a_l01",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L01|摧枯拉朽",
+          "sortOrder": 6,
+          "prompt": {
+            "pinyin": "cuī kū lā xiǔ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第1课 《消息二则》 · P5"
+          },
+          "answer": {
+            "hanzi": "摧枯拉朽",
+            "meaning": "枯草朽木受到摧折，比喻腐朽势力被迅速摧毁。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_007",
+          "itemId": "it_cn8a_w_007",
+          "nodeId": "nd_cn8a_l01",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L01|锐不可当",
+          "sortOrder": 7,
+          "prompt": {
+            "pinyin": "ruì bù kě dāng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第1课 《消息二则》 · P5"
+          },
+          "answer": {
+            "hanzi": "锐不可当",
+            "meaning": "锋利无比，无法阻挡，形容勇往直前的气势。",
+            "example": "此种情况，一方面由于人民解放军英勇善战，锐不可当；另一方面，这和国民党反动派拒绝签订和平协定，有很大关系。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_008",
+          "itemId": "it_cn8a_w_008",
+          "nodeId": "nd_cn8a_l02",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L02|获悉",
+          "sortOrder": 8,
+          "prompt": {
+            "pinyin": "huò xī",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第2课 《中国人首次进入自己的空间站》 · P7"
+          },
+          "answer": {
+            "hanzi": "获悉",
+            "meaning": "得到消息，知道（某事）。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_009",
+          "itemId": "it_cn8a_w_009",
+          "nodeId": "nd_cn8a_l02",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L02|交会",
+          "sortOrder": 9,
+          "prompt": {
+            "pinyin": "jiāo huì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第2课 《中国人首次进入自己的空间站》 · P7"
+          },
+          "answer": {
+            "hanzi": "交会",
+            "meaning": "会合，相交（航天器在轨道上按预定位置和时间会合）。",
+            "example": "这是天和核心舱发射入轨后，首次与载人飞船进行的交会对接。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_010",
+          "itemId": "it_cn8a_w_010",
+          "nodeId": "nd_cn8a_l02",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L02|节点",
+          "sortOrder": 10,
+          "prompt": {
+            "pinyin": "jié diǎn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第2课 《中国人首次进入自己的空间站》 · P7"
+          },
+          "answer": {
+            "hanzi": "节点",
+            "meaning": "电路、网络或航天器中多个分支相连接的关键点，也指进程中的关键环节。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_011",
+          "itemId": "it_cn8a_w_011",
+          "nodeId": "nd_cn8a_l02",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L02|驻留",
+          "sortOrder": 11,
+          "prompt": {
+            "pinyin": "zhù liú",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第2课 《中国人首次进入自己的空间站》 · P7"
+          },
+          "answer": {
+            "hanzi": "驻留",
+            "meaning": "停留，在某地较长时间居住或执行任务。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_012",
+          "itemId": "it_cn8a_w_012",
+          "nodeId": "nd_cn8a_l02",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L02|关键",
+          "sortOrder": 12,
+          "prompt": {
+            "pinyin": "guān jiàn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第2课 《中国人首次进入自己的空间站》 · P7"
+          },
+          "answer": {
+            "hanzi": "关键",
+            "meaning": "比喻事物最关紧要的部分，对情况起决定作用的因素。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_013",
+          "itemId": "it_cn8a_w_013",
+          "nodeId": "nd_cn8a_l03",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L03|颁发",
+          "sortOrder": 13,
+          "prompt": {
+            "pinyin": "bān fā",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第3课 《首届诺贝尔奖颁发》 · P9"
+          },
+          "answer": {
+            "hanzi": "颁发",
+            "meaning": "发布（命令、指示、政策等）或授予（勋章、奖状、证书等）。",
+            "example": "路透社斯德哥尔摩1901年12月10日电瑞典国王和挪威诺贝尔基金会今天首次颁发了诺贝尔奖。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_014",
+          "itemId": "it_cn8a_w_014",
+          "nodeId": "nd_cn8a_l03",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L03|遗嘱",
+          "sortOrder": 14,
+          "prompt": {
+            "pinyin": "yí zhǔ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第3课 《首届诺贝尔奖颁发》 · P9"
+          },
+          "answer": {
+            "hanzi": "遗嘱",
+            "meaning": "人在生前或临死前对自己身后事如何处理用口头或书面形式所做的嘱咐。",
+            "example": "根据诺贝尔的遗嘱，诺贝尔奖每年发给那些在过去的一年里，在物理学、化学、生理学或医学、文学及和平事业方面为人类作出最大贡献的人。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_015",
+          "itemId": "it_cn8a_w_015",
+          "nodeId": "nd_cn8a_l03",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L03|建树",
+          "sortOrder": 15,
+          "prompt": {
+            "pinyin": "jiàn shù",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第3课 《首届诺贝尔奖颁发》 · P9"
+          },
+          "answer": {
+            "hanzi": "建树",
+            "meaning": "建立（功绩）；也指在事业上有很大的成就或表示建立的功绩。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_016",
+          "itemId": "it_cn8a_w_016",
+          "nodeId": "nd_cn8a_l03",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L03|仲裁",
+          "sortOrder": 16,
+          "prompt": {
+            "pinyin": "zhòng cái",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第3课 《首届诺贝尔奖颁发》 · P9"
+          },
+          "answer": {
+            "hanzi": "仲裁",
+            "meaning": "争执双方同意的第三者对争执事项做出决定，如国际仲裁、海事仲裁等。",
+            "example": "诺贝尔和平奖的获得者有：瑞士的迪南，他于1864年建立了红十字会；经济学家帕西，他建立了促进国际仲裁的各国议会联盟。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_017",
+          "itemId": "it_cn8a_w_017",
+          "nodeId": "nd_cn8a_l03",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L03|巨额",
+          "sortOrder": 17,
+          "prompt": {
+            "pinyin": "jù é",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第3课 《首届诺贝尔奖颁发》 · P9"
+          },
+          "answer": {
+            "hanzi": "巨额",
+            "meaning": "数额极大（多指钱财）。",
+            "example": "1867年，瑞典化学家诺贝尔发明了黄色炸药，以后又发明了多种炸药，这使他获得巨额收入。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_018",
+          "itemId": "it_cn8a_w_018",
+          "nodeId": "nd_cn8a_l04",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L04|凌空",
+          "sortOrder": 18,
+          "prompt": {
+            "pinyin": "líng kōng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第4课 《“飞天”凌空》 · P11"
+          },
+          "answer": {
+            "hanzi": "凌空",
+            "meaning": "高高地在空中或高升到空中。",
+            "example": "一瞬间，她那修长美妙的身体犹如被空气托住了，衬着蓝天白云，酷似敦煌壁画中凌空翔舞的“飞天”。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_019",
+          "itemId": "it_cn8a_w_019",
+          "nodeId": "nd_cn8a_l04",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L04|翘首",
+          "sortOrder": 19,
+          "prompt": {
+            "pinyin": "qiáo shǒu",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第4课 《“飞天”凌空》 · P11"
+          },
+          "answer": {
+            "hanzi": "翘首",
+            "meaning": "抬起头来（望），形容殷切盼望。",
+            "example": "这是达卡多拉游泳场的八千名观众一齐翘首而望、屏息敛声的一刹那。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_020",
+          "itemId": "it_cn8a_w_020",
+          "nodeId": "nd_cn8a_l04",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L04|酷似",
+          "sortOrder": 20,
+          "prompt": {
+            "pinyin": "kù sì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第4课 《“飞天”凌空》 · P11"
+          },
+          "answer": {
+            "hanzi": "酷似",
+            "meaning": "非常相像。",
+            "example": "一瞬间，她那修长美妙的身体犹如被空气托住了，衬着蓝天白云，酷似敦煌壁画中凌空翔舞的“飞天”。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_021",
+          "itemId": "it_cn8a_w_021",
+          "nodeId": "nd_cn8a_l04",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L04|潇洒",
+          "sortOrder": 21,
+          "prompt": {
+            "pinyin": "xiāo sǎ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第4课 《“飞天”凌空》 · P11"
+          },
+          "answer": {
+            "hanzi": "潇洒",
+            "meaning": "（神情、举止、风貌等）自然大方，有韵致，不拘束。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_022",
+          "itemId": "it_cn8a_w_022",
+          "nodeId": "nd_cn8a_l04",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L04|轻盈",
+          "sortOrder": 22,
+          "prompt": {
+            "pinyin": "qīng yíng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第4课 《“飞天”凌空》 · P11"
+          },
+          "answer": {
+            "hanzi": "轻盈",
+            "meaning": "形容人或物（女子、蝴蝶等）动作、姿态轻柔优美。",
+            "example": "还没等观众从眼花缭乱中反应过来，她已经展开身体，像轻盈的、笔直的箭，“哧”地插进碧波之中，几串白色的气泡拥抱了这位自天而降的仙女，四面水花则悄然不惊。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_023",
+          "itemId": "it_cn8a_w_023",
+          "nodeId": "nd_cn8a_l04",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L04|由衷",
+          "sortOrder": 23,
+          "prompt": {
+            "pinyin": "yóu zhōng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第4课 《“飞天”凌空》 · P11"
+          },
+          "answer": {
+            "hanzi": "由衷",
+            "meaning": "出于本心，发自内心。",
+            "example": "这时，整个游泳场都沸腾了，如梦初醒的观众用震耳欲聋的掌声和欢呼声，来向他们喜爱的运动员表达由衷的赞赏。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_024",
+          "itemId": "it_cn8a_w_024",
+          "nodeId": "nd_cn8a_l04",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L04|屏息敛声",
+          "sortOrder": 24,
+          "prompt": {
+            "pinyin": "bǐng xī liǎn shēng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第4课 《“飞天”凌空》 · P11"
+          },
+          "answer": {
+            "hanzi": "屏息敛声",
+            "meaning": "抑制语声和呼吸，形容畏惧、小心的样子，也形容全神贯注。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_025",
+          "itemId": "it_cn8a_w_025",
+          "nodeId": "nd_cn8a_l04",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L04|眼花缭乱",
+          "sortOrder": 25,
+          "prompt": {
+            "pinyin": "yǎn huā liáo luàn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第4课 《“飞天”凌空》 · P11"
+          },
+          "answer": {
+            "hanzi": "眼花缭乱",
+            "meaning": "眼睛看见复杂纷繁的东西而感到迷乱。",
+            "example": "还没等观众从眼花缭乱中反应过来，她已经展开身体，像轻盈的、笔直的箭，“哧”地插进碧波之中，几串白色的气泡拥抱了这位自天而降的仙女，四面水花则悄然不惊。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_026",
+          "itemId": "it_cn8a_w_026",
+          "nodeId": "nd_cn8a_l04",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L04|如梦初醒",
+          "sortOrder": 26,
+          "prompt": {
+            "pinyin": "rú mèng chū xǐng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第4课 《“飞天”凌空》 · P11"
+          },
+          "answer": {
+            "hanzi": "如梦初醒",
+            "meaning": "好像刚从梦中醒来，比喻过去一直糊涂，在别人或事实的启发下刚刚明白过来。",
+            "example": "这时，整个游泳场都沸腾了，如梦初醒的观众用震耳欲聋的掌声和欢呼声，来向他们喜爱的运动员表达由衷的赞赏。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_027",
+          "itemId": "it_cn8a_w_027",
+          "nodeId": "nd_cn8a_l05",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L05|娴熟",
+          "sortOrder": 27,
+          "prompt": {
+            "pinyin": "xián shú",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第5课 《一着惊海天》 · P14"
+          },
+          "answer": {
+            "hanzi": "娴熟",
+            "meaning": "熟练，老练。",
+            "example": "“航向××，航速××节……”口令声中，辽宁舰官兵娴熟地操纵着航空母舰，舰艉留下一道宽阔笔直的航迹。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_028",
+          "itemId": "it_cn8a_w_028",
+          "nodeId": "nd_cn8a_l05",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L05|咆哮",
+          "sortOrder": 28,
+          "prompt": {
+            "pinyin": "páo xiào",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第5课 《一着惊海天》 · P14"
+          },
+          "answer": {
+            "hanzi": "咆哮",
+            "meaning": "猛兽怒吼，形容水流奔腾轰鸣，也形容人暴怒喊叫。",
+            "example": "发动机的咆哮声越来越大，舰载机越来越近了。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_029",
+          "itemId": "it_cn8a_w_029",
+          "nodeId": "nd_cn8a_l05",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L05|镌刻",
+          "sortOrder": 29,
+          "prompt": {
+            "pinyin": "juān kè",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第5课 《一着惊海天》 · P14"
+          },
+          "answer": {
+            "hanzi": "镌刻",
+            "meaning": "雕刻，铭刻。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_030",
+          "itemId": "it_cn8a_w_030",
+          "nodeId": "nd_cn8a_l05",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L05|一丝不苟",
+          "sortOrder": 30,
+          "prompt": {
+            "pinyin": "yī sī bù gǒu",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第5课 《一着惊海天》 · P14"
+          },
+          "answer": {
+            "hanzi": "一丝不苟",
+            "meaning": "连最细微的地方也不马虎，形容办事认真细致。",
+            "example": "阻拦索安全观察员手持专业工具，一丝不苟地对阻拦索做最后一次检查。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_031",
+          "itemId": "it_cn8a_w_031",
+          "nodeId": "nd_cn8a_l05",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L05|白手起家",
+          "sortOrder": 31,
+          "prompt": {
+            "pinyin": "bái shǒu qǐ jiā",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第5课 《一着惊海天》 · P14"
+          },
+          "answer": {
+            "hanzi": "白手起家",
+            "meaning": "比喻原来没有基础或条件很差而创立起一番事业。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_032",
+          "itemId": "it_cn8a_w_032",
+          "nodeId": "nd_cn8a_l05",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L05|殚精竭虑",
+          "sortOrder": 32,
+          "prompt": {
+            "pinyin": "dān jīng jié lǜ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第5课 《一着惊海天》 · P14"
+          },
+          "answer": {
+            "hanzi": "殚精竭虑",
+            "meaning": "用尽精力，费尽心思。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_033",
+          "itemId": "it_cn8a_w_033",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|初衷",
+          "sortOrder": 33,
+          "prompt": {
+            "pinyin": "chū zhōng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "初衷",
+            "meaning": "最初的心愿或本意。",
+            "example": "侵华日军南京大屠杀遇难同胞纪念馆集会广场上，国家公祭鼎铭文向世人讲述南京大屠杀史实，讲述设立国家公祭日的初衷。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_034",
+          "itemId": "it_cn8a_w_034",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|杀戮",
+          "sortOrder": 34,
+          "prompt": {
+            "pinyin": "shā lù",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "杀戮",
+            "meaning": "大量杀害，屠杀。",
+            "example": "1937年12月13日，侵华日军野蛮侵入南京，随后制造了惨绝人寰的南京大屠杀惨案，30多万中国同胞惨遭杀戮。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_035",
+          "itemId": "it_cn8a_w_035",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|篡改",
+          "sortOrder": 35,
+          "prompt": {
+            "pinyin": "cuàn gǎi",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "篡改",
+            "meaning": "用作伪的手段改动或曲解（经典、理论、政策、历史等）。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_036",
+          "itemId": "it_cn8a_w_036",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|抵赖",
+          "sortOrder": 36,
+          "prompt": {
+            "pinyin": "dǐ lài",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "抵赖",
+            "meaning": "用谎言和狡辩否认所犯的过失或罪行。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_037",
+          "itemId": "it_cn8a_w_037",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|妄图",
+          "sortOrder": 37,
+          "prompt": {
+            "pinyin": "wàng tú",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "妄图",
+            "meaning": "狂妄地谋划，企图（做坏事）。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_038",
+          "itemId": "it_cn8a_w_038",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|辱没",
+          "sortOrder": 38,
+          "prompt": {
+            "pinyin": "rǔ mò",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "辱没",
+            "meaning": "玷污，使蒙受耻辱。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_039",
+          "itemId": "it_cn8a_w_039",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|呓语",
+          "sortOrder": 39,
+          "prompt": {
+            "pinyin": "yì yǔ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "呓语",
+            "meaning": "梦话，比喻荒谬糊涂的话。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_040",
+          "itemId": "it_cn8a_w_040",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|遁形",
+          "sortOrder": 40,
+          "prompt": {
+            "pinyin": "dùn xíng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "遁形",
+            "meaning": "隐藏形体，使看不见。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_041",
+          "itemId": "it_cn8a_w_041",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|铭记",
+          "sortOrder": 41,
+          "prompt": {
+            "pinyin": "míng jì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "铭记",
+            "meaning": "深深地记在心里。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_042",
+          "itemId": "it_cn8a_w_042",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|彰显",
+          "sortOrder": 42,
+          "prompt": {
+            "pinyin": "zhāng xiǎn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "彰显",
+            "meaning": "鲜明地显示。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_043",
+          "itemId": "it_cn8a_w_043",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|惨绝人寰",
+          "sortOrder": 43,
+          "prompt": {
+            "pinyin": "cǎn jué rén huán",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "惨绝人寰",
+            "meaning": "人世上还没有过的悲惨，形容悲惨到了极点。",
+            "example": "1937年12月13日，侵华日军野蛮侵入南京，随后制造了惨绝人寰的南京大屠杀惨案，30多万中国同胞惨遭杀戮。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_044",
+          "itemId": "it_cn8a_w_044",
+          "nodeId": "nd_cn8a_l06",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L06|振聋发聩",
+          "sortOrder": 44,
+          "prompt": {
+            "pinyin": "zhèn lóng fā kuì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第一单元 · 第6课 《国行公祭》 · P16"
+          },
+          "answer": {
+            "hanzi": "振聋发聩",
+            "meaning": "发出很大的声响，使耳聋的人也能听见，比喻用语言文字唤醒糊涂麻木的人。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_045",
+          "itemId": "it_cn8a_w_045",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|挟",
+          "sortOrder": 45,
+          "prompt": {
+            "pinyin": "xié",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "挟",
+            "meaning": "用胳膊夹着；挟持，倚仗势力胁迫。",
+            "example": "其时进来的是一个黑瘦的先生，八字须，戴着眼镜，挟着一叠大大小小的书。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_046",
+          "itemId": "it_cn8a_w_046",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|樱花",
+          "sortOrder": 46,
+          "prompt": {
+            "pinyin": "yīng huā",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "樱花",
+            "meaning": "落叶乔木，花白色或粉红色，春季盛开，极具观赏价值。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_047",
+          "itemId": "it_cn8a_w_047",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|绯红",
+          "sortOrder": 47,
+          "prompt": {
+            "pinyin": "fēi hóng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "绯红",
+            "meaning": "鲜红，通红。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_048",
+          "itemId": "it_cn8a_w_048",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|宛如",
+          "sortOrder": 48,
+          "prompt": {
+            "pinyin": "wǎn rú",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "宛如",
+            "meaning": "好像，仿佛。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_049",
+          "itemId": "it_cn8a_w_049",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|掌故",
+          "sortOrder": 49,
+          "prompt": {
+            "pinyin": "zhǎng gù",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "掌故",
+            "meaning": "历史上的人物事迹、制度沿革等；也指关于历史人物、典章制度的传说或故事。",
+            "example": "那坐在后面发笑的是上学年不及格的留级学生，在校已经一年，掌故颇为熟悉的了。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_050",
+          "itemId": "it_cn8a_w_050",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|落第",
+          "sortOrder": 50,
+          "prompt": {
+            "pinyin": "luò dì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "落第",
+            "meaning": "科举时代应试不中，后来也指考试不及格未被录取。",
+            "example": "学年试验完毕之后，我便到东京玩了一夏天，秋初再回学校，成绩早已发表了，同学一百余人之中，我在中间，不过是没有落第。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_051",
+          "itemId": "it_cn8a_w_051",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|畸形",
+          "sortOrder": 51,
+          "prompt": {
+            "pinyin": "jī xíng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "畸形",
+            "meaning": "生物体某部分发育不正常；泛指事物发展不正常，造成偏颇或病态。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_052",
+          "itemId": "it_cn8a_w_052",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|不逊",
+          "sortOrder": 52,
+          "prompt": {
+            "pinyin": "bù xùn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "不逊",
+            "meaning": "无礼，傲慢不谦逊。",
+            "example": "日本报纸上很斥责他的不逊，爱国青年也愤然，然而暗地里却早受了他的影响了。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_053",
+          "itemId": "it_cn8a_w_053",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|匿名",
+          "sortOrder": 53,
+          "prompt": {
+            "pinyin": "nì míng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "匿名",
+            "meaning": "不署名或不署真实姓名。",
+            "example": "末尾是匿名。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_054",
+          "itemId": "it_cn8a_w_054",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|诘责",
+          "sortOrder": 54,
+          "prompt": {
+            "pinyin": "jié zé",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "诘责",
+            "meaning": "质问并责备。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_055",
+          "itemId": "it_cn8a_w_055",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|托辞",
+          "sortOrder": 55,
+          "prompt": {
+            "pinyin": "tuō cí",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "托辞",
+            "meaning": "找借口；借口。",
+            "example": "我便将这事告知了藤野先生；有几个和我熟识的同学也很不平，一同去诘责干事托辞检查的无礼，并且要求他们将检查的结果，发表出来。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_056",
+          "itemId": "it_cn8a_w_056",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|呜呼",
+          "sortOrder": 56,
+          "prompt": {
+            "pinyin": "wū hū",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "呜呼",
+            "meaning": "文言叹词，表示叹息或悲痛，常用于祭文。",
+            "example": "此后回到中国来，我看见那些闲看枪毙犯人的人们，他们也何尝不酒醉似的喝采，——呜呼，无法可想！"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_057",
+          "itemId": "it_cn8a_w_057",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|凄然",
+          "sortOrder": 57,
+          "prompt": {
+            "pinyin": "qī rán",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "凄然",
+            "meaning": "形容悲伤难过的样子。",
+            "example": "要学生物学，因为看得他有些凄然，便说了一个慰安他的谎话。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_058",
+          "itemId": "it_cn8a_w_058",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|教诲",
+          "sortOrder": 58,
+          "prompt": {
+            "pinyin": "jiào huì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "教诲",
+            "meaning": "教训，教导。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_059",
+          "itemId": "it_cn8a_w_059",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|油光可鉴",
+          "sortOrder": 59,
+          "prompt": {
+            "pinyin": "yóu guāng kě jiàn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "油光可鉴",
+            "meaning": "这里是说头发上抹油，梳得很光亮，像镜子一样可以照人。鉴，照。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_060",
+          "itemId": "it_cn8a_w_060",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|杳无消息",
+          "sortOrder": 60,
+          "prompt": {
+            "pinyin": "yǎo wú xiāo xī",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "杳无消息",
+            "meaning": "远得看不见踪影，一点儿消息也没有。",
+            "example": "从他那一面看起来，是一去之后，杳无消息了。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_061",
+          "itemId": "it_cn8a_w_061",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|抑扬顿挫",
+          "sortOrder": 61,
+          "prompt": {
+            "pinyin": "yì yáng dùn cuò",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "抑扬顿挫",
+            "meaning": "（声音）高低起伏和停顿转折，形容声音和谐悦耳。",
+            "example": "……似乎正要说出抑扬顿挫的话来，便使我忽又良心发现，而且增加勇气了，于是点上一枝烟，再继续写些为“正人君子”之流所深恶痛疾的文字。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_062",
+          "itemId": "it_cn8a_w_062",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|正人君子",
+          "sortOrder": 62,
+          "prompt": {
+            "pinyin": "zhèng rén jūn zǐ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "正人君子",
+            "meaning": "旧时指品行端正的人，课文中用作反语，讽刺伪善的文人。",
+            "example": "……似乎正要说出抑扬顿挫的话来，便使我忽又良心发现，而且增加勇气了，于是点上一枝烟，再继续写些为“正人君子”之流所深恶痛疾的文字。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_063",
+          "itemId": "it_cn8a_w_063",
+          "nodeId": "nd_cn8a_l07",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L07|深恶痛疾",
+          "sortOrder": 63,
+          "prompt": {
+            "pinyin": "shēn wù tòng jí",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第7课 《藤野先生》 · P31"
+          },
+          "answer": {
+            "hanzi": "深恶痛疾",
+            "meaning": "厌恶、痛恨到了极点。恶，厌恶；疾，痛恨。",
+            "example": "……似乎正要说出抑扬顿挫的话来，便使我忽又良心发现，而且增加勇气了，于是点上一枝烟，再继续写些为“正人君子”之流所深恶痛疾的文字。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_064",
+          "itemId": "it_cn8a_w_064",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|舀",
+          "sortOrder": 64,
+          "prompt": {
+            "pinyin": "yǎo",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "舀",
+            "meaning": "用瓢、勺等取东西（多指液体）。",
+            "example": "鸡汤端到旁边用调羹舀了一二下就算了事。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_065",
+          "itemId": "it_cn8a_w_065",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|揩",
+          "sortOrder": 65,
+          "prompt": {
+            "pinyin": "kāi",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "揩",
+            "meaning": "擦，抹。",
+            "example": "鲁迅先生出书的校样，都用来揩桌子，或做什么的。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_066",
+          "itemId": "it_cn8a_w_066",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|碟",
+          "sortOrder": 66,
+          "prompt": {
+            "pinyin": "dié",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "碟",
+            "meaning": "盛食物的浅而小的器皿，碟子。",
+            "example": "别人都不注意，鲁迅先生把海婴碟里的拿来尝尝。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_067",
+          "itemId": "it_cn8a_w_067",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|捆",
+          "sortOrder": 67,
+          "prompt": {
+            "pinyin": "kǔn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "捆",
+            "meaning": "用绳子等把东西缠紧打结。",
+            "example": "鲁迅先生把书包好了，用细绳捆上，那包方方正正的，连一个角也不准歪一点或扁一点，而后拿着剪刀，把捆书的那绳头都剪得整整齐齐。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_068",
+          "itemId": "it_cn8a_w_068",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|咳嗽",
+          "sortOrder": 68,
+          "prompt": {
+            "pinyin": "ké sou",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "咳嗽",
+            "meaning": "呼吸道受刺激而引起的一种保护性反射动作，发出声响。",
+            "example": "若有人说了什么可笑的话，鲁迅先生笑得连烟卷都拿不住了，常常是笑得咳嗽起来。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_069",
+          "itemId": "it_cn8a_w_069",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|调羹",
+          "sortOrder": 69,
+          "prompt": {
+            "pinyin": "tiáo gēng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "调羹",
+            "meaning": "用来舀汤或食物的小勺。",
+            "example": "鸡汤端到旁边用调羹舀了一二下就算了事。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_070",
+          "itemId": "it_cn8a_w_070",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|绞肉",
+          "sortOrder": 70,
+          "prompt": {
+            "pinyin": "jiǎo ròu",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "绞肉",
+            "meaning": "把肉放进绞肉机里切碎成肉馅。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_071",
+          "itemId": "it_cn8a_w_071",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|薪金",
+          "sortOrder": 71,
+          "prompt": {
+            "pinyin": "xīn jīn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "薪金",
+            "meaning": "薪水，工资报酬。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_072",
+          "itemId": "it_cn8a_w_072",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|校对",
+          "sortOrder": 72,
+          "prompt": {
+            "pinyin": "jiào duì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "校对",
+            "meaning": "照原稿或标准本核对文稿、清样，改正错漏。",
+            "example": "有一天下午鲁迅先生正在校对着瞿秋白的《海上述林》，我一走进卧室去，他从那圆转椅上转过来了，向着我，还微微站起了一点。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_073",
+          "itemId": "it_cn8a_w_073",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|草率",
+          "sortOrder": 73,
+          "prompt": {
+            "pinyin": "cǎo shuài",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "草率",
+            "meaning": "（做事）不认真，敷衍了事。",
+            "example": "青年人写信，写得太草率，鲁迅先生是深恶痛绝之的。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_074",
+          "itemId": "it_cn8a_w_074",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|悠然",
+          "sortOrder": 74,
+          "prompt": {
+            "pinyin": "yōu rán",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "悠然",
+            "meaning": "悠闲的样子，从容不迫。",
+            "example": "等了二三十分钟电车还没有来，鲁迅先生依着沿苏州河的铁栏杆坐在桥边的石围上了，并且拿出香烟来，装上烟嘴，悠然地吸着烟。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_075",
+          "itemId": "it_cn8a_w_075",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|吩咐",
+          "sortOrder": 75,
+          "prompt": {
+            "pinyin": "fēn fù",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "吩咐",
+            "meaning": "口头指派或命令，嘱咐。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_076",
+          "itemId": "it_cn8a_w_076",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|抹杀",
+          "sortOrder": 76,
+          "prompt": {
+            "pinyin": "mǒ shā",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "抹杀",
+            "meaning": "一概不计，完全勾销（功绩、事实等）。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_077",
+          "itemId": "it_cn8a_w_077",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|疙瘩",
+          "sortOrder": 77,
+          "prompt": {
+            "pinyin": "gē da",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "疙瘩",
+            "meaning": "皮肤上突起的硬结；小球形或块状的东西；也比喻不易解决的问题。",
+            "example": "若小细绳上有一个疙瘩，也要随手把它解开的。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_078",
+          "itemId": "it_cn8a_w_078",
+          "nodeId": "nd_cn8a_l08",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L08|不以为然",
+          "sortOrder": 78,
+          "prompt": {
+            "pinyin": "bù yǐ wéi rán",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第8课 《回忆鲁迅先生》 · P39"
+          },
+          "answer": {
+            "hanzi": "不以为然",
+            "meaning": "不认为是对的，表示不同意（多含轻视意）。",
+            "example": "当时大家不解其中的意思，都以为鲁迅先生不加以休息不以为然，后来读了鲁迅先生《死》的那篇文章才了然了。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_079",
+          "itemId": "it_cn8a_w_079",
+          "nodeId": "nd_cn8a_l09",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L09|潜质",
+          "sortOrder": 79,
+          "prompt": {
+            "pinyin": "qián zhì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第9课 《天上有颗“南仁东星”》 · P47"
+          },
+          "answer": {
+            "hanzi": "潜质",
+            "meaning": "潜在的素质或能力。",
+            "example": "初三那年，一位老师发现了南仁东身上的潜质，把他叫到自己家里，和他畅谈未来和理想。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_080",
+          "itemId": "it_cn8a_w_080",
+          "nodeId": "nd_cn8a_l09",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L09|尴尬",
+          "sortOrder": 80,
+          "prompt": {
+            "pinyin": "gān gà",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第9课 《天上有颗“南仁东星”》 · P47"
+          },
+          "answer": {
+            "hanzi": "尴尬",
+            "meaning": "处境困难，不好处理；神色、态度不自然。",
+            "example": "可是，他很快就遭遇到了“做个简单的小零件也连连出废品”的尴尬。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_081",
+          "itemId": "it_cn8a_w_081",
+          "nodeId": "nd_cn8a_l09",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L09|筛选",
+          "sortOrder": 81,
+          "prompt": {
+            "pinyin": "shāi xuǎn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第9课 《天上有颗“南仁东星”》 · P47"
+          },
+          "answer": {
+            "hanzi": "筛选",
+            "meaning": "利用筛子进行选种、选矿等；泛指通过淘汰的方法挑选。",
+            "example": "反复筛选出的百余个地点大多位于贵州大山深处，人迹罕至，南仁东坚持每个都要去实地考察。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_082",
+          "itemId": "it_cn8a_w_082",
+          "nodeId": "nd_cn8a_l09",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L09|篝火",
+          "sortOrder": 82,
+          "prompt": {
+            "pinyin": "gōu huǒ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第9课 《天上有颗“南仁东星”》 · P47"
+          },
+          "answer": {
+            "hanzi": "篝火",
+            "meaning": "原指用笼子罩着的火，现指在空旷的地方或野外架木柴燃烧的火堆。",
+            "example": "夜宿山乡，点起篝火，南仁东和同事们坐在火堆边仰望星空。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_083",
+          "itemId": "it_cn8a_w_083",
+          "nodeId": "nd_cn8a_l09",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L09|目睹",
+          "sortOrder": 83,
+          "prompt": {
+            "pinyin": "mù dǔ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第9课 《天上有颗“南仁东星”》 · P47"
+          },
+          "answer": {
+            "hanzi": "目睹",
+            "meaning": "亲眼看到。",
+            "example": "南仁东目睹了馈源舱升空的全过程。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_084",
+          "itemId": "it_cn8a_w_084",
+          "nodeId": "nd_cn8a_l09",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L09|严丝合缝",
+          "sortOrder": 84,
+          "prompt": {
+            "pinyin": "yán sī hé fèng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第9课 《天上有颗“南仁东星”》 · P47"
+          },
+          "answer": {
+            "hanzi": "严丝合缝",
+            "meaning": "指缝隙严密闭合，也形容结构严谨、配合紧密。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_085",
+          "itemId": "it_cn8a_w_085",
+          "nodeId": "nd_cn8a_l09",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L09|瞠目结舌",
+          "sortOrder": 85,
+          "prompt": {
+            "pinyin": "chēng mù jié shé",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第9课 《天上有颗“南仁东星”》 · P47"
+          },
+          "answer": {
+            "hanzi": "瞠目结舌",
+            "meaning": "瞪着眼睛说不出话来，形容窘迫或惊呆的样子。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_086",
+          "itemId": "it_cn8a_w_086",
+          "nodeId": "nd_cn8a_l09",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L09|热泪盈眶",
+          "sortOrder": 86,
+          "prompt": {
+            "pinyin": "rè lèi yíng kuàng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第9课 《天上有颗“南仁东星”》 · P47"
+          },
+          "answer": {
+            "hanzi": "热泪盈眶",
+            "meaning": "因感情激动而使眼泪充满了眼眶，形容感动至极或非常悲伤。",
+            "example": "他平静地摆摆手，大家看到，他已经热泪盈眶了。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_087",
+          "itemId": "it_cn8a_w_087",
+          "nodeId": "nd_cn8a_l09",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L09|一览无余",
+          "sortOrder": 87,
+          "prompt": {
+            "pinyin": "yī lǎn wú yú",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第9课 《天上有颗“南仁东星”》 · P47"
+          },
+          "answer": {
+            "hanzi": "一览无余",
+            "meaning": "一眼看去，所有的景物全看见了，形容视野开阔或事物简单明了。",
+            "example": "在这里，这个有30个足球场那么大的超级望远镜球冠反射面一览无余。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_088",
+          "itemId": "it_cn8a_w_088",
+          "nodeId": "nd_cn8a_l09",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L09|朝气蓬勃",
+          "sortOrder": 88,
+          "prompt": {
+            "pinyin": "zhāo qì péng bó",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第9课 《天上有颗“南仁东星”》 · P47"
+          },
+          "answer": {
+            "hanzi": "朝气蓬勃",
+            "meaning": "形容充满了生命和活力，精神振作，富有进取心。",
+            "example": "你们青年人朝气蓬勃，正在兴旺时期，好像早晨八九点钟的太阳。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_089",
+          "itemId": "it_cn8a_w_089",
+          "nodeId": "nd_cn8a_l10",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L10|微妙",
+          "sortOrder": 89,
+          "prompt": {
+            "pinyin": "wēi miào",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第10课 《美丽的颜色》 · P52"
+          },
+          "answer": {
+            "hanzi": "微妙",
+            "meaning": "深奥玄妙，难以捉摸；细微精妙。",
+            "example": "这是一种奇异的新的开始，这种艰苦而且微妙的快乐（无疑地在玛丽以前没有一个女人体验过），两次都挑选了最简陋的布景。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_090",
+          "itemId": "it_cn8a_w_090",
+          "nodeId": "nd_cn8a_l10",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L10|燥热",
+          "sortOrder": 90,
+          "prompt": {
+            "pinyin": "zào rè",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第10课 《美丽的颜色》 · P52"
+          },
+          "answer": {
+            "hanzi": "燥热",
+            "meaning": "干燥炎热。",
+            "example": "在夏天，因为棚顶是玻璃的，棚屋里面燥热得像温室。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_091",
+          "itemId": "it_cn8a_w_091",
+          "nodeId": "nd_cn8a_l10",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L10|沥青",
+          "sortOrder": 91,
+          "prompt": {
+            "pinyin": "lì qīng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第10课 《美丽的颜色》 · P52"
+          },
+          "answer": {
+            "hanzi": "沥青",
+            "meaning": "有机化合物的复杂混合物，黑色固体或半固体，俗称柏油；课文中指沥青铀矿。",
+            "example": "他们炼制沥青铀矿的设备极其简陋，由于没有把有害气体排出去的“通风罩”，炼制的大部分工作就必须在院子的露天地里进行。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_092",
+          "itemId": "it_cn8a_w_092",
+          "nodeId": "nd_cn8a_l10",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L10|骤雨",
+          "sortOrder": 92,
+          "prompt": {
+            "pinyin": "zhòu yǔ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第10课 《美丽的颜色》 · P52"
+          },
+          "answer": {
+            "hanzi": "骤雨",
+            "meaning": "忽然降落的大雨，阵雨。",
+            "example": "每逢骤雨猝至，这两位物理学家就匆忙把设备搬进棚屋，大开着门窗让空气流通，以便继续工作，而不至于因烟窒息。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_093",
+          "itemId": "it_cn8a_w_093",
+          "nodeId": "nd_cn8a_l10",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L10|窒息",
+          "sortOrder": 93,
+          "prompt": {
+            "pinyin": "zhì xī",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第10课 《美丽的颜色》 · P52"
+          },
+          "answer": {
+            "hanzi": "窒息",
+            "meaning": "因缺氧或呼吸系统障碍导致呼吸困难甚至停止；比喻气氛压抑。",
+            "example": "每逢骤雨猝至，这两位物理学家就匆忙把设备搬进棚屋，大开着门窗让空气流通，以便继续工作，而不至于因烟窒息。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_094",
+          "itemId": "it_cn8a_w_094",
+          "nodeId": "nd_cn8a_l10",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L10|吹嘘",
+          "sortOrder": 94,
+          "prompt": {
+            "pinyin": "chuī xū",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第10课 《美丽的颜色》 · P52"
+          },
+          "answer": {
+            "hanzi": "吹嘘",
+            "meaning": "夸张地宣扬。",
+            "example": "这种极特殊的治疗结核症的方法，玛丽多半没有对佛提埃大夫吹嘘过！"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_095",
+          "itemId": "it_cn8a_w_095",
+          "nodeId": "nd_cn8a_l10",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L10|荧光",
+          "sortOrder": 95,
+          "prompt": {
+            "pinyin": "yíng guāng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第10课 《美丽的颜色》 · P52"
+          },
+          "answer": {
+            "hanzi": "荧光",
+            "meaning": "某些物质受光或其他射线照射后发出的可见光。",
+            "example": "在这个黑暗的棚屋里没有柜子，这些零星的宝贝装在极小的玻璃容器里，放在钉在墙上的板子或桌子上；它们那些略带蓝色荧光的轮廓闪耀着，悬在夜的黑暗中。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_096",
+          "itemId": "it_cn8a_w_096",
+          "nodeId": "nd_cn8a_l10",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L10|筋疲力尽",
+          "sortOrder": 96,
+          "prompt": {
+            "pinyin": "jīn pí lì jìn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第10课 《美丽的颜色》 · P52"
+          },
+          "answer": {
+            "hanzi": "筋疲力尽",
+            "meaning": "形容非常疲乏，一点力气也没有了。",
+            "example": "到了晚上，简直是筋疲力尽。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_097",
+          "itemId": "it_cn8a_w_097",
+          "nodeId": "nd_cn8a_l10",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L10|和颜悦色",
+          "sortOrder": 97,
+          "prompt": {
+            "pinyin": "hé yán yuè sè",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第二单元 · 第10课 《美丽的颜色》 · P52"
+          },
+          "answer": {
+            "hanzi": "和颜悦色",
+            "meaning": "形容态度和蔼可亲。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_098",
+          "itemId": "it_cn8a_w_098",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|迂",
+          "sortOrder": 98,
+          "prompt": {
+            "pinyin": "yū",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "迂",
+            "meaning": "言行守旧，不合时宜。",
+            "example": "我心里暗笑他的迂；他们只认得钱，托他们只是白托！"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_099",
+          "itemId": "it_cn8a_w_099",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|拭",
+          "sortOrder": 99,
+          "prompt": {
+            "pinyin": "shì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "拭",
+            "meaning": "擦，揩。",
+            "example": "我赶紧拭干了泪。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_100",
+          "itemId": "it_cn8a_w_100",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|搀",
+          "sortOrder": 100,
+          "prompt": {
+            "pinyin": "chān",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "搀",
+            "meaning": "在旁边扶助（老人、病人等）。",
+            "example": "到这边时，我赶紧去搀他。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_101",
+          "itemId": "it_cn8a_w_101",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|交卸",
+          "sortOrder": 101,
+          "prompt": {
+            "pinyin": "jiāo xiè",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "交卸",
+            "meaning": "卸任，移交职务。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_102",
+          "itemId": "it_cn8a_w_102",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|狼藉",
+          "sortOrder": 102,
+          "prompt": {
+            "pinyin": "láng jí",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "狼藉",
+            "meaning": "乱七八糟的样子。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_103",
+          "itemId": "it_cn8a_w_103",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|簌簌",
+          "sortOrder": 103,
+          "prompt": {
+            "pinyin": "sù sù",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "簌簌",
+            "meaning": "纷纷落下的样子（如眼泪、落叶）；也形容风吹物体等的声音。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_104",
+          "itemId": "it_cn8a_w_104",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|赋闲",
+          "sortOrder": 104,
+          "prompt": {
+            "pinyin": "fù xián",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "赋闲",
+            "meaning": "晋代潘岳曾作《闲居赋》，后因称没有职业在家闲居为“赋闲”。",
+            "example": "这些日子，家中光景很是惨淡，一半为了丧事，一半为了父亲赋闲。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_105",
+          "itemId": "it_cn8a_w_105",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|游逛",
+          "sortOrder": 105,
+          "prompt": {
+            "pinyin": "yóu guàng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "游逛",
+            "meaning": "闲游，逛。",
+            "example": "到南京时，有朋友约去游逛，勾留了一日；第二日上午便须渡江到浦口，下午上车北去。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_106",
+          "itemId": "it_cn8a_w_106",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|马褂",
+          "sortOrder": 106,
+          "prompt": {
+            "pinyin": "mǎ guà",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "马褂",
+            "meaning": "旧时男子穿在长袍外面的对襟短褂。",
+            "example": "我看见他戴着黑布小帽，穿着黑布大马褂，深青布棉袍，蹒跚地走到铁道边，慢慢探身下去，尚不大难。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_107",
+          "itemId": "it_cn8a_w_107",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|颓唐",
+          "sortOrder": 107,
+          "prompt": {
+            "pinyin": "tuí táng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "颓唐",
+            "meaning": "衰颓败落，精神萎靡不振。",
+            "example": "哪知老境却如此颓唐！"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_108",
+          "itemId": "it_cn8a_w_108",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|琐屑",
+          "sortOrder": 108,
+          "prompt": {
+            "pinyin": "suǒ xiè",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "琐屑",
+            "meaning": "细小而繁多（的事）。",
+            "example": "情郁于中，自然要发之于外；家庭琐屑便往往触他之怒。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_109",
+          "itemId": "it_cn8a_w_109",
+          "nodeId": "nd_cn8a_l15",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L15|触目伤怀",
+          "sortOrder": 109,
+          "prompt": {
+            "pinyin": "chù mù shāng huái",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第15课 《背影》 · P87"
+          },
+          "answer": {
+            "hanzi": "触目伤怀",
+            "meaning": "看到（家庭败落等）情况心里感到悲伤。怀，心。",
+            "example": "他触目伤怀，自然情不能自已。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_110",
+          "itemId": "it_cn8a_w_110",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|开垦",
+          "sortOrder": 110,
+          "prompt": {
+            "pinyin": "kāi kěn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "开垦",
+            "meaning": "把荒地开辟成可以种植的土地。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_111",
+          "itemId": "it_cn8a_w_111",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|主宰",
+          "sortOrder": 111,
+          "prompt": {
+            "pinyin": "zhǔ zǎi",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "主宰",
+            "meaning": "支配，统治，掌握；也指起支配作用的力量。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_112",
+          "itemId": "it_cn8a_w_112",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|倦怠",
+          "sortOrder": 112,
+          "prompt": {
+            "pinyin": "juàn dài",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "倦怠",
+            "meaning": "疲乏，懈怠。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_113",
+          "itemId": "it_cn8a_w_113",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|丫枝",
+          "sortOrder": 113,
+          "prompt": {
+            "pinyin": "yā zhī",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "丫枝",
+            "meaning": "树枝的叉枝。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_114",
+          "itemId": "it_cn8a_w_114",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|倔强",
+          "sortOrder": 114,
+          "prompt": {
+            "pinyin": "jué jiàng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "倔强",
+            "meaning": "（性情）刚强不屈。",
+            "example": "这是虽在北方风雪的压迫下却保持着倔强挺立的一种树！"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_115",
+          "itemId": "it_cn8a_w_115",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|婆娑",
+          "sortOrder": 115,
+          "prompt": {
+            "pinyin": "pó suō",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "婆娑",
+            "meaning": "盘旋舞动的样子；形容枝叶扶疏、摇曳多姿。",
+            "example": "它没有婆娑的姿态，没有屈曲盘旋的虬枝。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_116",
+          "itemId": "it_cn8a_w_116",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|虬枝",
+          "sortOrder": 116,
+          "prompt": {
+            "pinyin": "qiú zhī",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "虬枝",
+            "meaning": "盘曲的树枝。",
+            "example": "它没有婆娑的姿态，没有屈曲盘旋的虬枝。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_117",
+          "itemId": "it_cn8a_w_117",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|伟岸",
+          "sortOrder": 117,
+          "prompt": {
+            "pinyin": "wěi àn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "伟岸",
+            "meaning": "魁梧高大。",
+            "example": "但是它伟岸，正直，朴质，严肃，也不缺乏温和，更不用提它的坚强不屈与挺拔，它是树中的伟丈夫！"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_118",
+          "itemId": "it_cn8a_w_118",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|傲然",
+          "sortOrder": 118,
+          "prompt": {
+            "pinyin": "ào rán",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "傲然",
+            "meaning": "高傲地，坚强不屈的样子。",
+            "example": "然而刹那间，要是你猛抬眼看见了前面远远有一排——不，或者只是三五株，一株，傲然地耸立，像哨兵似的树木的话，那你的恹恹欲睡的情绪又将如何？"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_119",
+          "itemId": "it_cn8a_w_119",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|宛然",
+          "sortOrder": 119,
+          "prompt": {
+            "pinyin": "wǎn rán",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "宛然",
+            "meaning": "仿佛，好像。",
+            "example": "求上进的白杨树，宛然象征了今天在华北平原纵横决荡，用血写出新中国历史的那种精神和意志？"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_120",
+          "itemId": "it_cn8a_w_120",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|秀颀",
+          "sortOrder": 120,
+          "prompt": {
+            "pinyin": "xiù qí",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "秀颀",
+            "meaning": "美而高。颀，高。",
+            "example": "让那些看不起民众、贱视民众、顽固的倒退的人们去赞美那贵族化的楠木（那也是直挺秀颀的），去鄙视这极常见、极易生长的白杨树吧，我要高声赞美白杨树！"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_121",
+          "itemId": "it_cn8a_w_121",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|鄙视",
+          "sortOrder": 121,
+          "prompt": {
+            "pinyin": "bǐ shì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "鄙视",
+            "meaning": "轻视，看不起。",
+            "example": "让那些看不起民众、贱视民众、顽固的倒退的人们去赞美那贵族化的楠木（那也是直挺秀颀的），去鄙视这极常见、极易生长的白杨树吧，我要高声赞美白杨树！"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_122",
+          "itemId": "it_cn8a_w_122",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|妙手偶得",
+          "sortOrder": 122,
+          "prompt": {
+            "pinyin": "miào shǒu ǒu dé",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "妙手偶得",
+            "meaning": "文学素养深的人出于灵感，即可偶然间得到妙语佳作。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_123",
+          "itemId": "it_cn8a_w_123",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|坦荡如砥",
+          "sortOrder": 123,
+          "prompt": {
+            "pinyin": "tǎn dàng rú dǐ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "坦荡如砥",
+            "meaning": "平坦得像磨刀石一样，形容地势平坦开阔。砥，磨刀石。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_124",
+          "itemId": "it_cn8a_w_124",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|潜滋暗长",
+          "sortOrder": 124,
+          "prompt": {
+            "pinyin": "qián zī àn zhǎng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "潜滋暗长",
+            "meaning": "暗暗地不知不觉地生长。滋，生长。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_125",
+          "itemId": "it_cn8a_w_125",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|恹恹欲睡",
+          "sortOrder": 125,
+          "prompt": {
+            "pinyin": "yān yān yù shuì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "恹恹欲睡",
+            "meaning": "精神不好、困倦欲睡的样子。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_126",
+          "itemId": "it_cn8a_w_126",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|旁逸斜出",
+          "sortOrder": 126,
+          "prompt": {
+            "pinyin": "páng yì xié chū",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "旁逸斜出",
+            "meaning": "指（树枝）从树干的旁边斜伸出来。逸，逃跑，这里是“伸出”的意思。",
+            "example": "如果美是专指“婆娑”或“旁逸斜出”之类而言，那么，白杨树算不得树中的好女子。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_127",
+          "itemId": "it_cn8a_w_127",
+          "nodeId": "nd_cn8a_l16",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L16|不折不挠",
+          "sortOrder": 127,
+          "prompt": {
+            "pinyin": "bù zhé bù náo",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第16课 《白杨礼赞》 · P91"
+          },
+          "answer": {
+            "hanzi": "不折不挠",
+            "meaning": "在压力和困难面前不屈服，表现十分顽强。折，弯曲；挠，屈服。",
+            "example": "哪怕只有碗那样粗细，它却努力向上发展，高到丈许，两丈，参天耸立，不折不挠，对抗着西北风。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_128",
+          "itemId": "it_cn8a_w_128",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|兴味",
+          "sortOrder": 128,
+          "prompt": {
+            "pinyin": "xìng wèi",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "兴味",
+            "meaning": "兴趣，趣味。",
+            "example": "一个人到了三十岁的边头就会发现自己丢失了一些什么：一颗臼齿，一段盲肠，一些头发，一点点和人开玩笑的兴味，这意味着他已经失去了那大半个青春。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_129",
+          "itemId": "it_cn8a_w_129",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|洗涤",
+          "sortOrder": 129,
+          "prompt": {
+            "pinyin": "xǐ dí",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "洗涤",
+            "meaning": "冲荡，清洗；也比喻除去（罪过、耻辱、悲伤等）。",
+            "example": "个人生命不像一件衬衣，当你发现它脏了、破了的时候，就可以脱下它来洗涤，把它再补好。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_130",
+          "itemId": "it_cn8a_w_130",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|卑微",
+          "sortOrder": 130,
+          "prompt": {
+            "pinyin": "bēi wēi",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "卑微",
+            "meaning": "卑贱微小，地位低下。",
+            "example": "地面上的小草，它们是那样卑微，那样柔弱，每个严寒的冬天过去后，它们依然一根根从土壤里钻出来，欢乐地迎着春天的风，好像那刚刚过去的寒冷从未存在。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_131",
+          "itemId": "it_cn8a_w_131",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|牛犊",
+          "sortOrder": 131,
+          "prompt": {
+            "pinyin": "niú dú",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "牛犊",
+            "meaning": "小牛。",
+            "example": "在春天，我们以同样感动的眼光看着山坡上那些小牛犊，它们跳跳蹦蹦，炫耀它们遍身金黄的茸毛。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_132",
+          "itemId": "it_cn8a_w_132",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|茸毛",
+          "sortOrder": 132,
+          "prompt": {
+            "pinyin": "róng máo",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "茸毛",
+            "meaning": "人或动物初生的细软的毛；植物茎叶上的细毛。",
+            "example": "在春天，我们以同样感动的眼光看着山坡上那些小牛犊，它们跳跳蹦蹦，炫耀它们遍身金黄的茸毛。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_133",
+          "itemId": "it_cn8a_w_133",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|消逝",
+          "sortOrder": 133,
+          "prompt": {
+            "pinyin": "xiāo shì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "消逝",
+            "meaning": "（声音、时间等）慢慢逝去，不再存在。",
+            "example": "那些个体消逝了，它却永远存在。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_134",
+          "itemId": "it_cn8a_w_134",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|繁殖",
+          "sortOrder": 134,
+          "prompt": {
+            "pinyin": "fán zhí",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "繁殖",
+            "meaning": "生物产生新的个体，以传代。",
+            "example": "它充满了希望，永不休止地繁殖着，蔓延着，随处宣示它的快乐和威势。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_135",
+          "itemId": "it_cn8a_w_135",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|凋谢",
+          "sortOrder": 135,
+          "prompt": {
+            "pinyin": "diāo xiè",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "凋谢",
+            "meaning": "（草木花叶）脱落，枯萎；也比喻老年人死亡。",
+            "example": "生命在“终于要凋谢”的花朵中“永存”，看似矛盾，却富有哲理。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_136",
+          "itemId": "it_cn8a_w_136",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|遏制",
+          "sortOrder": 136,
+          "prompt": {
+            "pinyin": "è zhì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "遏制",
+            "meaning": "制止，控制。",
+            "example": "我为什么而活着罗素对爱情的渴望，对知识的追求，对人类苦难不可遏制的同情，这三种纯洁而无比强烈的感情支配着我的一生。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_137",
+          "itemId": "it_cn8a_w_137",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|濒临",
+          "sortOrder": 137,
+          "prompt": {
+            "pinyin": "bīn lín",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "濒临",
+            "meaning": "紧接，临近（多指险境或边缘）。",
+            "example": "这三种感情就像飓风一样，在深深的苦海上，肆意地把我吹来吹去，吹到濒临绝望的边缘。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_138",
+          "itemId": "it_cn8a_w_138",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|深渊",
+          "sortOrder": 138,
+          "prompt": {
+            "pinyin": "shēn yuān",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "深渊",
+            "meaning": "很深的水潭，比喻极深极险的境地。",
+            "example": "“深渊”“仙境”分别喻指什么？"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_139",
+          "itemId": "it_cn8a_w_139",
+          "nodeId": "nd_cn8a_l17",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L17|星辰",
+          "sortOrder": 139,
+          "prompt": {
+            "pinyin": "xīng chén",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第17课 《散文二篇》 · P95"
+          },
+          "answer": {
+            "hanzi": "星辰",
+            "meaning": "星的总称。",
+            "example": "我希望知道星辰为什么闪闪发光，我试图理解毕达哥拉斯的思想威力，即数字支配着万物流转。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_140",
+          "itemId": "it_cn8a_w_140",
+          "nodeId": "nd_cn8a_l18",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L18|乍",
+          "sortOrder": 140,
+          "prompt": {
+            "pinyin": "zhà",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第18课 《昆明的雨》 · P100"
+          },
+          "answer": {
+            "hanzi": "乍",
+            "meaning": "忽然；刚，起初。",
+            "example": "乍一看那样子，真叫人怀疑：这种东西也能吃？"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_141",
+          "itemId": "it_cn8a_w_141",
+          "nodeId": "nd_cn8a_l18",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L18|辟邪",
+          "sortOrder": 141,
+          "prompt": {
+            "pinyin": "bì xié",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第18课 《昆明的雨》 · P100"
+          },
+          "answer": {
+            "hanzi": "辟邪",
+            "meaning": "避免或驱除邪祟。",
+            "example": "题了这样几行字：昆明人家常于门头挂仙人掌一片以辟邪，仙人掌悬空倒挂，尚能存活开花。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_142",
+          "itemId": "it_cn8a_w_142",
+          "nodeId": "nd_cn8a_l18",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L18|鲜腴",
+          "sortOrder": 142,
+          "prompt": {
+            "pinyin": "xiān yú",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第18课 《昆明的雨》 · P100"
+          },
+          "answer": {
+            "hanzi": "鲜腴",
+            "meaning": "新鲜肥美。",
+            "example": "雨季则有青头菌、牛肝菌，味极鲜腴。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_143",
+          "itemId": "it_cn8a_w_143",
+          "nodeId": "nd_cn8a_l18",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L18|篱笆",
+          "sortOrder": 143,
+          "prompt": {
+            "pinyin": "lí ba",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第18课 《昆明的雨》 · P100"
+          },
+          "answer": {
+            "hanzi": "篱笆",
+            "meaning": "用竹子、芦苇、树枝等编成的遮拦的东西，一般环绕在房屋、场地周围。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_144",
+          "itemId": "it_cn8a_w_144",
+          "nodeId": "nd_cn8a_l18",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L18|格调",
+          "sortOrder": 144,
+          "prompt": {
+            "pinyin": "gé diào",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第18课 《昆明的雨》 · P100"
+          },
+          "answer": {
+            "hanzi": "格调",
+            "meaning": "不同作家或不同作品的艺术特点的综合表现；也指人的风格品格。",
+            "example": "这种菌子炒熟了也还是浅绿色的，格调比牛肝菌高。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_145",
+          "itemId": "it_cn8a_w_145",
+          "nodeId": "nd_cn8a_l18",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L18|暮年",
+          "sortOrder": 145,
+          "prompt": {
+            "pinyin": "mù nián",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第18课 《昆明的雨》 · P100"
+          },
+          "answer": {
+            "hanzi": "暮年",
+            "meaning": "晚年。",
+            "example": "吴三桂到云南后出家，暮年投莲花池而死），雨又下起来了。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_146",
+          "itemId": "it_cn8a_w_146",
+          "nodeId": "nd_cn8a_l18",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L18|情味",
+          "sortOrder": 146,
+          "prompt": {
+            "pinyin": "qíng wèi",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第18课 《昆明的雨》 · P100"
+          },
+          "answer": {
+            "hanzi": "情味",
+            "meaning": "情调趣味，意味。",
+            "example": "四十年后，我还忘不了那天的情味，写了一首诗：莲花池外少行人，野店苔痕一寸深。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_147",
+          "itemId": "it_cn8a_w_147",
+          "nodeId": "nd_cn8a_l18",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L18|密匝匝",
+          "sortOrder": 147,
+          "prompt": {
+            "pinyin": "mì zā zā",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第18课 《昆明的雨》 · P100"
+          },
+          "answer": {
+            "hanzi": "密匝匝",
+            "meaning": "非常浓密的样子。",
+            "example": "密匝匝的细碎的绿叶，数不清的半开的白花和饱涨的花骨朵，都被雨水淋得湿透了。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_148",
+          "itemId": "it_cn8a_w_148",
+          "nodeId": "nd_cn8a_l18",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L18|连绵不断",
+          "sortOrder": 148,
+          "prompt": {
+            "pinyin": "lián mián bù duàn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第四单元 · 第18课 《昆明的雨》 · P100"
+          },
+          "answer": {
+            "hanzi": "连绵不断",
+            "meaning": "形容连续不止，从不中断。",
+            "example": "因为是下下停停，停停下下，不是连绵不断，下起来没完，而且并不使人气闷。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_149",
+          "itemId": "it_cn8a_w_149",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|雄跨",
+          "sortOrder": 149,
+          "prompt": {
+            "pinyin": "xióng kuà",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "雄跨",
+            "meaning": "大幅度、威武雄壮地跨越。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_150",
+          "itemId": "it_cn8a_w_150",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|记载",
+          "sortOrder": 150,
+          "prompt": {
+            "pinyin": "jì zǎi",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "记载",
+            "meaning": "把事情写下来；也指记载事情的文字。",
+            "example": "1.《水经注》里提到的“旅人桥”，大约44建成于公元282年，可能是有记载的4444444最早的石拱桥了。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_151",
+          "itemId": "it_cn8a_w_151",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|残损",
+          "sortOrder": 151,
+          "prompt": {
+            "pinyin": "cán sǔn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "残损",
+            "meaning": "残缺破损。",
+            "example": "到解放的时候，桥身有些残损了，在人民政府的领导下，经过彻底整修，这座古桥又恢复了青春。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_152",
+          "itemId": "it_cn8a_w_152",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|古朴",
+          "sortOrder": 152,
+          "prompt": {
+            "pinyin": "gǔ pǔ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "古朴",
+            "meaning": "朴素而有古代的风格。",
+            "example": "（四）全桥结构匀称，和四周景色配合得十分和谐；桥上的石栏石板也雕刻得古朴美观。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_153",
+          "itemId": "it_cn8a_w_153",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|桥墩",
+          "sortOrder": 153,
+          "prompt": {
+            "pinyin": "qiáo dūn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "桥墩",
+            "meaning": "桥梁下面支撑桥身的墩子。",
+            "example": "每两个石拱之间有石砌桥墩，把11个石拱联成一个整体。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_154",
+          "itemId": "it_cn8a_w_154",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|推崇",
+          "sortOrder": 154,
+          "prompt": {
+            "pinyin": "tuī chóng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "推崇",
+            "meaning": "十分推重，高度评价。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_155",
+          "itemId": "it_cn8a_w_155",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|侵略",
+          "sortOrder": 155,
+          "prompt": {
+            "pinyin": "qīn lüè",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "侵略",
+            "meaning": "侵犯掠夺（别国领土、主权或权益）。",
+            "example": "卢沟桥在我国人民反抗帝国主义侵略战争的历史上，也是值得纪念的。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_156",
+          "itemId": "it_cn8a_w_156",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|序幕",
+          "sortOrder": 156,
+          "prompt": {
+            "pinyin": "xù mù",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "序幕",
+            "meaning": "某些多幕剧置于第一幕之前的一场戏；比喻重大事件的开端。",
+            "example": "1937年7月7日中国军队在此抗击日本帝国主义的侵略，揭开了中国人民全面抗战的序幕。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_157",
+          "itemId": "it_cn8a_w_157",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|巧妙绝伦",
+          "sortOrder": 157,
+          "prompt": {
+            "pinyin": "qiǎo miào jué lún",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "巧妙绝伦",
+            "meaning": "灵巧高明，超乎寻常，没有可以相比的。",
+            "example": "桥的设计完全合乎科学原理，施工技术更是巧妙绝伦。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_158",
+          "itemId": "it_cn8a_w_158",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|交头接耳",
+          "sortOrder": 158,
+          "prompt": {
+            "pinyin": "jiāo tóu jiē ěr",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "交头接耳",
+            "meaning": "彼此在耳朵边低声说话。",
+            "example": "这些石刻狮子，有的母子相抱，有的交头接耳，有的像倾听水声，有的像注视行人，千态万状，惟妙惟肖。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_159",
+          "itemId": "it_cn8a_w_159",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|惟妙惟肖",
+          "sortOrder": 159,
+          "prompt": {
+            "pinyin": "wéi miào wéi xiào",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "惟妙惟肖",
+            "meaning": "形容描写或模仿得非常好，非常逼真。",
+            "example": "这些石刻狮子，有的母子相抱，有的交头接耳，有的像倾听水声，有的像注视行人，千态万状，惟妙惟肖。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_160",
+          "itemId": "it_cn8a_w_160",
+          "nodeId": "nd_cn8a_l19",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L19|独一无二",
+          "sortOrder": 160,
+          "prompt": {
+            "pinyin": "dú yī wú èr",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第19课 《中国石拱桥》 · P112"
+          },
+          "answer": {
+            "hanzi": "独一无二",
+            "meaning": "没有相同的，没有可以相比的。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_161",
+          "itemId": "it_cn8a_w_161",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|竿",
+          "sortOrder": 161,
+          "prompt": {
+            "pinyin": "gān",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "竿",
+            "meaning": "竹子的主干，也泛指细长的棍子。",
+            "example": "如果开窗正对着白色墙壁，太单调了，给补上几竿竹子或几棵芭蕉。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_162",
+          "itemId": "it_cn8a_w_162",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|映衬",
+          "sortOrder": 162,
+          "prompt": {
+            "pinyin": "yìng chèn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "映衬",
+            "meaning": "映照，衬托。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_163",
+          "itemId": "it_cn8a_w_163",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|败笔",
+          "sortOrder": 163,
+          "prompt": {
+            "pinyin": "bài bǐ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "败笔",
+            "meaning": "写字、画画或写文章中不好的一笔或欠缺之处；泛指工作中做得不好的部分。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_164",
+          "itemId": "it_cn8a_w_164",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|丘壑",
+          "sortOrder": 164,
+          "prompt": {
+            "pinyin": "qiū hè",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "丘壑",
+            "meaning": "山峰与河谷，指山水风景；也指深远的意境或胸怀。",
+            "example": "丘壑，山陵与溪谷，喻指深远的意境。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_165",
+          "itemId": "it_cn8a_w_165",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|雷同",
+          "sortOrder": 165,
+          "prompt": {
+            "pinyin": "léi tóng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "雷同",
+            "meaning": "随声附和，与他人相同；指不该相同而相同。",
+            "example": "假如安排两座以上的桥梁，那就一座一个样，决不雷同。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_166",
+          "itemId": "it_cn8a_w_166",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|嶙峋",
+          "sortOrder": 166,
+          "prompt": {
+            "pinyin": "lín xún",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "嶙峋",
+            "meaning": "形容山石等突兀、重叠的样子；也形容人消瘦露骨。",
+            "example": "有几个园里有古老的藤萝，盘曲嶙峋的枝干就是一幅好画。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_167",
+          "itemId": "it_cn8a_w_167",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|依傍",
+          "sortOrder": 167,
+          "prompt": {
+            "pinyin": "yī bàng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "依傍",
+            "meaning": "依靠，紧靠；也指摹仿。",
+            "example": "可是墙壁上有砖砌的各式镂空图案，廊子大多是两边无所依傍的，实际是隔而不隔，界而未界，因而更增加了景致的深度。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_168",
+          "itemId": "it_cn8a_w_168",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|蔓延",
+          "sortOrder": 168,
+          "prompt": {
+            "pinyin": "màn yán",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "蔓延",
+            "meaning": "像蔓草一样不断向周围扩展。",
+            "example": "墙上蔓延着爬山虎或者蔷薇木香。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_169",
+          "itemId": "it_cn8a_w_169",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|蔷薇",
+          "sortOrder": 169,
+          "prompt": {
+            "pinyin": "qiáng wēi",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "蔷薇",
+            "meaning": "落叶灌木，茎细长，蔓生，有刺，花色艳丽有香味。",
+            "example": "墙上蔓延着爬山虎或者蔷薇木香。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_170",
+          "itemId": "it_cn8a_w_170",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|芭蕉",
+          "sortOrder": 170,
+          "prompt": {
+            "pinyin": "bā jiāo",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "芭蕉",
+            "meaning": "多年生草本植物，叶子很大，长椭圆形，供观赏或药用。",
+            "example": "如果开窗正对着白色墙壁，太单调了，给补上几竿竹子或几棵芭蕉。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_171",
+          "itemId": "it_cn8a_w_171",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|斟酌",
+          "sortOrder": 171,
+          "prompt": {
+            "pinyin": "zhēn zhuó",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "斟酌",
+            "meaning": "考虑事情、文字等是否可行或是否适当。",
+            "example": "摄影家挺喜欢这些门和窗，他们斟酌着光和影，摄成称心满意的照片。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_172",
+          "itemId": "it_cn8a_w_172",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|明艳",
+          "sortOrder": 172,
+          "prompt": {
+            "pinyin": "míng yàn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "明艳",
+            "meaning": "鲜明艳丽。",
+            "example": "花开时节，更显得各种花明艳照眼。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_173",
+          "itemId": "it_cn8a_w_173",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|因地制宜",
+          "sortOrder": 173,
+          "prompt": {
+            "pinyin": "yīn dì zhì yí",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "因地制宜",
+            "meaning": "根据不同地区的具体情况规定适宜的办法。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_174",
+          "itemId": "it_cn8a_w_174",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|自出心裁",
+          "sortOrder": 174,
+          "prompt": {
+            "pinyin": "zì chū xīn cái",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "自出心裁",
+            "meaning": "出于自心的创造和裁断，指独创一格，与众不同。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_175",
+          "itemId": "it_cn8a_w_175",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|重峦叠嶂",
+          "sortOrder": 175,
+          "prompt": {
+            "pinyin": "chóng luán dié zhàng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "重峦叠嶂",
+            "meaning": "重重叠叠的山峰。峦，连绵的山；嶂，直立像屏障的山峰。",
+            "example": "或者是重峦叠嶂，或者是几座小山配合着竹子花木，全在乎设计者和匠师们生平多阅历，胸中有丘壑，才能使游览者攀登的时候忘却苏州城市，只觉得身在山间。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_176",
+          "itemId": "it_cn8a_w_176",
+          "nodeId": "nd_cn8a_l20",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L20|俯仰生姿",
+          "sortOrder": 176,
+          "prompt": {
+            "pinyin": "fǔ yǎng shēng zī",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第20课 《苏州园林》 · P116"
+          },
+          "answer": {
+            "hanzi": "俯仰生姿",
+            "meaning": "无论俯视还是仰视都会形成美好的姿态，形容树木花草姿态优美。",
+            "example": "高树与低树俯仰生姿。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_177",
+          "itemId": "it_cn8a_w_177",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|瞻仰",
+          "sortOrder": 177,
+          "prompt": {
+            "pinyin": "zhān yǎng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "瞻仰",
+            "meaning": "恭敬地看（多用于对伟人、纪念碑、遗容等）。",
+            "example": "——瞻仰首都人民英雄纪念碑周定舫场南部，和天安门遥遥相对，在远处就可以看到毛主席亲笔题的“人民英雄永垂不朽”八个金色大字。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_178",
+          "itemId": "it_cn8a_w_178",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|橘黄",
+          "sortOrder": 178,
+          "prompt": {
+            "pinyin": "jú huáng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "橘黄",
+            "meaning": "像橘子皮那样的黄色。",
+            "example": "我越过广场，踏着橘黄色花岗石石道，徐徐走到纪念碑台阶前，从近处仔细瞻仰纪念碑。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_179",
+          "itemId": "it_cn8a_w_179",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|上溯",
+          "sortOrder": 179,
+          "prompt": {
+            "pinyin": "shàng sù",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "上溯",
+            "meaning": "从当前向以往推算，追溯。",
+            "example": "由此上溯到一千八百四十年，从那时起，为了反对内外敌人，争取民族独立和人民自由幸福，在历次斗争中牺牲的人民英雄们永垂不朽！"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_180",
+          "itemId": "it_cn8a_w_180",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|销毁",
+          "sortOrder": 180,
+          "prompt": {
+            "pinyin": "xiāo huǐ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "销毁",
+            "meaning": "熔化毁掉，烧掉。",
+            "example": "第一幅浮雕是“销毁鸦片烟”，描述了鸦片战争前夕，1839年6月3日，群众在虎门销毁鸦片的事迹。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_181",
+          "itemId": "it_cn8a_w_181",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|挑衅",
+          "sortOrder": 181,
+          "prompt": {
+            "pinyin": "tiǎo xìn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "挑衅",
+            "meaning": "借端生事，企图引起冲突或战争。",
+            "example": "人群后面，有炮台和千百只待发的战船，准备随时还击英帝国主义的挑衅。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_182",
+          "itemId": "it_cn8a_w_182",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|旌旗",
+          "sortOrder": 182,
+          "prompt": {
+            "pinyin": "jīng qí",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "旌旗",
+            "meaning": "旗帜的总称。",
+            "example": "在这幅浮雕上，一群拿着大刀、梭镖、锄头，扛着土炮起义的汉族、壮族儿女，正从山坡冲下来，革命的旌旗在迎风飘扬。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_183",
+          "itemId": "it_cn8a_w_183",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|峻峭",
+          "sortOrder": 183,
+          "prompt": {
+            "pinyin": "jùn qiào",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "峻峭",
+            "meaning": "（山势等）高而陡峭。",
+            "example": "远远望去，在一座雄伟峻峭的山里，游击队员们正穿过高大的树林和茂密的青纱帐，去和敌人战斗。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_184",
+          "itemId": "it_cn8a_w_184",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|天堑",
+          "sortOrder": 184,
+          "prompt": {
+            "pinyin": "tiān qiàn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "天堑",
+            "meaning": "天然形成的隔断交通的大沟，多指长江等大河。",
+            "example": "国民党认为不能逾越的天堑长江，被英勇无敌的人民解放军胜利地渡过了。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_185",
+          "itemId": "it_cn8a_w_185",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|永垂不朽",
+          "sortOrder": 185,
+          "prompt": {
+            "pinyin": "yǒng chuí bù xiǔ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "永垂不朽",
+            "meaning": "（姓名、事迹、精神等）永远流传，不会磨灭。",
+            "example": "——瞻仰首都人民英雄纪念碑周定舫场南部，和天安门遥遥相对，在远处就可以看到毛主席亲笔题的“人民英雄永垂不朽”八个金色大字。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_186",
+          "itemId": "it_cn8a_w_186",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|顶天立地",
+          "sortOrder": 186,
+          "prompt": {
+            "pinyin": "dǐng tiān lì dì",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "顶天立地",
+            "meaning": "头顶云天，脚踏大地，形容形象高大，气概豪迈。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_187",
+          "itemId": "it_cn8a_w_187",
+          "nodeId": "nd_cn8a_l21",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L21|慷慨激昂",
+          "sortOrder": 187,
+          "prompt": {
+            "pinyin": "kāng kǎi jī áng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第21课 《人民英雄永垂不朽》 · P124"
+          },
+          "answer": {
+            "hanzi": "慷慨激昂",
+            "meaning": "精神振奋，情绪激昂，充满正气。",
+            "example": "一群男女青年学生，举着“废除卖国密约”的旗帜，慷慨激昂地来到天安门前。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_188",
+          "itemId": "it_cn8a_w_188",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|绢",
+          "sortOrder": 188,
+          "prompt": {
+            "pinyin": "juàn",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "绢",
+            "meaning": "一种薄而坚韧的丝织品，常用于作画。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_189",
+          "itemId": "it_cn8a_w_189",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|檀",
+          "sortOrder": 189,
+          "prompt": {
+            "pinyin": "tán",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "檀",
+            "meaning": "落叶乔木，木质坚硬，如紫檀、檀香。",
+            "example": "各类店铺经营着罗锦布匹、沉檀香料、香烛纸马。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_190",
+          "itemId": "it_cn8a_w_190",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|冗",
+          "sortOrder": 190,
+          "prompt": {
+            "pinyin": "rǒng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "冗",
+            "meaning": "多余的；繁忙，事务繁杂。",
+            "example": "全图内容庞大，却繁而不乱，长而不冗，段落清晰，结构严谨。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_191",
+          "itemId": "it_cn8a_w_191",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|翰林",
+          "sortOrder": 191,
+          "prompt": {
+            "pinyin": "hàn lín",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "翰林",
+            "meaning": "古代官名，皇帝的文学侍从官；唐以后多指才学出众的文人。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_192",
+          "itemId": "it_cn8a_w_192",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|题跋",
+          "sortOrder": 192,
+          "prompt": {
+            "pinyin": "tí bá",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "题跋",
+            "meaning": "写在书籍、字画等前面的文字叫“题”，写在后面的叫“跋”，总称题跋，多用于品评、考证或记事。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_193",
+          "itemId": "it_cn8a_w_193",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|擅长",
+          "sortOrder": 193,
+          "prompt": {
+            "pinyin": "shàn cháng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "擅长",
+            "meaning": "在某方面有特长。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_194",
+          "itemId": "it_cn8a_w_194",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|城郭",
+          "sortOrder": 194,
+          "prompt": {
+            "pinyin": "chéng guō",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "城郭",
+            "meaning": "内城和外城，泛指城市。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_195",
+          "itemId": "it_cn8a_w_195",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|考订",
+          "sortOrder": 195,
+          "prompt": {
+            "pinyin": "kǎo dìng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "考订",
+            "meaning": "考据订正。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_196",
+          "itemId": "it_cn8a_w_196",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|田畴",
+          "sortOrder": 196,
+          "prompt": {
+            "pinyin": "tián chóu",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "田畴",
+            "meaning": "田地，已耕作的田地。",
+            "example": "疏林薄雾，农舍田畴，春寒料峭，赶集的乡人驱赶着往城内送炭的毛驴驮队。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_197",
+          "itemId": "it_cn8a_w_197",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|岔道",
+          "sortOrder": 197,
+          "prompt": {
+            "pinyin": "chà dào",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "岔道",
+            "meaning": "从干道分出来的路，歧路。",
+            "example": "在进入大道的岔道上，是众多仆从簇拥的轿乘队伍，从插满柳枝的轿顶可知是踏青扫墓归来的权贵。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_198",
+          "itemId": "it_cn8a_w_198",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|簇拥",
+          "sortOrder": 198,
+          "prompt": {
+            "pinyin": "cù yōng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "簇拥",
+            "meaning": "（许多人）紧紧围着。",
+            "example": "在进入大道的岔道上，是众多仆从簇拥的轿乘队伍，从插满柳枝的轿顶可知是踏青扫墓归来的权贵。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_199",
+          "itemId": "it_cn8a_w_199",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|踏青",
+          "sortOrder": 199,
+          "prompt": {
+            "pinyin": "tà qīng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "踏青",
+            "meaning": "清明前后到郊外散步游玩。",
+            "example": "在进入大道的岔道上，是众多仆从簇拥的轿乘队伍，从插满柳枝的轿顶可知是踏青扫墓归来的权贵。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_200",
+          "itemId": "it_cn8a_w_200",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|行旅",
+          "sortOrder": 200,
+          "prompt": {
+            "pinyin": "xíng lǚ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "行旅",
+            "meaning": "出行的人，旅客。",
+            "example": "近处小路上骑驴而行的则是长途跋涉的行旅。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_201",
+          "itemId": "it_cn8a_w_201",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|宏敞",
+          "sortOrder": 201,
+          "prompt": {
+            "pinyin": "hóng chǎng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "宏敞",
+            "meaning": "宏大宽敞。",
+            "example": "汴河上有一座规模宏敞的拱桥，其桥无柱，以巨木虚架而成，结构精美，宛如飞虹。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_202",
+          "itemId": "it_cn8a_w_202",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|摄取",
+          "sortOrder": 202,
+          "prompt": {
+            "pinyin": "shè qǔ",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "摄取",
+            "meaning": "吸收（营养等）；拍摄（照片、镜头）。",
+            "example": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_w_203",
+          "itemId": "it_cn8a_w_203",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|遒劲",
+          "sortOrder": 203,
+          "prompt": {
+            "pinyin": "qiú jìng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "遒劲",
+            "meaning": "雄健有力（多形容笔力、线条或树木枝干）。",
+            "example": "采用兼工带写的手法，线条遒劲，笔法灵动，有别于一般的界画。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_204",
+          "itemId": "it_cn8a_w_204",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|春寒料峭",
+          "sortOrder": 204,
+          "prompt": {
+            "pinyin": "chūn hán liào qiào",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "春寒料峭",
+            "meaning": "形容初春的寒冷，微寒袭人。料峭，微寒。",
+            "example": "疏林薄雾，农舍田畴，春寒料峭，赶集的乡人驱赶着往城内送炭的毛驴驮队。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_205",
+          "itemId": "it_cn8a_w_205",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|长途跋涉",
+          "sortOrder": 205,
+          "prompt": {
+            "pinyin": "cháng tú bá shè",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "长途跋涉",
+            "meaning": "翻山越岭、蹚水过河，形容远距离的艰苦行走。",
+            "example": "近处小路上骑驴而行的则是长途跋涉的行旅。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_206",
+          "itemId": "it_cn8a_w_206",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|摩肩接踵",
+          "sortOrder": 206,
+          "prompt": {
+            "pinyin": "mó jiān jiē zhǒng",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "摩肩接踵",
+            "meaning": "肩碰着肩，脚碰着脚，形容人很多，很拥挤。踵，脚后跟。",
+            "example": "街上行人摩肩接踵，络绎不绝，士农工商，男女老少，各行各业，无所不备。"
+          }
+        },
+        {
+          "id": "cd_cn8a_w_207",
+          "itemId": "it_cn8a_w_207",
+          "nodeId": "nd_cn8a_l22",
+          "templateType": "word",
+          "cardType": "default",
+          "businessKey": "L22|络绎不绝",
+          "sortOrder": 207,
+          "prompt": {
+            "pinyin": "luò yì bù jué",
+            "hint": "想一想这个词怎么写、是什么意思",
+            "meta": "统编八上 · 第五单元 · 第22课 《梦回繁华》 · P128"
+          },
+          "answer": {
+            "hanzi": "络绎不绝",
+            "meaning": "形容行人车马来来往往，接连不断。",
+            "example": "街上行人摩肩接踵，络绎不绝，士农工商，男女老少，各行各业，无所不备。"
+          }
+        }
+      ]
+    },
+    {
+      "textbookId": "tb_pep_poem_8a_full",
+      "subjectId": "poem",
+      "stage": "junior",
+      "gradeLabel": "八年级上",
+      "publisher": "人教版（统编）",
+      "title": "统编版语文八年级上·古诗文（全册）",
+      "description": "严格按统编版八年级上册语文课本顺序整理的 27 篇古诗文（含背诵分段卡、课下释词与文学常识卡）。",
+      "nodes": [
+        {
+          "id": "nd_poem8a_01",
+          "parentId": null,
+          "title": "第三单元 · 第11课 《三峡》",
+          "sortOrder": 1,
+          "textbookPage": 62,
+          "requiredRecitation": true
+        },
+        {
+          "id": "nd_poem8a_02",
+          "parentId": null,
+          "title": "第三单元 · 第12课 《短文二篇》",
+          "sortOrder": 2,
+          "textbookPage": 64,
+          "requiredRecitation": true
+        },
+        {
+          "id": "nd_poem8a_03",
+          "parentId": null,
+          "title": "第三单元 · 第13课* 《与朱元思书》",
+          "sortOrder": 3,
+          "textbookPage": 67,
+          "requiredRecitation": true
+        },
+        {
+          "id": "nd_poem8a_04",
+          "parentId": null,
+          "title": "第三单元 · 第14课 《唐诗五首》",
+          "sortOrder": 4,
+          "textbookPage": 69,
+          "requiredRecitation": true
+        },
+        {
+          "id": "nd_poem8a_05",
+          "parentId": null,
+          "title": "第三单元 · 课外古诗词诵读（上）",
+          "sortOrder": 5,
+          "textbookPage": 81,
+          "requiredRecitation": true
+        },
+        {
+          "id": "nd_poem8a_06",
+          "parentId": null,
+          "title": "第六单元 · 第23课 《〈孟子〉三章》",
+          "sortOrder": 6,
+          "textbookPage": 144,
+          "requiredRecitation": true
+        },
+        {
+          "id": "nd_poem8a_07",
+          "parentId": null,
+          "title": "第六单元 · 第24课 《愚公移山》",
+          "sortOrder": 7,
+          "textbookPage": 148,
+          "requiredRecitation": true
+        },
+        {
+          "id": "nd_poem8a_08",
+          "parentId": null,
+          "title": "第六单元 · 第25课* 《周亚夫军细柳》",
+          "sortOrder": 8,
+          "textbookPage": 151,
+          "requiredRecitation": false
+        },
+        {
+          "id": "nd_poem8a_09",
+          "parentId": null,
+          "title": "第六单元 · 第26课 《诗词五首》",
+          "sortOrder": 9,
+          "textbookPage": 154,
+          "requiredRecitation": true
+        },
+        {
+          "id": "nd_poem8a_10",
+          "parentId": null,
+          "title": "第六单元 · 课外古诗词诵读（下）",
+          "sortOrder": 10,
+          "textbookPage": 163,
+          "requiredRecitation": true
+        }
+      ],
+      "cards": [
+        {
+          "id": "cd_cn8a_p_01_c1",
+          "itemId": "it_cn8a_p_01_c1",
+          "nodeId": "nd_poem8a_01",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "三峡（第1段）",
+          "sortOrder": 1,
+          "prompt": {
+            "title": "三峡（第1段）",
+            "author": "【魏晋南北朝】郦道元",
+            "lines": [
+              "自三峡七百里中，两岸连山，略无阙处。",
+              "重岩叠嶂，隐天蔽日，自非亭午夜分，不见曦月。",
+              "至于夏水襄陵，沿溯阻绝。",
+              "或王命急宣，有时朝发白帝，暮到江陵，",
+              "其间千二百里，虽乘奔御风，不以疾也。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第11课 《三峡》 · P62"
+          },
+          "answer": {
+            "keywordNote": "【自】这里是“在”的意思。 【阙】同“缺”，空隙、缺口。 【岩】山峰，山崖。 【嶂】直立似屏障的山峰。 【自非】如果不是。 【亭午】正午。 【夜分】半夜。 【曦月】日月。曦，日光，这里指太阳。 【夏水】指夏天的江水。 【襄陵】水漫上山陵。襄，冲上、漫上。陵，山陵。 【沿溯阻绝】意思是下行和上行的航道都被阻断，不能通航。沿，顺流而下。溯，逆流而上。 【虽】即使。 【奔】这里指飞奔的马。 【御风】乘风飞行。 【不以疾】没有这么快。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_01_c2",
+          "itemId": "it_cn8a_p_01_c2",
+          "nodeId": "nd_poem8a_01",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "三峡（第2段）",
+          "sortOrder": 2,
+          "prompt": {
+            "title": "三峡（第2段）",
+            "author": "【魏晋南北朝】郦道元",
+            "lines": [
+              "春冬之时，则素湍绿潭，回清倒影，",
+              "绝巘多生怪柏，悬泉瀑布，飞漱其间，清荣峻茂，良多趣味。",
+              "每至晴初霜旦，林寒涧肃，常有高猿长啸，属引凄异，空谷传响，哀转久绝。",
+              "故渔者歌曰：“巴东三峡巫峡长，猿鸣三声泪沾裳。",
+              "”"
+            ],
+            "meta": "统编八上 · 第三单元 · 第11课 《三峡》 · P62"
+          },
+          "answer": {
+            "keywordNote": "【素湍】激起白色浪花的急流。湍，急流。 【回清】回旋的清波。 【绝巘】极高的山峰。 【飞漱】飞速地往下冲荡。 【清荣峻茂】水清树茂，山高草盛。荣，茂盛。 【良】甚，很。 【晴初】天刚放晴。 【霜旦】下霜的早晨。 【肃】肃杀，凄寒。 【属引】接连不断。属，连接。引，延长。 【凄异】凄惨悲凉。 【响】回声。 【哀转】声音悲凉婉转。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_01_author",
+          "itemId": "it_cn8a_p_01_author",
+          "nodeId": "nd_poem8a_01",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "三峡·作者",
+          "sortOrder": 3,
+          "prompt": {
+            "question": "《三峡》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第11课 《三峡》 · P62"
+          },
+          "answer": {
+            "answer": "【魏晋南北朝】郦道元",
+            "detail": "郦道元（约470年—527年），字善长，范阳涿鹿人，北魏地理学家、散文家。\n创作背景：本文节选自《水经注·江水》，是郦道元为《水经》作注时对三峡的描写。\n作品价值：此文以凝练的笔触描绘了三峡的雄奇壮丽和四季变化，是中国古代山水散文的经典之作，\"清荣峻茂\"四字被誉为写景的典范。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_02_c1",
+          "itemId": "it_cn8a_p_02_c1",
+          "nodeId": "nd_poem8a_02",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "答谢中书书（第1段）",
+          "sortOrder": 4,
+          "prompt": {
+            "title": "答谢中书书（第1段）",
+            "author": "【魏晋南北朝】陶弘景",
+            "lines": [
+              "山川之美，古来共谈。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第12课 《短文二篇》 · P64"
+          },
+          "answer": {
+            "keywordNote": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_p_02_c2",
+          "itemId": "it_cn8a_p_02_c2",
+          "nodeId": "nd_poem8a_02",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "答谢中书书（第2段）",
+          "sortOrder": 5,
+          "prompt": {
+            "title": "答谢中书书（第2段）",
+            "author": "【魏晋南北朝】陶弘景",
+            "lines": [
+              "高峰入云，清流见底。",
+              "两岸石壁，五色交晖。",
+              "青林翠竹，四时俱备。",
+              "晓雾将歇，猿鸟乱鸣；",
+              "夕日欲颓，沉鳞竞跃。",
+              "实是欲界之仙都。",
+              "自康乐以来，未复有能与其奇者。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第12课 《短文二篇》 · P64"
+          },
+          "answer": {
+            "keywordNote": "【五色交晖】这里形容石壁色彩斑斓，交相辉映。晖，辉映。 【四时】四季。 【歇】消散。 【夕日欲颓】夕阳快要落山了。颓，坠落。 【沉鳞】指水中潜游的鱼。 【欲界之仙都】人间仙境。欲界，没有摆脱世俗七情六欲的众生所处的境界，这里指人间。仙都，神仙居住的美好世界。 【与】参与。这里有“欣赏”“领悟”的意思。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_02_author",
+          "itemId": "it_cn8a_p_02_author",
+          "nodeId": "nd_poem8a_02",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "答谢中书书·作者",
+          "sortOrder": 6,
+          "prompt": {
+            "question": "《答谢中书书》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第12课 《短文二篇》 · P64"
+          },
+          "answer": {
+            "answer": "【魏晋南北朝】陶弘景",
+            "detail": "陶弘景（456年—536年），字通明，号华阳隐居，丹阳秣陵人，南朝齐梁时期道教思想家、医药家。\n创作背景：这是陶弘景写给朋友谢中书的一封书信，描绘了江南山水的秀丽风光。\n作品价值：此文以骈文手法写山水之美，语言清丽，意境优美，被称为南朝山水小品文的杰作。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_03_c1",
+          "itemId": "it_cn8a_p_03_c1",
+          "nodeId": "nd_poem8a_02",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "记承天寺夜游（第1段）",
+          "sortOrder": 7,
+          "prompt": {
+            "title": "记承天寺夜游（第1段）",
+            "author": "【宋】苏轼",
+            "lines": [
+              "元丰六年十月十二日夜，解衣欲睡，月色入户，欣然起行。",
+              "念无与为乐者，遂至承天寺寻张怀民。",
+              "怀民亦未寝，相与步于中庭。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第12课 《短文二篇》 · P64"
+          },
+          "answer": {
+            "keywordNote": "【念】考虑，想到。 【相与】共同，一起。 【中庭】院子里。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_03_c2",
+          "itemId": "it_cn8a_p_03_c2",
+          "nodeId": "nd_poem8a_02",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "记承天寺夜游（第2段）",
+          "sortOrder": 8,
+          "prompt": {
+            "title": "记承天寺夜游（第2段）",
+            "author": "【宋】苏轼",
+            "lines": [
+              "庭下如积水空明，水中藻、荇交横，盖竹柏影也。",
+              "何夜无月？",
+              "何处无竹柏？",
+              "但少闲人如吾两人者耳。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第12课 《短文二篇》 · P64"
+          },
+          "answer": {
+            "keywordNote": "【空明】形容水的澄澈。 【藻、荇】均为水生植物。 【盖】大概是。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_03_author",
+          "itemId": "it_cn8a_p_03_author",
+          "nodeId": "nd_poem8a_02",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "记承天寺夜游·作者",
+          "sortOrder": 9,
+          "prompt": {
+            "question": "《记承天寺夜游》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第12课 《短文二篇》 · P64"
+          },
+          "answer": {
+            "answer": "【宋】苏轼",
+            "detail": "苏轼（1037年—1101年），字子瞻，号东坡居士，北宋文学家、书画家，唐宋八大家之一，豪放派词人代表。\n创作背景：元丰二年（1079年），苏轼因\"乌台诗案\"被贬黄州。此文作于元丰六年（1083年），时贬谪已四年。\n作品价值：此文以极简的笔墨，描绘了一幅清幽的月夜图景，寄寓了贬谪生涯中豁达旷达的情怀。\"庭下如积水空明\"以水喻月光，\"藻荇交横\"以水草喻竹柏影，奇想迭出；\"但少闲人如吾两人者耳\"意味深长，\"闲人\"二字既含贬谪的悲凉，又有自得其乐的旷达，复杂的情感浓缩于五字之中，余味无穷。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_04_c1",
+          "itemId": "it_cn8a_p_04_c1",
+          "nodeId": "nd_poem8a_03",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "与朱元思书（第1段）",
+          "sortOrder": 10,
+          "prompt": {
+            "title": "与朱元思书（第1段）",
+            "author": "【魏晋南北朝】吴均",
+            "lines": [
+              "风烟俱净，天山共色。",
+              "从流飘荡，任意东西。",
+              "自富阳至桐庐一百许里，奇山异水，天下独绝。",
+              "水皆缥碧，千丈见底。",
+              "游鱼细石，直视无碍。",
+              "急湍甚箭，猛浪若奔。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第13课* 《与朱元思书》 · P67"
+          },
+          "answer": {
+            "keywordNote": "【共色】同样的颜色。 【从流飘荡】（乘船）随着江流漂荡。从，跟、随。 【任意东西】意思是任凭船随意向东或向西漂流。东西，向东或向西（漂流）。 【许】表示约数。 【缥碧】浅青色。 【甚箭】即“甚于箭”，意思是比箭还快。甚，超过、胜过。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_04_c2",
+          "itemId": "it_cn8a_p_04_c2",
+          "nodeId": "nd_poem8a_03",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "与朱元思书（第2段）",
+          "sortOrder": 11,
+          "prompt": {
+            "title": "与朱元思书（第2段）",
+            "author": "【魏晋南北朝】吴均",
+            "lines": [
+              "夹岸高山，皆生寒树，负势竞上，互相轩邈，争高直指，千百成峰。",
+              "泉水激石，泠泠作响；",
+              "好鸟相鸣，嘤嘤成韵。",
+              "蝉则千转不穷，猿则百叫无绝。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第13课* 《与朱元思书》 · P67"
+          },
+          "answer": {
+            "keywordNote": "【寒树】浓密的树木，使人看了有寒凉之意。 【负势竞上】（山峦）凭借（高峻的）地势，争着向上。 【互相轩邈】意思是这些山峦仿佛都在争着往高处远处伸展。轩，高。邈，远。这里均作动词用。 【直指】笔直地指向云天。 【千百成峰】形成千百座山峰。 【激】冲击，撞击。 【泠泠】拟声词，形容水声清越。 【嘤嘤成韵】鸣声嘤嘤，和谐动听。嘤嘤，鸟鸣声。 【千转】长久不断地叫。千，表示多。转，同“啭”，鸟鸣，这里指蝉鸣。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_04_c3",
+          "itemId": "it_cn8a_p_04_c3",
+          "nodeId": "nd_poem8a_03",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "与朱元思书（第3段）",
+          "sortOrder": 12,
+          "prompt": {
+            "title": "与朱元思书（第3段）",
+            "author": "【魏晋南北朝】吴均",
+            "lines": [
+              "鸢飞戾天者，望峰息心；",
+              "经纶世务者，窥谷忘反。",
+              "横柯上蔽，在昼犹昏；",
+              "疏条交映，有时见日。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第13课* 《与朱元思书》 · P67"
+          },
+          "answer": {
+            "keywordNote": "【鸢飞戾天】语出《诗经·大雅·旱麓》。意为鸢鸟飞到天上，这里比喻极力追求名利。鸢，俗称老鹰，凶猛而善高飞。戾，至、到达。 【息心】指平息名利之心。 【经纶世务】筹划人世间的俗务。经纶，筹划、治理。 【反】同“返”，返回。 【横柯】横斜的树枝。柯，树木的枝干。 【交映】互相掩映。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_04_author",
+          "itemId": "it_cn8a_p_04_author",
+          "nodeId": "nd_poem8a_03",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "与朱元思书·作者",
+          "sortOrder": 13,
+          "prompt": {
+            "question": "《与朱元思书》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第13课* 《与朱元思书》 · P67"
+          },
+          "answer": {
+            "answer": "【魏晋南北朝】吴均",
+            "detail": "吴均（469年—520年），字叔庠，吴兴故鄣人，南朝梁文学家，善写山水小品。\n创作背景：此信是吴均写给好友朱元思的一封信，描绘了自富阳至桐庐的富春江景色。\n作品价值：此文以骈体文书山水，\"鸢飞戾天者，望峰息心\"将写景与抒情融为一体，表达了厌弃尘俗、寄情山水的情趣，是南朝山水文的代表。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_05_c1",
+          "itemId": "it_cn8a_p_05_c1",
+          "nodeId": "nd_poem8a_04",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "野望",
+          "sortOrder": 14,
+          "prompt": {
+            "title": "野望",
+            "author": "【唐】王绩",
+            "lines": [
+              "东皋薄暮望，徙倚欲何依。",
+              "树树皆秋色，山山唯落晖。",
+              "牧人驱犊返，猎马带禽归。",
+              "相顾无相识，长歌怀采薇。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第14课 《唐诗五首》 · P69"
+          },
+          "answer": {
+            "keywordNote": "【薄暮】傍晚。薄，接近。 【徙倚】徘徊。 【犊】小牛。这里指牛群。 【禽】泛指猎获的鸟兽。 【采薇】采食野菜。后遂以“采薇”比喻隐居不仕。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_05_author",
+          "itemId": "it_cn8a_p_05_author",
+          "nodeId": "nd_poem8a_04",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "野望·作者",
+          "sortOrder": 15,
+          "prompt": {
+            "question": "《野望》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第14课 《唐诗五首》 · P69"
+          },
+          "answer": {
+            "answer": "【唐】王绩",
+            "detail": "王绩（约589年—644年），字无功，号东皋子，绛州龙门人，唐代诗人。\n创作背景：王绩仕途不顺，弃官归隐东皋，此诗即作于隐居期间，表达孤独无依的苦闷和对隐逸生活的向往。\n作品价值：此诗写羁旅之愁，\"潮平两岸阔\"写出江面的壮阔，\"海日生残夜\"蕴含新事物取代旧事物的哲理，全诗以壮阔之景写哀愁之情，哀而不伤。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_06_c1",
+          "itemId": "it_cn8a_p_06_c1",
+          "nodeId": "nd_poem8a_04",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "黄鹤楼",
+          "sortOrder": 16,
+          "prompt": {
+            "title": "黄鹤楼",
+            "author": "【唐】崔颢",
+            "lines": [
+              "昔人已乘黄鹤去，此地空余黄鹤楼。",
+              "黄鹤一去不复返，白云千载空悠悠。",
+              "晴川历历汉阳树，芳草萋萋鹦鹉洲。",
+              "日暮乡关何处是？",
+              "烟波江上使人愁。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第14课 《唐诗五首》 · P69"
+          },
+          "answer": {
+            "keywordNote": "【昔人】指传说中骑鹤飞去的仙人。 【悠悠】飘飘荡荡的样子。 【晴川】晴日里的原野。川，平川、原野。 【历历】分明的样子。 【萋萋】草木茂盛的样子。 【乡关】故乡。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_06_author",
+          "itemId": "it_cn8a_p_06_author",
+          "nodeId": "nd_poem8a_04",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "黄鹤楼·作者",
+          "sortOrder": 17,
+          "prompt": {
+            "question": "《黄鹤楼》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第14课 《唐诗五首》 · P69"
+          },
+          "answer": {
+            "answer": "【唐】崔颢",
+            "detail": "崔颢（约704年—754年），汴州人，唐代诗人，以《黄鹤楼》一诗名垂千古。\n创作背景：崔颢登临黄鹤楼，眺望江景，触景生情，写下此诗。\n作品价值：此诗以\"黑云压城\"的紧张氛围开篇，\"甲光向日金鳞开\"转为激昂，\"报君黄金台上意\"以明君知遇之恩激励将士，全诗色彩浓烈，慷慨悲壮。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_07_c1",
+          "itemId": "it_cn8a_p_07_c1",
+          "nodeId": "nd_poem8a_04",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "使至塞上",
+          "sortOrder": 18,
+          "prompt": {
+            "title": "使至塞上",
+            "author": "【唐】王维",
+            "lines": [
+              "单车欲问边，属国过居延。",
+              "征蓬出汉塞，归雁入胡天。",
+              "大漠孤烟直，长河落日圆。",
+              "萧关逢候骑，都护在燕然。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第14课 《唐诗五首》 · P69"
+          },
+          "answer": {
+            "keywordNote": "【单车】一辆车，表明此次出使随从不多。 【问边】慰问边关守军。 【征蓬】飘飞的蓬草，古诗中常用来比喻远行之人。 【孤烟】唐代边关以点燃一道烽烟的方式报告边境平安，故称孤烟。烟，指烽烟。 【候骑】负责侦察、巡逻的骑兵。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_07_author",
+          "itemId": "it_cn8a_p_07_author",
+          "nodeId": "nd_poem8a_04",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "使至塞上·作者",
+          "sortOrder": 19,
+          "prompt": {
+            "question": "《使至塞上》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第14课 《唐诗五首》 · P69"
+          },
+          "answer": {
+            "answer": "【唐】王维",
+            "detail": "王维（701年—761年），字摩诘，号摩诘居士，唐代诗人、画家，有\"诗佛\"之称。\n创作背景：开元二十五年（737年），王维奉命赴边疆慰问将士，途中写下此诗。\n作品价值：\"大漠孤烟直，长河落日圆\"被誉为千古壮观的名句，以极简的笔触勾勒出塞外壮阔雄浑的景象。一\"直\"一\"圆\"二字精绝，\"直\"写烽烟劲拔之力，\"圆\"写落日苍茫之感，被王国维赞为\"千古壮观\"。\"征蓬\"\"归雁\"暗含被排挤出朝廷的孤寂之情，是唐诗\"诗中有画\"的典范。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_08_c1",
+          "itemId": "it_cn8a_p_08_c1",
+          "nodeId": "nd_poem8a_04",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "渡荆门送别",
+          "sortOrder": 20,
+          "prompt": {
+            "title": "渡荆门送别",
+            "author": "【唐】李白",
+            "lines": [
+              "渡远荆门外，来从楚国游。",
+              "山随平野尽，江入大荒流。",
+              "月下飞天镜，云生结海楼。",
+              "仍怜故乡水，万里送行舟。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第14课 《唐诗五首》 · P69"
+          },
+          "answer": {
+            "keywordNote": "【从】往。 【大荒】辽远无际的原野。 【海楼】海市蜃楼。这里形容江上云霞多变形成的美丽景象。 【怜】喜爱。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_08_author",
+          "itemId": "it_cn8a_p_08_author",
+          "nodeId": "nd_poem8a_04",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "渡荆门送别·作者",
+          "sortOrder": 21,
+          "prompt": {
+            "question": "《渡荆门送别》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第14课 《唐诗五首》 · P69"
+          },
+          "answer": {
+            "answer": "【唐】李白",
+            "detail": "李白（701年—762年），字太白，号青莲居士，唐代伟大的浪漫主义诗人，被后人誉为\"诗仙\"。\n创作背景：开元十二年（724年），李白初次出蜀，乘船经过荆门山时作此诗。\n作品价值：此诗以\"半卷红旗临易水\"写出征的紧迫，\"霜重鼓寒声不起\"以环境的严酷衬托将士的悲壮，\"报君黄金台上意\"化用典故表达忠君报国之志。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_09_c1",
+          "itemId": "it_cn8a_p_09_c1",
+          "nodeId": "nd_poem8a_04",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "钱塘湖春行",
+          "sortOrder": 22,
+          "prompt": {
+            "title": "钱塘湖春行",
+            "author": "【唐】白居易",
+            "lines": [
+              "孤山寺北贾亭西，水面初平云脚低。",
+              "几处早莺争暖树，谁家新燕啄春泥。",
+              "乱花渐欲迷人眼，浅草才能没马蹄。",
+              "最爱湖东行不足，绿杨阴里白沙堤。"
+            ],
+            "meta": "统编八上 · 第三单元 · 第14课 《唐诗五首》 · P69"
+          },
+          "answer": {
+            "keywordNote": "【水面初平】春天湖水初涨，水面刚刚与湖岸齐平。初，刚刚。 【云脚低】白云重重叠叠，同湖面上的波浪连成一片，看上去浮云很低。 【暖树】向阳的树。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_09_author",
+          "itemId": "it_cn8a_p_09_author",
+          "nodeId": "nd_poem8a_04",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "钱塘湖春行·作者",
+          "sortOrder": 23,
+          "prompt": {
+            "question": "《钱塘湖春行》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第14课 《唐诗五首》 · P69"
+          },
+          "answer": {
+            "answer": "【唐】白居易",
+            "detail": "白居易（772年—846年），字乐天，号香山居士，唐代伟大的现实主义诗人。\n创作背景：长庆三年（823年）或四年春，白居易任杭州刺史时游赏西湖所作。\n作品价值：此诗写大雪中将士的艰苦与壮烈，\"角声满天秋色里\"以听觉写战场氛围，\"半卷红旗临易水\"写出奇袭的紧张，全诗以色彩的对比和声色的交错营造悲壮意境。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_10_c1",
+          "itemId": "it_cn8a_p_10_c1",
+          "nodeId": "nd_poem8a_05",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "庭中有奇树",
+          "sortOrder": 24,
+          "prompt": {
+            "title": "庭中有奇树",
+            "author": "【汉】《古诗十九首》",
+            "lines": [
+              "庭中有奇树，绿叶发华滋。",
+              "攀条折其荣，将以遗所思。",
+              "馨香盈怀袖，路远莫致之。",
+              "此物何足贵？",
+              "但感别经时。"
+            ],
+            "meta": "统编八上 · 第三单元 · 课外古诗词诵读（上） · P81"
+          },
+          "answer": {
+            "keywordNote": "【华】花。下文的“荣”也是“花”的意思。 【滋】繁盛。 【攀条】攀引枝条。 【荣】花。 【遗】给予，馈赠。 【盈】充满。 【致】送达。 【经时】历时很久。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_10_author",
+          "itemId": "it_cn8a_p_10_author",
+          "nodeId": "nd_poem8a_05",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "庭中有奇树·作者",
+          "sortOrder": 25,
+          "prompt": {
+            "question": "《庭中有奇树》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 课外古诗词诵读（上） · P81"
+          },
+          "answer": {
+            "answer": "【汉】《古诗十九首》",
+            "detail": "佚名，此诗为《古诗十九首》之一，作者已不可考。\n创作背景：《古诗十九首》是东汉末年文人五言诗的代表作，由南朝萧统编入《文选》。\n作品价值：此诗以折花寄远的细节，抒发了思妇对远行人的深切思念，语言朴素而情感深挚，是《古诗十九首》中脍炙人口的名篇。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_11_c1",
+          "itemId": "it_cn8a_p_11_c1",
+          "nodeId": "nd_poem8a_05",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "龟虽寿",
+          "sortOrder": 26,
+          "prompt": {
+            "title": "龟虽寿",
+            "author": "【汉】曹操",
+            "lines": [
+              "神龟虽寿，犹有竟时；",
+              "腾蛇乘雾，终为土灰。",
+              "老骥伏枥，志在千里；",
+              "烈士暮年，壮心不已。",
+              "盈缩之期，不但在天；",
+              "养怡之福，可得永年。",
+              "幸甚至哉，歌以咏志。"
+            ],
+            "meta": "统编八上 · 第三单元 · 课外古诗词诵读（上） · P81"
+          },
+          "answer": {
+            "keywordNote": "【竟】终结。这里指死去。 【腾蛇】传说中一种能腾云驾雾的神蛇。 【骥】骏马，好马。 【枥】马槽。 【烈士】有气节有壮志的人。 【盈缩】这里指人寿命的长短。 【养怡】指调养身心，保持心情愉快。怡，愉快。 【永年】长寿。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_11_author",
+          "itemId": "it_cn8a_p_11_author",
+          "nodeId": "nd_poem8a_05",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "龟虽寿·作者",
+          "sortOrder": 27,
+          "prompt": {
+            "question": "《龟虽寿》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 课外古诗词诵读（上） · P81"
+          },
+          "answer": {
+            "answer": "【汉】曹操",
+            "detail": "曹操（155年—220年），字孟德，沛国谯县人，东汉末年杰出的政治家、军事家、文学家，曹魏政权的奠基人。\n创作背景：建安十二年（207年），曹操北征乌桓胜利后作此诗，时年五十三岁。\n作品价值：\"老骥伏枥，志在千里\"成为千古传诵的励志名句，表现了曹操自强不息的进取精神和对人定胜天的信念。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_12_c1",
+          "itemId": "it_cn8a_p_12_c1",
+          "nodeId": "nd_poem8a_05",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "赠从弟（其二）",
+          "sortOrder": 28,
+          "prompt": {
+            "title": "赠从弟（其二）",
+            "author": "【魏晋南北朝】刘桢",
+            "lines": [
+              "亭亭山上松，瑟瑟谷中风。",
+              "风声一何盛，松枝一何劲！",
+              "冰霜正惨凄，终岁常端正。",
+              "岂不罹凝寒？",
+              "松柏有本性。"
+            ],
+            "meta": "统编八上 · 第三单元 · 课外古诗词诵读（上） · P81"
+          },
+          "answer": {
+            "keywordNote": "【亭亭】挺拔的样子。 【瑟瑟】拟声词，形容风声。 【一何】何其，多么。 【罹凝寒】遭受严寒。罹，遭受。凝寒，严寒。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_12_author",
+          "itemId": "it_cn8a_p_12_author",
+          "nodeId": "nd_poem8a_05",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "赠从弟（其二）·作者",
+          "sortOrder": 29,
+          "prompt": {
+            "question": "《赠从弟（其二）》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 课外古诗词诵读（上） · P81"
+          },
+          "answer": {
+            "answer": "【魏晋南北朝】刘桢",
+            "detail": "刘桢（？—217年），字公干，东平宁阳人，建安七子之一，以五言诗著称。\n创作背景：此诗为刘桢赠给堂弟的劝勉之作，以松柏为喻，勉励从弟坚贞自守。\n作品价值：此诗以\"黑云压城城欲摧\"的危急景象写边塞战争的紧张，色彩浓烈如画，\"报君黄金台上意\"化用燕昭王黄金台招贤的典故，表达为国捐躯的决心。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_13_c1",
+          "itemId": "it_cn8a_p_13_c1",
+          "nodeId": "nd_poem8a_05",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "梁甫行",
+          "sortOrder": 30,
+          "prompt": {
+            "title": "梁甫行",
+            "author": "【魏晋南北朝】曹植",
+            "lines": [
+              "八方各异气，千里殊风雨。",
+              "剧哉边海民，寄身于草野。",
+              "妻子象禽兽，行止依林阻。",
+              "柴门何萧条，狐兔翔我宇。"
+            ],
+            "meta": "统编八上 · 第三单元 · 课外古诗词诵读（上） · P81"
+          },
+          "answer": {
+            "keywordNote": "【异气】气候不同。 【殊】不同。 【剧】艰难。 【妻子】妻子儿女。 【林阻】山林险阻之地。 【翔】自在地行走。 【宇】房屋。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_13_author",
+          "itemId": "it_cn8a_p_13_author",
+          "nodeId": "nd_poem8a_05",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "梁甫行·作者",
+          "sortOrder": 31,
+          "prompt": {
+            "question": "《梁甫行》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 课外古诗词诵读（上） · P81"
+          },
+          "answer": {
+            "answer": "【魏晋南北朝】曹植",
+            "detail": "曹植（192年—232年），字子建，曹操第三子，曹丕之弟，三国时期著名文学家，建安文学代表人物。\n创作背景：此诗描写了边海地区人民的贫困生活，反映了战乱给百姓带来的深重灾难。\n作品价值：此诗以\"渡荆门\"写离蜀入楚的行程，\"山随平野尽，江入大荒流\"写出蜀地山水的壮阔，\"仍怜故乡水，万里送行舟\"以拟人手法写对故乡的依恋。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_14_c1",
+          "itemId": "it_cn8a_p_14_c1",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "得道多助，失道寡助（第1段）",
+          "sortOrder": 32,
+          "prompt": {
+            "title": "得道多助，失道寡助（第1段）",
+            "author": "【先秦】孟子",
+            "lines": [
+              "天时不如地利，地利不如人和。",
+              "三里之城，七里之郭，环而攻之而不胜。",
+              "夫环而攻之，必有得天时者矣，然而不胜者，是天时不如地利也。",
+              "城非不高也，池非不深也，兵革非不坚利也，",
+              "米粟非不多也，委而去之，是地利不如人和也。",
+              "故曰："
+            ],
+            "meta": "统编八上 · 第六单元 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "keywordNote": "【三里之城】方圆三里的内城。城，城墙，与“郭”对举时多指内城。 【环】四面包围。 【池】护城河。 【兵革】泛指武器装备。兵，兵器。革，皮革制成的甲胄之类。 【委而去之】意思是弃城而逃。委，放弃。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_14_c2",
+          "itemId": "it_cn8a_p_14_c2",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "得道多助，失道寡助（第2段）",
+          "sortOrder": 33,
+          "prompt": {
+            "title": "得道多助，失道寡助（第2段）",
+            "author": "【先秦】孟子",
+            "lines": [
+              "域民不以封疆之界，固国不以山溪之险，威天下不以兵革之利。",
+              "得道者多助，失道者寡助。",
+              "寡助之至，亲戚畔之；",
+              "多助之至，天下顺之。",
+              "以天下之所顺，攻亲戚之所畔，故君子有不战，战必胜矣。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "keywordNote": "【得道】指能够施行治国的正道，即行仁政。 【至】极点。 【亲戚】内外亲属，包括父系亲属和母系亲属。 【畔】同“叛”，背叛。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_14_author",
+          "itemId": "it_cn8a_p_14_author",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "得道多助，失道寡助·作者",
+          "sortOrder": 34,
+          "prompt": {
+            "question": "《得道多助，失道寡助》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "answer": "【先秦】孟子",
+            "detail": "孟子（约前372年—前289年），名轲，字子舆，邹国人，战国时期儒家代表人物，被尊为\"亚圣\"。\n创作背景：本文选自《孟子·公孙丑下》，是孟子论述\"仁政\"思想的重要篇章。\n作品价值：\"得道者多助，失道者寡助\"成为千古名言，阐述了民心向背决定战争胜负的道理，体现了孟子的仁政思想。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_15_c1",
+          "itemId": "it_cn8a_p_15_c1",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "富贵不能淫（第1段）",
+          "sortOrder": 35,
+          "prompt": {
+            "title": "富贵不能淫（第1段）",
+            "author": "【先秦】孟子",
+            "lines": [
+              "景春曰：“公孙衍、张仪岂不诚大丈夫哉？",
+              "一怒而诸侯惧，安居而天下熄。",
+              "”"
+            ],
+            "meta": "统编八上 · 第六单元 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "keywordNote": "【诚】确实。 【大丈夫】指有大志、有作为、有气节的男子。 【天下熄】指战争停息，天下太平。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_15_c2",
+          "itemId": "it_cn8a_p_15_c2",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "富贵不能淫（第2段）",
+          "sortOrder": 36,
+          "prompt": {
+            "title": "富贵不能淫（第2段）",
+            "author": "【先秦】孟子",
+            "lines": [
+              "孟子曰：“是焉得为大丈夫乎？",
+              "子未学礼乎？",
+              "丈夫之冠也，父命之；",
+              "女子之嫁也，母命之，往送之门，",
+              "戒之曰：‘往之女家，必敬必戒，无违夫子！",
+              "’以顺为正者，妾妇之道也。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "keywordNote": "【焉】怎么，哪里。 【命】教导，训诲。 【戒】告诫。/谨慎。 【女家】这里指夫家。女，同“汝”，你。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_15_c3",
+          "itemId": "it_cn8a_p_15_c3",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "富贵不能淫（第3段）",
+          "sortOrder": 37,
+          "prompt": {
+            "title": "富贵不能淫（第3段）",
+            "author": "【先秦】孟子",
+            "lines": [
+              "居天下之广居，立天下之正位，行天下之大道。",
+              "得志，与民由之；",
+              "不得志，独行其道。",
+              "富贵不能淫，贫贱不能移，威武不能屈。",
+              "此之谓大丈夫。",
+              "”"
+            ],
+            "meta": "统编八上 · 第六单元 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "keywordNote": "【淫】惑乱，迷惑。这里是使动用法。 【移】改变，动摇。这里是使动用法。 【屈】屈服。这里是使动用法。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_15_author",
+          "itemId": "it_cn8a_p_15_author",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "富贵不能淫·作者",
+          "sortOrder": 38,
+          "prompt": {
+            "question": "《富贵不能淫》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "answer": "【先秦】孟子",
+            "detail": "孟子（约前372年—前289年），名轲，字子舆，邹国人，战国时期儒家代表人物，被尊为\"亚圣\"。\n创作背景：本文选自《孟子·滕文公下》，是孟子反驳景春、论述大丈夫标准的著名篇章。\n作品价值：\"富贵不能淫，贫贱不能移，威武不能屈\"成为千古传诵的名言，定义了大丈夫的品格标准，对中国人的气节观产生了深远影响。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_16_c1",
+          "itemId": "it_cn8a_p_16_c1",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "生于忧患，死于安乐（第1段）",
+          "sortOrder": 39,
+          "prompt": {
+            "title": "生于忧患，死于安乐（第1段）",
+            "author": "【先秦】孟子",
+            "lines": [
+              "舜发于畎亩之中，傅说举于版筑之间，",
+              "胶鬲举于鱼盐之中，管夷吾举于士，孙叔敖举于海，百里奚举于市。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "keywordNote": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_p_16_c2",
+          "itemId": "it_cn8a_p_16_c2",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "生于忧患，死于安乐（第2段）",
+          "sortOrder": 40,
+          "prompt": {
+            "title": "生于忧患，死于安乐（第2段）",
+            "author": "【先秦】孟子",
+            "lines": [
+              "故天将降大任于是人也，必先苦其心志，",
+              "劳其筋骨，饿其体肤，空乏其身，",
+              "行拂乱其所为，所以动心忍性，曾益其所不能。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "keywordNote": "【饿其体肤】使他经受饥饿之苦。 【空乏其身】使他身处贫困之中。空乏，财资缺乏。 【行拂乱其所为】使他做事不顺。拂，违背。乱，扰乱。 【曾益】增加。曾，同“增”。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_16_c3",
+          "itemId": "it_cn8a_p_16_c3",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "生于忧患，死于安乐（第3段）",
+          "sortOrder": 41,
+          "prompt": {
+            "title": "生于忧患，死于安乐（第3段）",
+            "author": "【先秦】孟子",
+            "lines": [
+              "人恒过，然后能改；",
+              "困于心，衡于虑，而后作；",
+              "征于色，发于声，而后喻。",
+              "入则无法家拂士，出则无敌国外患者，国恒亡。",
+              "然后知生于忧患而死于安乐也。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "keywordNote": "【恒过】常常犯错误。 【衡于虑】思虑堵塞。衡，同“横”，梗塞、不顺。 【作】奋起。这里指有所作为。 【喻】了解、明白。 【敌国】势力、地位相当的国家。敌，匹敌、相当。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_16_author",
+          "itemId": "it_cn8a_p_16_author",
+          "nodeId": "nd_poem8a_06",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "生于忧患，死于安乐·作者",
+          "sortOrder": 42,
+          "prompt": {
+            "question": "《生于忧患，死于安乐》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第23课 《〈孟子〉三章》 · P144"
+          },
+          "answer": {
+            "answer": "【先秦】孟子",
+            "detail": "孟子（约前372年—前289年），名轲，字子舆，邹国人，战国时期儒家代表人物，被尊为\"亚圣\"。\n创作背景：本文选自《孟子·告子下》，是孟子阐述忧患意识的名篇。\n作品价值：\"生于忧患，死于安乐\"成为千古名言，告诫人们在顺境中不可贪图享乐，在逆境中要奋发图强，这一思想深深影响了中国人的处世哲学。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_17_c1",
+          "itemId": "it_cn8a_p_17_c1",
+          "nodeId": "nd_poem8a_07",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "愚公移山（第1段）",
+          "sortOrder": 43,
+          "prompt": {
+            "title": "愚公移山（第1段）",
+            "author": "【先秦】列子",
+            "lines": [
+              "太行、王屋二山，方七百里，高万仞，本在冀州之南，河阳之北。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第24课 《愚公移山》 · P148"
+          },
+          "answer": {
+            "keywordNote": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_p_17_c2",
+          "itemId": "it_cn8a_p_17_c2",
+          "nodeId": "nd_poem8a_07",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "愚公移山（第2段）",
+          "sortOrder": 44,
+          "prompt": {
+            "title": "愚公移山（第2段）",
+            "author": "【先秦】列子",
+            "lines": [
+              "北山愚公者，年且九十，面山而居。",
+              "惩山北之塞，出入之迂也，聚室而谋曰：“吾与汝毕力平险，",
+              "指通豫南，达于汉阴，可乎？",
+              "”杂然相许。",
+              "其妻献疑曰：“以君之力，曾不能损魁父之丘，如太行、王屋何？",
+              "且焉置土石？",
+              "”杂曰：“投诸渤海之尾，隐土之北。",
+              "”"
+            ],
+            "meta": "统编八上 · 第六单元 · 第24课 《愚公移山》 · P148"
+          },
+          "answer": {
+            "keywordNote": "【且】将近。/况且。 【惩】苦于。 【塞】阻塞。 【迂】曲折，绕远。 【聚室而谋】集合全家来商量。室，家人。 【汝】代词，你们。 【毕力平险】尽全力铲除险峻的大山。毕，尽、全。 【指通豫南】一直通向豫州南部。指，指向，这里是“一直”的意思。 【汉阴】汉水南岸。阴，指山的北面、水的南岸，与“阳”相对。 【杂然相许】纷纷表示赞同。杂然，纷纷地。许，赞同。 【献疑】提出疑问。 【曾】用在“不”前，加强否定语气，可译为“连……都……”。 【焉】往哪里、在哪里。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_17_c3",
+          "itemId": "it_cn8a_p_17_c3",
+          "nodeId": "nd_poem8a_07",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "愚公移山（第3段）",
+          "sortOrder": 45,
+          "prompt": {
+            "title": "愚公移山（第3段）",
+            "author": "【先秦】列子",
+            "lines": [
+              "遂率子孙荷担者三夫，叩石垦壤，箕畚运于渤海之尾。",
+              "邻人京城氏之孀妻有遗男，始龀，跳往助之。",
+              "寒暑易节，始一反焉。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第24课 《愚公移山》 · P148"
+          },
+          "answer": {
+            "keywordNote": "【荷担者三夫】三个能挑担的人。荷，肩负、扛。 【叩石垦壤】凿石头，挖泥土。 【箕畚】用竹篾、柳条等编织的器具。这里是“用箕畚”的意思。 【孀妻】丧夫的妇人。 【遗男】指死了父亲的男孩。 【始龀】刚刚换牙，指七八岁。始，才、刚。龀，换牙。 【易】更替。 【反】同“返”，往返。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_17_c4",
+          "itemId": "it_cn8a_p_17_c4",
+          "nodeId": "nd_poem8a_07",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "愚公移山（第4段）",
+          "sortOrder": 46,
+          "prompt": {
+            "title": "愚公移山（第4段）",
+            "author": "【先秦】列子",
+            "lines": [
+              "河曲智叟笑而止之曰：“甚矣，汝之不惠！",
+              "以残年余力，曾不能毁山之一毛，其如土石何？",
+              "”北山愚公长息曰：“汝心之固，固不可彻，曾不若孀妻弱子。",
+              "虽我之死，有子存焉。",
+              "子又生孙，孙又生子；",
+              "子又有子，子又有孙；",
+              "子子孙孙无穷匮也，而山不加增，何苦而不平？",
+              "”河曲智叟亡以应。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第24课 《愚公移山》 · P148"
+          },
+          "answer": {
+            "keywordNote": "【叟】老年男子。 【惠】同“慧”，聪明。 【毛】指草木。 【长息】长叹。 【彻】通达。 【穷匮】穷尽。 【亡以应】没有话来回答。亡，同“无”。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_17_c5",
+          "itemId": "it_cn8a_p_17_c5",
+          "nodeId": "nd_poem8a_07",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "愚公移山（第5段）",
+          "sortOrder": 47,
+          "prompt": {
+            "title": "愚公移山（第5段）",
+            "author": "【先秦】列子",
+            "lines": [
+              "操蛇之神闻之，惧其不已也，告之于帝。",
+              "帝感其诚，命夸蛾氏二子负二山，一厝朔东，一厝雍南。",
+              "自此，冀之南，汉之阴，无陇断焉。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第24课 《愚公移山》 · P148"
+          },
+          "answer": {
+            "keywordNote": "【已】停止。 【厝】放置、安放。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_17_author",
+          "itemId": "it_cn8a_p_17_author",
+          "nodeId": "nd_poem8a_07",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "愚公移山·作者",
+          "sortOrder": 48,
+          "prompt": {
+            "question": "《愚公移山》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第24课 《愚公移山》 · P148"
+          },
+          "answer": {
+            "answer": "【先秦】列子",
+            "detail": "列子，名御寇，战国时期道家代表人物之一。《列子》一书多为寓言故事。\n创作背景：本文选自《列子·汤问》，是一篇寓言故事，借愚公移山的故事说明坚持不懈的道理。\n作品价值：愚公移山的精神——不畏艰险、坚持不懈，已成为中华民族的重要精神象征，\"愚公移山\"成为广为流传的成语。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_18_c1",
+          "itemId": "it_cn8a_p_18_c1",
+          "nodeId": "nd_poem8a_08",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "周亚夫军细柳（第1段）",
+          "sortOrder": 49,
+          "prompt": {
+            "title": "周亚夫军细柳（第1段）",
+            "author": "【汉】司马迁",
+            "lines": [
+              "文帝之后六年，匈奴大入边。",
+              "乃以宗正刘礼为将军，军霸上；",
+              "祝兹侯徐厉为将军，军棘门；",
+              "以河内守亚夫为将军，军细柳：以备胡。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第25课* 《周亚夫军细柳》 · P151"
+          },
+          "answer": {
+            "keywordNote": "【文帝之后六年】指汉文帝后元六年（前158）。 【入边】侵入边境。 【宗正】掌管皇族事务的官员。 【军】驻军、驻扎；后文“霸上及棘门军”中的“军”指军营。 【之】到，往。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_18_c2",
+          "itemId": "it_cn8a_p_18_c2",
+          "nodeId": "nd_poem8a_08",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "周亚夫军细柳（第2段）",
+          "sortOrder": 50,
+          "prompt": {
+            "title": "周亚夫军细柳（第2段）",
+            "author": "【汉】司马迁",
+            "lines": [
+              "上自劳军。",
+              "至霸上及棘门军，直驰入，将以下骑送迎。",
+              "已而之细柳军，军士吏被甲，锐兵刃，彀弓弩，持满。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第25课* 《周亚夫军细柳》 · P151"
+          },
+          "answer": {
+            "keywordNote": "【上自劳军】皇帝亲自去慰劳军队。劳，慰劳。 【已而】不久。 【被】同“披”，穿着。 【锐兵刃】这里指刀出鞘。 【彀弓弩】张开弓弩。彀（gòu），张开。弩（nǔ），用机械发箭的弓。 【持满】把弓拉满。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_18_c3",
+          "itemId": "it_cn8a_p_18_c3",
+          "nodeId": "nd_poem8a_08",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "周亚夫军细柳（第3段）",
+          "sortOrder": 51,
+          "prompt": {
+            "title": "周亚夫军细柳（第3段）",
+            "author": "【汉】司马迁",
+            "lines": [
+              "天子先驱至，不得入。",
+              "先驱曰：“天子且至！",
+              "”军门都尉曰：“将军令曰‘军中闻将军令，不闻天子之诏’。",
+              "”居无何，上至，又不得入。",
+              "于是上乃使使持节诏将军：“吾欲入劳军。",
+              "”亚夫乃传言开壁门。",
+              "壁门士吏谓从属车骑曰：“将军约，军中不得驱驰。",
+              "”于是天子乃按辔徐行。",
+              "至营，将军亚夫持兵揖曰：“介胄之士不拜，请以军礼见。",
+              "”天子为动，改容式车。",
+              "使人称谢：“皇帝敬劳将军。",
+              "”成礼而去。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第25课* 《周亚夫军细柳》 · P151"
+          },
+          "answer": {
+            "keywordNote": "【先驱】先行引导的人员。 【且】将要。 【军门都尉】守卫军营的将官，职位低于将军。 【诏】皇帝发布的命令。下文的“诏”是“下令”的意思。 【居无何】过了不久。居，经过。无何，不久。 【持节】手持符节。节，符节，皇帝派遣使者或调动军队的凭证。 【壁】营垒。 【按辔】控制住车马。 【持兵揖】手执兵器行礼。揖（yī），拱手行礼。 【介胄之士不拜】披甲戴盔的将士不行跪拜礼。介胄，铠甲和头盔，这里用作动词，指披甲戴盔。 【为动】被感动。 【改容式车】表情严肃起来，扶着车前横木俯下身子，表示敬意。式，同“轼”，车前横木，这里用作动词，指扶轼。 【称谢】向人致意，表示问候。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_18_c4",
+          "itemId": "it_cn8a_p_18_c4",
+          "nodeId": "nd_poem8a_08",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "周亚夫军细柳（第4段）",
+          "sortOrder": 52,
+          "prompt": {
+            "title": "周亚夫军细柳（第4段）",
+            "author": "【汉】司马迁",
+            "lines": [
+              "既出军门，群臣皆惊。",
+              "文帝曰：“嗟乎，此真将军矣！",
+              "曩者霸上、棘门军，若儿戏耳，其将固可袭而虏也。",
+              "至于亚夫，可得而犯邪！",
+              "”称善者久之。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第25课* 《周亚夫军细柳》 · P151"
+          },
+          "answer": {
+            "keywordNote": "【曩】先前。 【固】必，一定。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_18_author",
+          "itemId": "it_cn8a_p_18_author",
+          "nodeId": "nd_poem8a_08",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "周亚夫军细柳·作者",
+          "sortOrder": 53,
+          "prompt": {
+            "question": "《周亚夫军细柳》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第25课* 《周亚夫军细柳》 · P151"
+          },
+          "answer": {
+            "answer": "【汉】司马迁",
+            "detail": "司马迁（约前145年—约前87年），字子长，夏阳人，西汉伟大的史学家、文学家，著有《史记》。\n创作背景：本文选自《史记·绛侯周勃世家》，记述了汉文帝劳军时在细柳营的所见所闻。\n作品价值：此文通过对比手法，塑造了周亚夫治军严明、刚正不阿的真将军形象，也表现了汉文帝的深明大义，是中国传记文学的典范。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_19_c1",
+          "itemId": "it_cn8a_p_19_c1",
+          "nodeId": "nd_poem8a_09",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "饮酒（其五）",
+          "sortOrder": 54,
+          "prompt": {
+            "title": "饮酒（其五）",
+            "author": "【魏晋南北朝】陶渊明",
+            "lines": [
+              "结庐在人境，而无车马喧。",
+              "问君何能尔？",
+              "心远地自偏。",
+              "采菊东篱下，悠然见南山。",
+              "山气日夕佳，飞鸟相与还。",
+              "此中有真意，欲辨已忘言。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第26课 《诗词五首》 · P154"
+          },
+          "answer": {
+            "keywordNote": "【结庐】建造房舍。结，建造、构筑。 【人境】尘世。 【尔】如此，这样。 【悠然】闲适淡泊的样子。 【山气】山间的云气。 【忘言】心中领会真意，不必用语言表达。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_19_author",
+          "itemId": "it_cn8a_p_19_author",
+          "nodeId": "nd_poem8a_09",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "饮酒（其五）·作者",
+          "sortOrder": 55,
+          "prompt": {
+            "question": "《饮酒（其五）》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第26课 《诗词五首》 · P154"
+          },
+          "answer": {
+            "answer": "【魏晋南北朝】陶渊明",
+            "detail": "陶渊明（约365年—427年），名潜，字元亮，自号五柳先生，东晋诗人，田园诗派的开创者。\n创作背景：《饮酒》组诗共二十首，作于诗人归隐田园之后，此为第五首。\n作品价值：全诗以\"心远\"为纲，写出了诗人脱离尘俗后的悠然心境。\"采菊东篱下，悠然见南山\"物我两忘，是千古传诵的名句。末四句说理而不枯燥，于平和中见深永，是田园诗与哲理诗完美结合的典范。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_20_c1",
+          "itemId": "it_cn8a_p_20_c1",
+          "nodeId": "nd_poem8a_09",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "春望",
+          "sortOrder": 56,
+          "prompt": {
+            "title": "春望",
+            "author": "【唐】杜甫",
+            "lines": [
+              "国破山河在，城春草木深。",
+              "感时花溅泪，恨别鸟惊心。",
+              "烽火连三月，家书抵万金。",
+              "白头搔更短，浑欲不胜簪。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第26课 《诗词五首》 · P154"
+          },
+          "answer": {
+            "keywordNote": "【浑】简直。 【不胜簪】插不住簪子。胜，能够承受、禁得起。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_20_author",
+          "itemId": "it_cn8a_p_20_author",
+          "nodeId": "nd_poem8a_09",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "春望·作者",
+          "sortOrder": 57,
+          "prompt": {
+            "question": "《春望》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第26课 《诗词五首》 · P154"
+          },
+          "answer": {
+            "answer": "【唐】杜甫",
+            "detail": "杜甫（712年—770年），字子美，唐代伟大的现实主义诗人，被尊为\"诗圣\"。\n创作背景：此诗作于至德二年（757年）春，安史之乱中诗人身陷沦陷的长安，忧国思家。\n作品价值：首联以\"破\"与\"在\"、\"深\"写山河依旧而国都残破的巨痛；颔联移情于花鸟；颈联\"家书抵万金\"道尽乱世亲情之贵。全诗沉郁顿挫，由景及情，由家及国，是杜甫五律的代表作。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_21_c1",
+          "itemId": "it_cn8a_p_21_c1",
+          "nodeId": "nd_poem8a_09",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "雁门太守行",
+          "sortOrder": 58,
+          "prompt": {
+            "title": "雁门太守行",
+            "author": "【唐】李贺",
+            "lines": [
+              "黑云压城城欲摧，甲光向日金鳞开。",
+              "角声满天秋色里，塞上燕脂凝夜紫。",
+              "半卷红旗临易水，霜重鼓寒声不起。",
+              "报君黄金台上意，提携玉龙为君死。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第26课 《诗词五首》 · P154"
+          },
+          "answer": {
+            "keywordNote": "【城欲摧】城墙仿佛将要坍塌。 【甲光向日金鳞开】铠甲迎着（云缝中射下来的）太阳光，如金色鳞片般闪闪发光。 【角】军中号角。 【塞上燕脂凝夜紫】边塞上将士的血迹在寒夜中凝为紫色。燕脂，胭脂，色深红。此句中“燕脂”“夜紫”皆形容战场血迹。 【玉龙】指宝剑。 【报】回答。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_21_author",
+          "itemId": "it_cn8a_p_21_author",
+          "nodeId": "nd_poem8a_09",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "雁门太守行·作者",
+          "sortOrder": 59,
+          "prompt": {
+            "question": "《雁门太守行》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第26课 《诗词五首》 · P154"
+          },
+          "answer": {
+            "answer": "【唐】李贺",
+            "detail": "李贺（790年—816年），字长吉，唐代诗人，想象奇特、色彩浓烈，被称为\"诗鬼\"。\n创作背景：李贺生活的中唐时期藩镇叛乱此起彼伏，此诗以边塞战争为题材，讴歌将士浴血奋战、誓死报国的英雄气概。\n作品价值：诗人以浓墨重彩描绘悲壮的战争画卷：黑云、金鳞、燕脂、夜紫、红旗、玉龙，色彩浓烈而意境苍凉。\"报君黄金台上意，提携玉龙为君死\"直抒报国热情，掷地有声。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_22_c1",
+          "itemId": "it_cn8a_p_22_c1",
+          "nodeId": "nd_poem8a_09",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "赤壁",
+          "sortOrder": 60,
+          "prompt": {
+            "title": "赤壁",
+            "author": "【唐】杜牧",
+            "lines": [
+              "折戟沉沙铁未销，自将磨洗认前朝。",
+              "东风不与周郎便，铜雀春深锁二乔。"
+            ],
+            "meta": "统编八上 · 第六单元 · 第26课 《诗词五首》 · P154"
+          },
+          "answer": {
+            "keywordNote": "【戟】古代兵器。 【销】销蚀。 【将】拿，取。 【认前朝】辨认出是前朝遗物。前朝，这里指赤壁之战的时代。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_22_author",
+          "itemId": "it_cn8a_p_22_author",
+          "nodeId": "nd_poem8a_09",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "赤壁·作者",
+          "sortOrder": 61,
+          "prompt": {
+            "question": "《赤壁》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第26课 《诗词五首》 · P154"
+          },
+          "answer": {
+            "answer": "【唐】杜牧",
+            "detail": "杜牧（803年—852年），字牧之，晚唐诗人，咏史绝句尤为出色。\n创作背景：诗人任黄州刺史时，凭吊赤壁古战场遗迹而作。\n作品价值：诗人从一件沉沙的断戟落笔，以小见大。后两句从反面设想：若无东风之便，东吴早已倾覆。借此抒发自己生不逢时、怀才不遇的感慨，议论精警，构思新颖。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_23_c1",
+          "itemId": "it_cn8a_p_23_c1",
+          "nodeId": "nd_poem8a_09",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "渔家傲（天接云涛连晓雾）",
+          "sortOrder": 62,
+          "prompt": {
+            "title": "渔家傲（天接云涛连晓雾）",
+            "author": "【宋】李清照",
+            "lines": [
+              "天接云涛连晓雾，星河欲转千帆舞。",
+              "仿佛梦魂归帝所，闻天语，殷勤问我归何处。",
+              "我报路长嗟日暮，学诗谩有惊人句。",
+              "九万里风鹏正举。",
+              "风休住，蓬舟吹取三山去！"
+            ],
+            "meta": "统编八上 · 第六单元 · 第26课 《诗词五首》 · P154"
+          },
+          "answer": {
+            "keywordNote": "【云涛】翻卷如云的波涛。一说指如波涛翻滚的云。 【星河欲转】银河流转，指天快亮了。星河，银河。 【帝所】天帝居住的地方。 【殷勤】情意恳切。 【嗟】叹息，慨叹。 【谩】同“漫”，空、徒然。 【九万里风鹏正举】（我要）像大鹏鸟那样乘风高飞。举，高飞。 【蓬舟】如飞蓬般轻快的船。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_23_author",
+          "itemId": "it_cn8a_p_23_author",
+          "nodeId": "nd_poem8a_09",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "渔家傲·作者",
+          "sortOrder": 63,
+          "prompt": {
+            "question": "《渔家傲（天接云涛连晓雾）》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 第26课 《诗词五首》 · P154"
+          },
+          "answer": {
+            "answer": "【宋】李清照",
+            "detail": "李清照（1084年—约1155年），号易安居士，宋代女词人，婉约词派代表，亦能作豪放之词。\n创作背景：此词作于词人南渡之后，借记梦抒写身世漂泊之苦与对理想境界的追求。\n作品价值：词人突破婉约藩篱，以梦境幻游天地，气象恢宏。\"九万里风鹏正举\"化用庄子典故，气魄雄浑；\"风休住，蓬舟吹取三山去\"表达了对现实的不满和对自由理想的向往，被视为李清照豪放词的代表。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_24_c1",
+          "itemId": "it_cn8a_p_24_c1",
+          "nodeId": "nd_poem8a_10",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "浣溪沙（一曲新词酒一杯）",
+          "sortOrder": 64,
+          "prompt": {
+            "title": "浣溪沙（一曲新词酒一杯）",
+            "author": "【宋】晏殊",
+            "lines": [
+              "一曲新词酒一杯，去年天气旧亭台。",
+              "夕阳西下几时回！",
+              "无可奈何花落去，似曾相识燕归来。",
+              "小园香径独徘徊。"
+            ],
+            "meta": "统编八上 · 第六单元 · 课外古诗词诵读（下） · P163"
+          },
+          "answer": {
+            "keywordNote": ""
+          }
+        },
+        {
+          "id": "cd_cn8a_p_24_author",
+          "itemId": "it_cn8a_p_24_author",
+          "nodeId": "nd_poem8a_10",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "浣溪沙·作者",
+          "sortOrder": 65,
+          "prompt": {
+            "question": "《浣溪沙（一曲新词酒一杯）》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 课外古诗词诵读（下） · P163"
+          },
+          "answer": {
+            "answer": "【宋】晏殊",
+            "detail": "晏殊（991年—1055年），字同叔，抚州临川人，北宋政治家、文学家，官至宰相，词擅小令，风格含蓄婉丽，与其子晏几道并称\"二晏\"。\n创作背景：此词作于宴饮之后，由眼前景物引发对时光流逝与人事变迁的感慨。\n作品价值：\"无可奈何花落去，似曾相识燕归来\"对仗工巧，情致缠绵：惋惜与欣慰交织，寓含\"消逝与重现并存\"的人生哲理，是千古传诵的名句。全词语淡情浓，余味悠长。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_25_c1",
+          "itemId": "it_cn8a_p_25_c1",
+          "nodeId": "nd_poem8a_10",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "采桑子（轻舟短棹西湖好）",
+          "sortOrder": 66,
+          "prompt": {
+            "title": "采桑子（轻舟短棹西湖好）",
+            "author": "【宋】欧阳修",
+            "lines": [
+              "轻舟短棹西湖好，绿水逶迤，芳草长堤。",
+              "隐隐笙歌处处随。",
+              "无风水面琉璃滑，不觉船移，微动涟漪。",
+              "惊起沙禽掠岸飞。"
+            ],
+            "meta": "统编八上 · 第六单元 · 课外古诗词诵读（下） · P163"
+          },
+          "answer": {
+            "keywordNote": "【棹】桨。 【琉璃】一种光滑细腻的釉料，多覆在盆、缸、砖瓦的外层。这里喻指水面平静澄碧。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_25_author",
+          "itemId": "it_cn8a_p_25_author",
+          "nodeId": "nd_poem8a_10",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "采桑子·作者",
+          "sortOrder": 67,
+          "prompt": {
+            "question": "《采桑子（轻舟短棹西湖好）》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 课外古诗词诵读（下） · P163"
+          },
+          "answer": {
+            "answer": "【宋】欧阳修",
+            "detail": "欧阳修（1007年—1072年），字永叔，号醉翁，晚年号六一居士，北宋文学家，\"唐宋八大家\"之一，北宋古文运动领袖。\n创作背景：欧阳修晚年退居颍州，作《采桑子》十首歌咏颍州西湖，此为第一首。\n作品价值：全词以轻舟行进为线索，写春日西湖的淡远春景：水面如琉璃般平滑，船移不觉，静中有动。语言清丽，节奏轻快，表现了词人寄情山水的恬淡心境。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_26_c1",
+          "itemId": "it_cn8a_p_26_c1",
+          "nodeId": "nd_poem8a_10",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "相见欢（金陵城上西楼）",
+          "sortOrder": 68,
+          "prompt": {
+            "title": "相见欢（金陵城上西楼）",
+            "author": "【宋】朱敦儒",
+            "lines": [
+              "金陵城上西楼，倚清秋。",
+              "万里夕阳垂地大江流。",
+              "中原乱，簪缨散，几时收？",
+              "试倩悲风吹泪过扬州。"
+            ],
+            "meta": "统编八上 · 第六单元 · 课外古诗词诵读（下） · P163"
+          },
+          "answer": {
+            "keywordNote": "【金陵】古城名，即今江苏南京。 【簪缨】代指达官显贵。簪，帽饰。 【倩】请。 【扬州】今属江苏。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_26_author",
+          "itemId": "it_cn8a_p_26_author",
+          "nodeId": "nd_poem8a_10",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "相见欢·作者",
+          "sortOrder": 69,
+          "prompt": {
+            "question": "《相见欢（金陵城上西楼）》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 课外古诗词诵读（下） · P163"
+          },
+          "answer": {
+            "answer": "【宋】朱敦儒",
+            "detail": "朱敦儒（1081年—1159年），字希真，号岩壑，洛阳人，宋代词人，南渡后词多感怀家国之作。\n创作背景：靖康之变后，词人南渡登金陵城楼，北望中原而作此词。\n作品价值：上片以万里夕阳、大江东流烘托苍凉沉郁之境；下片\"中原乱，簪缨散，几时收\"三字一顿，痛切直截。结句托悲风吹泪过扬州，把亡国之痛化为奇想，沉痛而悲壮。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_27_c1",
+          "itemId": "it_cn8a_p_27_c1",
+          "nodeId": "nd_poem8a_10",
+          "templateType": "poem",
+          "cardType": "default",
+          "businessKey": "如梦令（常记溪亭日暮）",
+          "sortOrder": 70,
+          "prompt": {
+            "title": "如梦令（常记溪亭日暮）",
+            "author": "【宋】李清照",
+            "lines": [
+              "常记溪亭日暮，沉醉不知归路。",
+              "兴尽晚回舟，误入藕花深处。",
+              "争渡，争渡，惊起一滩鸥鹭。"
+            ],
+            "meta": "统编八上 · 第六单元 · 课外古诗词诵读（下） · P163"
+          },
+          "answer": {
+            "keywordNote": "【溪亭】溪边的亭子。 【藕花】荷花。 【争渡】奋力把船划出去。"
+          }
+        },
+        {
+          "id": "cd_cn8a_p_27_author",
+          "itemId": "it_cn8a_p_27_author",
+          "nodeId": "nd_poem8a_10",
+          "templateType": "qa",
+          "cardType": "default",
+          "businessKey": "如梦令·作者",
+          "sortOrder": 71,
+          "prompt": {
+            "question": "《如梦令（常记溪亭日暮）》的朝代与作者是？",
+            "hint": "回忆朝代、作者及文学常识",
+            "meta": "统编八上 · 文学常识 · 课外古诗词诵读（下） · P163"
+          },
+          "answer": {
+            "answer": "【宋】李清照",
+            "detail": "李清照（1084年—约1155年），号易安居士，宋代女词人，婉约词派代表。\n创作背景：此词是词人早年之作，回忆少女时代一次郊游尽兴而归的情景。\n作品价值：全词仅三十三字，却有时间、地点、事件、情态、声色俱全的一个小场景，天真烂漫，生机盎然。两个\"争渡\"叠用，把慌乱有趣的瞬间写活了，是易安早期清新词风的代表。"
+          }
+        }
+      ]
+    }
+  ]
+}

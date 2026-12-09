@@ -1,0 +1,100 @@
+{
+  "textbookId": "pep-chinese-grade8a",
+  "title": "义务教育教科书·语文 八年级上册（统编版）",
+  "publisher": "人民教育出版社",
+  "stage": "junior",
+  "grade": "八年级上",
+  "subject": "chinese",
+  "sourcePdf": "sources/books/China-Textbook-New/初中/语文/统编版/语文八年级上册·统编版.pdf",
+  "referenceText": "sources/reference/textbooks/pep-chinese-grade8a-pages.json",
+  "units": [
+    {
+      "unitNumber": 1,
+      "title": "第一单元",
+      "theme": "活动·探究（新闻）",
+      "textbookPage": 1,
+      "entries": [
+        { "lessonNumber": 1, "title": "消息二则", "subtitles": ["我三十万大军胜利南渡长江", "人民解放军百万大军横渡长江"], "author": "毛泽东", "type": "modern", "isSelfStudy": false, "textbookPage": 3, "duduxiePage": 5, "pdfPages": [10, 11, 12] },
+        { "lessonNumber": 2, "title": "中国人首次进入自己的空间站", "author": "余建斌、吴月辉、刘诗瑶", "type": "modern", "isSelfStudy": false, "textbookPage": 6, "duduxiePage": 7, "pdfPages": [13, 14] },
+        { "lessonNumber": 3, "title": "首届诺贝尔奖颁发", "author": "路透社", "type": "modern", "isSelfStudy": false, "textbookPage": 8, "duduxiePage": 9, "pdfPages": [15, 16] },
+        { "lessonNumber": 4, "title": "“飞天”凌空——跳水姑娘吕伟夺魁记", "shortTitle": "“飞天”凌空", "author": "夏浩然、樊云芳", "type": "modern", "isSelfStudy": false, "textbookPage": 10, "duduxiePage": 11, "pdfPages": [17, 18] },
+        { "lessonNumber": 5, "title": "一着惊海天——目击我国航母舰载战斗机首架次成功着舰", "shortTitle": "一着惊海天", "author": "蔡年迟、蒲海洋", "type": "modern", "isSelfStudy": false, "textbookPage": 12, "duduxiePage": 14, "pdfPages": [19, 20, 21] },
+        { "lessonNumber": 6, "title": "国行公祭，为佑世界和平", "shortTitle": "国行公祭", "author": "钟声", "type": "modern", "isSelfStudy": false, "textbookPage": 15, "duduxiePage": 16, "pdfPages": [22, 23] }
+      ]
+    },
+    {
+      "unitNumber": 2,
+      "title": "第二单元",
+      "theme": "阅读（传记与回忆性散文）",
+      "textbookPage": 23,
+      "entries": [
+        { "lessonNumber": 7, "title": "藤野先生", "author": "鲁迅", "type": "modern", "isSelfStudy": false, "textbookPage": 24, "duduxiePage": 31, "pdfPages": [31, 32, 33, 34, 35, 36, 37, 38] },
+        { "lessonNumber": 8, "title": "回忆鲁迅先生（节选）", "shortTitle": "回忆鲁迅先生", "author": "萧红", "type": "modern", "isSelfStudy": false, "textbookPage": 32, "duduxiePage": 39, "pdfPages": [39, 40, 41, 42, 43, 44, 45, 46] },
+        { "lessonNumber": 9, "title": "天上有颗“南仁东星”", "author": "王宏甲", "type": "modern", "isSelfStudy": true, "textbookPage": 40, "duduxiePage": 47, "pdfPages": [47, 48, 49, 50, 51, 52, 53, 54] },
+        { "lessonNumber": 10, "title": "美丽的颜色", "author": "艾芙·居里", "type": "modern", "isSelfStudy": true, "textbookPage": 48, "duduxiePage": 52, "pdfPages": [55, 56, 57, 58, 59] }
+      ],
+      "wholeBookReading": { "title": "《红星照耀中国》", "textbookPage": 57 }
+    },
+    {
+      "unitNumber": 3,
+      "title": "第三单元",
+      "theme": "阅读（山水诗文）",
+      "textbookPage": 61,
+      "entries": [
+        { "lessonNumber": 11, "title": "三峡", "author": "郦道元", "type": "classical_prose", "isSelfStudy": false, "requiredRecitation": true, "textbookPage": 62, "pdfPages": [69, 70] },
+        { "lessonNumber": 12, "title": "短文二篇", "subtitles": ["答谢中书书", "记承天寺夜游"], "author": "陶弘景 / 苏轼", "type": "classical_prose", "isSelfStudy": false, "requiredRecitation": true, "textbookPage": 64, "pdfPages": [71, 72, 73] },
+        { "lessonNumber": 13, "title": "与朱元思书", "author": "吴均", "type": "classical_prose", "isSelfStudy": true, "requiredRecitation": true, "textbookPage": 67, "pdfPages": [74, 75] },
+        { "lessonNumber": 14, "title": "唐诗五首", "subtitles": ["野望", "黄鹤楼", "使至塞上", "渡荆门送别", "钱塘湖春行"], "author": "王绩 / 崔颢 / 王维 / 李白 / 白居易", "type": "classical_poem", "isSelfStudy": false, "requiredRecitation": true, "textbookPage": 69, "pdfPages": [76, 77, 78, 79] }
+      ],
+      "extraPoems": {
+        "title": "课外古诗词诵读（上）",
+        "textbookPage": 81,
+        "pdfPages": [88, 89],
+        "pieces": ["庭中有奇树", "龟虽寿", "赠从弟（其二）", "梁甫行"]
+      }
+    },
+    {
+      "unitNumber": 4,
+      "title": "第四单元",
+      "theme": "阅读（散文）",
+      "textbookPage": 83,
+      "entries": [
+        { "lessonNumber": 15, "title": "背影", "author": "朱自清", "type": "modern", "isSelfStudy": false, "textbookPage": 84, "duduxiePage": 87, "pdfPages": [91, 92, 93, 94] },
+        { "lessonNumber": 16, "title": "白杨礼赞", "author": "茅盾", "type": "modern", "isSelfStudy": false, "textbookPage": 88, "duduxiePage": 91, "pdfPages": [95, 96, 97, 98] },
+        { "lessonNumber": 17, "title": "散文二篇", "subtitles": ["永久的生命", "我为什么而活着"], "author": "严文井 / 罗素", "type": "modern", "isSelfStudy": true, "textbookPage": 92, "duduxiePage": 95, "pdfPages": [99, 100, 101, 102] },
+        { "lessonNumber": 18, "title": "昆明的雨", "author": "汪曾祺", "type": "modern", "isSelfStudy": true, "textbookPage": 96, "duduxiePage": 100, "pdfPages": [103, 104, 105, 106, 107] }
+      ],
+      "wholeBookReading": { "title": "《红岩》", "textbookPage": 106 }
+    },
+    {
+      "unitNumber": 5,
+      "title": "第五单元",
+      "theme": "阅读（说明文）",
+      "textbookPage": 107,
+      "entries": [
+        { "lessonNumber": 19, "title": "中国石拱桥", "author": "茅以昇", "type": "modern", "isSelfStudy": false, "textbookPage": 108, "duduxiePage": 112, "pdfPages": [115, 116, 117, 118, 119] },
+        { "lessonNumber": 20, "title": "苏州园林", "author": "叶圣陶", "type": "modern", "isSelfStudy": false, "textbookPage": 113, "duduxiePage": 116, "pdfPages": [120, 121, 122, 123] },
+        { "lessonNumber": 21, "title": "人民英雄永垂不朽——瞻仰首都人民英雄纪念碑", "shortTitle": "人民英雄永垂不朽", "author": "周定舫", "type": "modern", "isSelfStudy": true, "textbookPage": 117, "duduxiePage": 124, "pdfPages": [124, 125, 126, 127, 128, 129, 130, 131] },
+        { "lessonNumber": 22, "title": "梦回繁华", "author": "毛宁", "type": "modern", "isSelfStudy": true, "textbookPage": 125, "duduxiePage": 128, "pdfPages": [132, 133, 134, 135] }
+      ]
+    },
+    {
+      "unitNumber": 6,
+      "title": "第六单元",
+      "theme": "阅读（先秦与两汉古诗文）",
+      "textbookPage": 143,
+      "entries": [
+        { "lessonNumber": 23, "title": "《孟子》三章", "subtitles": ["得道多助，失道寡助", "富贵不能淫", "生于忧患，死于安乐"], "author": "孟子", "type": "classical_prose", "isSelfStudy": false, "requiredRecitation": true, "textbookPage": 144, "pdfPages": [151, 152, 153, 154] },
+        { "lessonNumber": 24, "title": "愚公移山", "author": "《列子》", "type": "classical_prose", "isSelfStudy": false, "requiredRecitation": true, "textbookPage": 148, "pdfPages": [155, 156, 157] },
+        { "lessonNumber": 25, "title": "周亚夫军细柳", "author": "司马迁", "type": "classical_prose", "isSelfStudy": true, "requiredRecitation": false, "textbookPage": 151, "pdfPages": [158, 159, 160] },
+        { "lessonNumber": 26, "title": "诗词五首", "subtitles": ["饮酒（其五）", "春望", "雁门太守行", "赤壁", "渔家傲（天接云涛连晓雾）"], "author": "陶渊明 / 杜甫 / 李贺 / 杜牧 / 李清照", "type": "classical_poem", "isSelfStudy": false, "requiredRecitation": true, "textbookPage": 154, "pdfPages": [161, 162, 163, 164] }
+      ],
+      "extraPoems": {
+        "title": "课外古诗词诵读（下）",
+        "textbookPage": 163,
+        "pdfPages": [170, 171],
+        "pieces": ["浣溪沙（一曲新词酒一杯）", "采桑子（轻舟短棹西湖好）", "相见欢（金陵城上西楼）", "如梦令（常记溪亭日暮）"]
+      }
+    }
+  ]
+}
