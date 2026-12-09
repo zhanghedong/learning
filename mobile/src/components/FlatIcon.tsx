@@ -4,20 +4,27 @@ import {
   ArrowDown,
   Award,
   BookOpen,
+  CalendarDays,
   Camera,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   Flag,
   Gift,
   Image as ImageIcon,
+  MessageCircle,
   Moon,
   NotebookPen,
+  Pencil,
+  Pin,
+  PinOff,
   Play,
   Plus,
   RefreshCw,
+  Search,
   Send,
   SlidersHorizontal,
   Sparkles,
@@ -35,6 +42,8 @@ import { colors } from '../theme/tokens';
 
 export type FlatIconName =
   | 'sun'
+  | 'calendarDays'
+  | 'messageCircle'
   | 'book'
   | 'user'
   | 'play'
@@ -63,7 +72,12 @@ export type FlatIconName =
   | 'thumbsDown'
   | 'trash'
   | 'menu'
-  | 'arrowDown';
+  | 'arrowDown'
+  | 'pin'
+  | 'pinOff'
+  | 'pencil'
+  | 'copy'
+  | 'search';
 
 interface FlatIconProps {
   name: FlatIconName;
@@ -85,6 +99,10 @@ export function FlatIcon({
   switch (name) {
     case 'sun':
       return <Sun size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'calendarDays':
+      return <CalendarDays size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'messageCircle':
+      return <MessageCircle size={size} color={color} strokeWidth={strokeWidth} />;
     case 'moon':
       return <Moon size={size} color={color} strokeWidth={strokeWidth} />;
     case 'book':
@@ -143,5 +161,15 @@ export function FlatIcon({
       return <AlignLeft size={size} color={color} strokeWidth={strokeWidth} />;
     case 'arrowDown':
       return <ArrowDown size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'pin':
+      return <Pin size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'pinOff':
+      return <PinOff size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'pencil':
+      return <Pencil size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'copy':
+      return <Copy size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'search':
+      return <Search size={size} color={color} strokeWidth={strokeWidth} />;
   }
 }

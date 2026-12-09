@@ -30,7 +30,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   fetchLearningCatalog,
   fetchLearningContent,
@@ -187,8 +187,8 @@ const STARTER_CARDS: LocalCard[] = [
 
 type NavTab = 'today' | 'tutor' | 'profile';
 const NAV_ITEMS: FloatingNavItem<NavTab>[] = [
-  { key: 'today', label: '今日', icon: 'sun' },
-  { key: 'tutor', label: '答疑', icon: 'sparkles' },
+  { key: 'today', label: '今日', icon: 'calendarDays' },
+  { key: 'tutor', label: '答疑', icon: 'messageCircle' },
   { key: 'profile', label: '我的', icon: 'user' },
 ];
 
@@ -203,6 +203,25 @@ export default function TodayScreen() {
   const [tab, setTab] = useState<MainTab>('today');
   const [tutorKeyboardOpen, setTutorKeyboardOpen] = useState(false);
   const [tutorDrawerActive, setTutorDrawerActive] = useState(false);
+  // Keep the tutor tab mounted after first visit so chat list / WebViews never reload on tab switch.
+  const tutorEverOpenedRef = useRef(false);
+  if (tab === 'tutor') tutorEverOpenedRef.current = true;
+  const safeTopInset = useSafeAreaInsets().top;
+  const tutorDrawerProgress = useSharedValue(0);
+  const tutorDrawerWidth = Math.min(310, Math.round(width * 0.82));
+  const tutorNavAnimStyle = useAnimatedStyle(() => {
+    const p = tutorDrawerProgress.get();
+    return {
+      opacity: Math.max(0, 1 - p * 1.15),
+      transform: [{ translateX: p * tutorDrawerWidth }],
+    };
+  });
+  useEffect(() => {
+    if (tab !== 'tutor') {
+      tutorDrawerProgress.set(0);
+      setTutorDrawerActive(false);
+    }
+  }, [tab, tutorDrawerProgress]);
   const { themeMode, theme, toggleTheme } = useTheme();
   const [addBookDrawerOpen, setAddBookDrawerOpen] = useState(false);
   const handleCloseAddBookDrawer = useCallback(() => setAddBookDrawerOpen(false), []);
@@ -1864,17 +1883,30 @@ export default function TodayScreen() {
           />
         )}
 
-        <View style={{ flex: 1, zIndex: tab === 'tutor' && tutorDrawerActive ? 100 : undefined }}>
-          {tab === 'tutor' ? (
-            <AiTutorTab
-              theme={theme}
-              isPhone={isPhone}
-              isLandscapePad={isLandscapePad}
-              onOpenAccount={() => setTab('profile')}
-              onKeyboardVisibilityChange={setTutorKeyboardOpen}
-              onDrawerActiveChange={setTutorDrawerActive}
-            />
-          ) : tab === 'library' ? (
+        <View style={{ flex: 1, zIndex: tab === 'tutor' && isLandscapePad && tutorDrawerActive ? 100 : undefined }}>
+          {tutorEverOpenedRef.current ? (
+            <View
+              pointerEvents={tab === 'tutor' ? 'auto' : 'none'}
+              style={[
+                StyleSheet.absoluteFill,
+                // While hidden the SafeAreaView adds a top inset; extend upward so the layout
+                // stays identical to the full-bleed tutor layout (no relayout on switch).
+                tab !== 'tutor' && { top: -safeTopInset, opacity: 0 },
+              ]}
+            >
+              <AiTutorTab
+                active={tab === 'tutor'}
+                theme={theme}
+                isPhone={isPhone}
+                isLandscapePad={isLandscapePad}
+                onOpenAccount={() => setTab('profile')}
+                onKeyboardVisibilityChange={setTutorKeyboardOpen}
+                onDrawerActiveChange={setTutorDrawerActive}
+                drawerProgress={tutorDrawerProgress}
+              />
+            </View>
+          ) : null}
+          {tab === 'tutor' ? null : tab === 'library' ? (
             <>
               {/* Fixed top bar: Back to Profile + '+ 添加教材' */}
               <View
@@ -2716,14 +2748,19 @@ export default function TodayScreen() {
         </View>
 
         {!isLandscapePad && !(tab === 'tutor' && tutorKeyboardOpen) && (
-          <FloatingNav
-            items={NAV_ITEMS}
-            activeKey={tab === 'library' ? 'profile' : tab}
-            onSelect={handleTabSelect}
-            orientation="horizontal"
-            theme={theme}
-            compact={isPhone}
-          />
+          <Animated.View
+            pointerEvents={tab === 'tutor' && tutorDrawerActive ? 'none' : 'box-none'}
+            style={[StyleSheet.absoluteFill, { zIndex: 20 }, tutorNavAnimStyle]}
+          >
+            <FloatingNav
+              items={NAV_ITEMS}
+              activeKey={tab === 'library' ? 'profile' : tab}
+              onSelect={handleTabSelect}
+              orientation="horizontal"
+              theme={theme}
+              compact={isPhone}
+            />
+          </Animated.View>
         )}
       </View>
 

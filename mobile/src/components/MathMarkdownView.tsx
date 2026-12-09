@@ -14,7 +14,7 @@ interface MathMarkdownViewProps {
   streaming?: boolean;
 }
 
-const RICH_MARKER_RE = /(\$\$|\\\[|\\\(|(?<!\\)\$[^$\n]+?\$|\*\*|```|`[^`]+`|^#{1,3}\s|^[-*+]\s|^\d+\.\s|^>\s|^\|.+\|)/m;
+const RICH_MARKER_RE = /(\$\$|\\\[|\\\(|(?<!\\)\$[^$\n]+?\$|\*\*|```|^ {0,3}~{3,}|`[^`]+`|^#{1,3}\s|^[-*+]\s|^\d+\.\s|^>\s|^\|.+\||^\s*(?:<\?xml[^\n]*\?>\s*)?<svg(?=[\s>/]|$))/im;
 
 export function needsRichMathRendering(text: string): boolean {
   if (!text) return false;
@@ -33,8 +33,8 @@ ${KATEX_CSS}
   --fg: ${theme.textPrimary};
   --muted: ${theme.textSecondary};
   --accent: ${theme.subjectChinese};
-  --code-bg: ${theme.bgInset};
-  --border: ${theme.borderStrong};
+  --code-bg: ${theme.bgSurface};
+  --border: ${theme.border};
 }
 * { box-sizing: border-box; }
 html, body {
@@ -43,8 +43,8 @@ html, body {
   background: transparent;
   color: var(--fg);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
-  font-size: 15px;
-  line-height: 1.65;
+  font-size: 15.5px;
+  line-height: 1.72;
   word-break: break-word;
   overflow-x: hidden;
   -webkit-text-size-adjust: 100%;
@@ -54,41 +54,44 @@ html, body {
 }
 #root > :first-child { margin-top: 0; }
 #root > :last-child { margin-bottom: 0; }
-p { margin: 0 0 8px 0; }
+p { margin: 0 0 10px 0; }
 h1, h2, h3 {
-  margin: 12px 0 6px 0;
+  margin: 14px 0 6px 0;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.4;
 }
-h1 { font-size: 17px; }
-h2 { font-size: 16px; }
-h3 { font-size: 15px; }
-ul, ol { margin: 4px 0 8px 0; padding-left: 20px; }
-li { margin: 3px 0; }
+h1 { font-size: 17.5px; }
+h2 { font-size: 16.5px; }
+h3 { font-size: 15.5px; }
+ul, ol { margin: 4px 0 10px 0; padding-left: 20px; }
+li { margin: 4px 0; }
 blockquote {
-  margin: 6px 0;
-  padding: 4px 10px;
+  margin: 8px 0;
+  padding: 6px 12px;
   border-left: 3px solid var(--accent);
   color: var(--muted);
   background: var(--code-bg);
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 8px 8px 0;
 }
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
+  font-size: 13.5px;
   background: var(--code-bg);
+  border: 1px solid var(--border);
   padding: 1px 5px;
   border-radius: 5px;
 }
 pre {
-  margin: 6px 0;
+  margin: 8px 0;
   padding: 10px 12px;
   background: var(--code-bg);
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   overflow-x: auto;
 }
 pre code {
   background: transparent;
+  border: none;
   padding: 0;
 }
 table {
@@ -123,10 +126,11 @@ th {
   border: 1px solid var(--border);
   overflow: hidden;
 }
-.svg-figure svg {
+.svg-figure img {
   width: 100%;
   height: auto;
   max-height: 360px;
+  object-fit: contain;
   display: block;
   margin: 0 auto;
 }
@@ -215,18 +219,21 @@ th {
     return s;
   }
 
-  function sanitizeSvg(raw) {
-    var s = raw.trim();
-    // Strip dangerous tags/attributes while preserving SMIL animations (<animate>, <animateTransform>, <animateMotion>) and <style> @keyframes.
-    s = s.replace(new RegExp('<scr' + 'ipt[\\\\s\\\\S]*?<\\\\/scr' + 'ipt>', 'gi'), '');
-    s = s.replace(new RegExp('<foreignObject[\\\\s\\\\S]*?<\\\\/foreignObject>', 'gi'), '');
-    s = s.replace(new RegExp('<iframe[\\\\s\\\\S]*?<\\\\/iframe>', 'gi'), '');
-    s = s.replace(/\\son[a-z]+\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)/gi, '');
-    s = s.replace(/javascript:/gi, '');
-    if (!/^<svg[\\s>]/i.test(s)) {
+  function renderSvg(raw) {
+    var source = raw.trim();
+    var namespace = 'http://www.w3.org/2000/svg';
+    var doc = new DOMParser().parseFromString(source, 'image/svg+xml');
+    var svg = doc.documentElement;
+    if (svg.localName !== 'svg' || (svg.namespaceURI && svg.namespaceURI !== namespace) ||
+        doc.doctype || doc.getElementsByTagName('parsererror').length) {
       return '<pre><code>' + escHtml(raw) + '</code></pre>';
     }
-    return '<div class="svg-figure">' + s + '</div>';
+    if (!svg.namespaceURI) {
+      source = source.replace(/<svg(?=[\\s>/])/, '<svg xmlns="' + namespace + '"');
+    }
+    // The browser processes SVG in image mode, which disables scripts and external resources.
+    var encoded = encodeURIComponent(source).replace(/'/g, '%27');
+    return '<div class="svg-figure"><img alt="答疑示意图" src="data:image/svg+xml,' + encoded + '"></div>';
   }
 
   function renderMarkdown(md, streaming) {
@@ -241,19 +248,20 @@ th {
       return '\\n@@BLK' + idx + '@@\\n';
     }
 
-    text = text.replace(/\`\`\`([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)\`\`\`/g, function(_, lang, code) {
-      var l = (lang || '').toLowerCase();
-      if (l === 'svg' || l === 'xml-svg') {
-        return stashBlock(sanitizeSvg(code));
+    text = text.replace(/^ {0,3}(\`{3,}|~{3,})[ \\t]*([^\\n]*)\\n([\\s\\S]*?)(?:^ {0,3}(\\1)[ \\t]*(?=\\n|$)|(?![\\s\\S]))|^[ \\t]*((?:<\\?xml[^\\n]*\\?>\\s*)?<svg(?=[\\s>/]|$)(?:[^>]*?\\/>|[\\s\\S]*?(?:<\\/svg\\s*>|(?![\\s\\S]))))/gim, function(_, fence, info, code, closed, rawSvg) {
+      if (rawSvg !== undefined) {
+        return stashBlock(streaming && !/(?:<\\/svg\\s*>|^\\s*(?:<\\?xml[^\\n]*\\?>\\s*)?<svg[^>]*\\/>)$/i.test(rawSvg)
+          ? '<div class="svg-pending">正在绘制示意图…</div>' : renderSvg(rawSvg));
+      }
+      var language = info.trim().split(/\\s+/)[0].toLowerCase();
+      var isSvg = language === 'svg' || language === 'xml-svg' ||
+        ((!language || language === 'xml' || language === 'html') && /^\\s*(?:<\\?xml[^\\n]*\\?>\\s*)?<svg(?=[\\s>/]|$)/i.test(code));
+      if (isSvg) {
+        return stashBlock(streaming && !closed
+          ? '<div class="svg-pending">正在绘制示意图…</div>' : renderSvg(code));
       }
       return stashBlock('<pre><code>' + escHtml(code.replace(/\\n$/, '')) + '</code></pre>');
     });
-    // While streaming an unclosed \`\`\`svg block, show a clean placeholder instead of flashing raw XML tags.
-    if (streaming) {
-      text = text.replace(/\`\`\`svg\\n[\\s\\S]*$/i, function() {
-        return stashBlock('<div class="svg-pending">正在绘制动态示意图…</div>');
-      });
-    }
     text = text.replace(/\\$\\$([\\s\\S]+?)\\$\\$/g, function(_, tex) {
       return stashBlock(renderMath(tex, true));
     });
@@ -400,7 +408,7 @@ export function MathMarkdownView({ content, theme, streaming = false }: MathMark
 
   const shellHtml = useMemo(
     () => buildHtmlShell(theme),
-    [theme.textPrimary, theme.textSecondary, theme.subjectChinese, theme.bgInset, theme.borderStrong],
+    [theme.textPrimary, theme.textSecondary, theme.subjectChinese, theme.bgSurface, theme.border],
   );
 
   useEffect(() => {
@@ -449,8 +457,8 @@ export function MathMarkdownView({ content, theme, streaming = false }: MathMark
 
 const styles = StyleSheet.create({
   plainText: {
-    fontSize: 15,
-    lineHeight: 24,
+    fontSize: 15.5,
+    lineHeight: 26,
   },
   webview: {
     flex: 1,

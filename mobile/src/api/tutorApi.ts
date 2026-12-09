@@ -13,6 +13,9 @@ export interface TutorSessionItem {
   id: string;
   title: string;
   mode: TutorMode;
+  pinned?: boolean;
+  pinnedAt?: number;
+  preview?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -28,6 +31,9 @@ export interface TutorMessageItem {
   mode: TutorMode;
   engineUsed: string;
   status: 'streaming' | 'completed' | 'cancelled' | 'failed';
+  /** Local request state for recovering a failed turn. */
+  replyToId?: string;
+  failureMessage?: string;
   feedback: -1 | 0 | 1;
   createdAt: number;
 }
@@ -99,8 +105,14 @@ export async function fetchTutorStatus(base: string, token: string): Promise<Tut
   return request<TutorStatusResponse>(base, '/ai/status', undefined, token);
 }
 
-export async function fetchTutorSessions(base: string, token: string): Promise<TutorSessionItem[]> {
-  const res = await request<{ sessions: TutorSessionItem[] }>(base, '/ai/sessions', undefined, token);
+export async function fetchTutorSessions(
+  base: string,
+  token: string,
+  query?: string,
+): Promise<TutorSessionItem[]> {
+  const q = query?.trim();
+  const path = q ? `/ai/sessions?q=${encodeURIComponent(q)}` : '/ai/sessions';
+  const res = await request<{ sessions: TutorSessionItem[] }>(base, path, undefined, token);
   return res.sessions ?? [];
 }
 
@@ -116,6 +128,22 @@ export async function fetchTutorMessages(
     token,
   );
   return res.messages ?? [];
+}
+
+export async function updateTutorSession(
+  base: string,
+  token: string,
+  sessionId: string,
+  patch: { title?: string; pinned?: boolean },
+): Promise<TutorSessionItem> {
+  const res = await request<{ session: TutorSessionItem }>(
+    base,
+    `/ai/sessions/${encodeURIComponent(sessionId)}`,
+    patch,
+    token,
+    { method: 'PATCH' },
+  );
+  return res.session;
 }
 
 export async function deleteTutorSession(base: string, token: string, sessionId: string): Promise<void> {

@@ -17,7 +17,7 @@ export function normalizeServer(value: string): string {
   return url.origin;
 }
 
-export async function request<T>(base: string, path: string, body?: unknown, token?: string, options?: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; signal?: AbortSignal }): Promise<T> {
+export async function request<T>(base: string, path: string, body?: unknown, token?: string, options?: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; signal?: AbortSignal }): Promise<T> {
   const origin = normalizeServer(base);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20_000);
