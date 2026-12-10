@@ -482,7 +482,7 @@ export function AiTutorTab({
   const bottomDockReserve = isLandscapePad
     ? Math.max(12, insets.bottom)
     : Platform.OS === 'android'
-      ? insets.bottom + (isPhone ? 78 : 96)
+      ? insets.bottom + (isPhone ? 92 : 96)
       : Math.max(76, insets.bottom + (isPhone ? 58 : 74));
 
   // Track software keyboard height reliably on both iOS and Android, animating composer lift smoothly on UI thread.
