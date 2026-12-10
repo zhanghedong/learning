@@ -32,7 +32,9 @@ import Animated, {
   type SharedValue,
   useAnimatedReaction,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
+  withRepeat,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -169,6 +171,53 @@ function tutorFailureMessage(code: string): string {
     case 'SESSION_NOT_FOUND': return '这段对话已不可用，可以在新对话里继续提问。';
     default: return '这次解答没有完成，可以稍后重新发送。';
   }
+}
+
+function TutorThinkingIndicator({ label, theme, active }: { label: string; theme: ThemeColors; active: boolean }) {
+  const reduceMotion = useReducedMotion();
+  const pulse = useSharedValue(0);
+
+  useEffect(() => {
+    if (!active || reduceMotion) return;
+    pulse.set(withRepeat(
+      withTiming(1, {
+        duration: 1400,
+        easing: Easing.bezier(0.77, 0, 0.175, 1),
+        reduceMotion: ReduceMotion.System,
+      }),
+      -1,
+      true,
+      undefined,
+      ReduceMotion.System,
+    ));
+    return () => {
+      cancelAnimation(pulse);
+      pulse.set(0);
+    };
+  }, [active, pulse, reduceMotion]);
+
+  const tintStyle = useAnimatedStyle(() => ({
+    opacity: reduceMotion ? 0.55 : 0.15 + pulse.get() * 0.75,
+  }));
+  const iconStyle = useAnimatedStyle(() => ({
+    opacity: reduceMotion ? 1 : 0.65 + pulse.get() * 0.35,
+    transform: [{ scale: reduceMotion ? 1 : 0.94 + pulse.get() * 0.12 }],
+  }));
+
+  return (
+    <View style={[styles.thinkingRow, { backgroundColor: theme.bgSubtle }]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, styles.thinkingTint, { backgroundColor: theme.subjectChineseBg }, tintStyle]}
+      />
+      <Animated.View style={iconStyle}>
+        <FlatIcon name="sparkles" size={16} color={theme.subjectChinese} />
+      </Animated.View>
+      <Text accessibilityLiveRegion="polite" style={[styles.thinkingText, { color: theme.textSecondary }]}>
+        {label}
+      </Text>
+    </View>
+  );
 }
 
 export function AiTutorTab({
@@ -1527,16 +1576,11 @@ export function AiTutorTab({
                   {item.content ? (
                     <MathMarkdownView content={item.content} theme={theme} streaming={isStreamingThis} />
                   ) : isStreamingThis ? (
-                    <View style={[styles.thinkingRow, { backgroundColor: theme.bgSubtle }]}>
-                      <FlatIcon name="sparkles" size={16} color={theme.subjectChinese} />
-                      <Text accessibilityLiveRegion="polite" style={[styles.thinkingText, { color: theme.textSecondary }]}>
-                        {statusBanner || '正在准备解答…'}
-                      </Text>
-                    </View>
+                    <TutorThinkingIndicator label={statusBanner || '正在准备解答…'} theme={theme} active={active} />
                   ) : null}
 
-                  {isStreamingThis && item.content && statusBanner ? (
-                    <Text style={[styles.inlineStatus, { color: theme.textMuted }]}>{statusBanner}</Text>
+                  {isStreamingThis && item.content ? (
+                    <Text style={[styles.inlineStatus, { color: theme.textMuted }]}>{statusBanner || '正在生成…'}</Text>
                   ) : null}
 
                   {item.attachments.length > 0 ? (
@@ -2706,6 +2750,9 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+  },
+  thinkingTint: {
+    borderRadius: radii.md,
   },
   thinkingText: {
     flexShrink: 1,
