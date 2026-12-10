@@ -68,6 +68,7 @@ import { TutorImagePreview } from './TutorImagePreview';
 import { MathMarkdownView } from './MathMarkdownView';
 import { TactilePressable } from './TactilePressable';
 import { matchesTutorRequest } from './tutorChatFrame';
+import { TutorScrollFollow } from './tutorScrollFollow';
 
 interface AiTutorTabProps {
   theme: ThemeColors;
@@ -197,11 +198,11 @@ function TutorThinkingIndicator({ label, theme, active }: { label: string; theme
   }, [active, pulse, reduceMotion]);
 
   const tintStyle = useAnimatedStyle(() => ({
-    opacity: reduceMotion ? 0.55 : 0.15 + pulse.get() * 0.75,
+    opacity: reduceMotion ? 0.55 : 0.04 + pulse.get() * 0.96,
   }));
   const iconStyle = useAnimatedStyle(() => ({
-    opacity: reduceMotion ? 1 : 0.65 + pulse.get() * 0.35,
-    transform: [{ scale: reduceMotion ? 1 : 0.94 + pulse.get() * 0.12 }],
+    opacity: reduceMotion ? 1 : 0.55 + pulse.get() * 0.45,
+    transform: [{ scale: reduceMotion ? 1 : 0.92 + pulse.get() * 0.20 }],
   }));
 
   return (
@@ -218,6 +219,13 @@ function TutorThinkingIndicator({ label, theme, active }: { label: string; theme
       </Text>
     </View>
   );
+}
+
+function getTutorScrollPosition({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) {
+  return {
+    offset: nativeEvent.contentOffset.y,
+    bottomOffset: Math.max(0, nativeEvent.contentSize.height - nativeEvent.layoutMeasurement.height),
+  };
 }
 
 export function AiTutorTab({
@@ -301,12 +309,10 @@ export function AiTutorTab({
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sendAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<FlatList<TutorMessageItem>>(null);
-  const isNearBottomRef = useRef<boolean>(true);
+  const scrollFollowRef = useRef<TutorScrollFollow | null>(null);
+  const scrollFollow = scrollFollowRef.current ??= new TutorScrollFollow();
   const contentHeightRef = useRef<number>(0);
   const listHeightRef = useRef<number>(0);
-  const pinToBottomUntilRef = useRef<number>(
-    sameCachedUser && sessionMemoryCache.messages.length > 0 ? Date.now() + 800 : 0,
-  );
   const streamingMsgIdRef = useRef<string>('');
   const clientMsgIdRef = useRef('');
   const taskIdRef = useRef('');
@@ -477,8 +483,11 @@ export function AiTutorTab({
     sessionMemoryCache.messages = messages;
   }, [userId, sessionId, messages]);
 
-  const scrollToBottom = useCallback((animated = true) => {
+  const scrollToBottom = useCallback((animated = false) => {
+    if (!scrollFollow.shouldFollow) return;
     requestAnimationFrame(() => {
+      // A drag can begin after the layout callback queued this scroll.
+      if (!scrollFollow.shouldFollow) return;
       if (contentHeightRef.current > 0 && listHeightRef.current > 0) {
         const targetOffset = Math.max(0, contentHeightRef.current - listHeightRef.current);
         listRef.current?.scrollToOffset({ offset: targetOffset, animated });
@@ -486,7 +495,12 @@ export function AiTutorTab({
         listRef.current?.scrollToEnd({ animated });
       }
     });
-  }, []);
+  }, [scrollFollow]);
+
+  const resumeScrollFollow = useCallback(() => {
+    scrollFollow.reset();
+    setShowScrollToBottom(false);
+  }, [scrollFollow]);
 
   const clearSendAckTimer = useCallback(() => {
     if (sendAckTimerRef.current) {
@@ -556,7 +570,7 @@ export function AiTutorTab({
       setPlusMenuOpen(false);
       setModeMenuOpen(false);
       onKeyboardVisibilityChange?.(true);
-      setTimeout(() => scrollToBottom(true), 60);
+      setTimeout(() => scrollToBottom(), 60);
     });
     const hideSub = Keyboard.addListener(hideEvent, (e) => {
       const dur = Platform.OS === 'ios' ? Math.max(180, e.duration || 220) : 180;
@@ -674,16 +688,14 @@ export function AiTutorTab({
         setMessages(list);
         setErrorBanner('');
         setStatusBanner('');
-        isNearBottomRef.current = true;
-        pinToBottomUntilRef.current = Date.now() + 900;
-        setShowScrollToBottom(false);
-        setTimeout(() => scrollToBottom(false), 50);
-        setTimeout(() => scrollToBottom(false), 180);
+        resumeScrollFollow();
+        setTimeout(() => scrollToBottom(), 50);
+        setTimeout(() => scrollToBottom(), 180);
         // Give the list / math WebViews time to lay out and settle at the bottom, then fade in.
         const revealDelay = list.length > 0 ? 230 : 40;
         fadeTimerRef.current = setTimeout(() => {
           if (loadSeqRef.current !== seq) return;
-          scrollToBottom(false);
+          scrollToBottom();
           listTransition.set(
             withTiming(1, {
               duration: 280,
@@ -704,7 +716,7 @@ export function AiTutorTab({
         setErrorBanner(e instanceof Error ? e.message : '加载历史会话失败');
       }
     },
-    [base, token, sessions, searchResults, scrollToBottom, closeDrawer, listTransition],
+    [base, token, sessions, searchResults, resumeScrollFollow, scrollToBottom, closeDrawer, listTransition],
   );
 
   const startNewChat = useCallback(() => {
@@ -723,8 +735,7 @@ export function AiTutorTab({
     clearPendingStream();
     setComposerNotice('');
     setErrorBanner('');
-    isNearBottomRef.current = true;
-    setShowScrollToBottom(false);
+    resumeScrollFollow();
     closeDrawer();
     setPlusMenuOpen(false);
     setModeMenuOpen(false);
@@ -738,7 +749,7 @@ export function AiTutorTab({
         }),
       );
     }, 30);
-  }, [clearPendingStream, closeDrawer, listTransition]);
+  }, [clearPendingStream, closeDrawer, listTransition, resumeScrollFollow]);
 
   const selectMode = useCallback((nextMode: TutorMode) => {
     void Haptics.selectionAsync().catch(() => {});
@@ -834,7 +845,6 @@ export function AiTutorTab({
               setMessages((prev) =>
                 prev.map((m) => (m.id === targetId ? { ...m, content: m.content + delta } : m)),
               );
-              scrollToBottom(true);
             }
             break;
           }
@@ -946,7 +956,7 @@ export function AiTutorTab({
       wsRef.current?.close();
       wsRef.current = null;
     };
-  }, [base, token, refreshSessions, scrollToBottom, clearSendAckTimer, clearPendingStream, failPendingStream]);
+  }, [base, token, refreshSessions, clearSendAckTimer, clearPendingStream, failPendingStream]);
 
   const processAndUploadImage = useCallback(
     async (rawUri: string) => {
@@ -1095,11 +1105,7 @@ export function AiTutorTab({
       setErrorBanner('');
       setComposerNotice('');
       setStatusBanner('正在发送问题…');
-      isNearBottomRef.current = true;
-      pinToBottomUntilRef.current = Date.now() + 600;
-      setShowScrollToBottom(false);
       Keyboard.dismiss();
-      setTimeout(() => scrollToBottom(true), 60);
 
       try {
         ws.send(
@@ -1119,6 +1125,8 @@ export function AiTutorTab({
         return;
       }
 
+      resumeScrollFollow();
+      scrollToBottom();
       clearSendAckTimer();
       sendAckTimerRef.current = setTimeout(() => {
         if (streamingMsgIdRef.current === assistantPlaceholderId) {
@@ -1133,6 +1141,7 @@ export function AiTutorTab({
       mode,
       preferredEngine,
       sessionId,
+      resumeScrollFollow,
       scrollToBottom,
       clearSendAckTimer,
       failPendingStream,
@@ -1353,22 +1362,24 @@ export function AiTutorTab({
   );
 
   const handleListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-    contentHeightRef.current = contentSize.height;
-    listHeightRef.current = layoutMeasurement.height;
-    if (Date.now() < pinToBottomUntilRef.current) {
-      isNearBottomRef.current = true;
-      return;
-    }
-    const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
-    isNearBottomRef.current = distanceFromBottom < 90;
-    const showThreshold = Math.min(320, Math.max(200, layoutMeasurement.height * 0.42));
-    if (distanceFromBottom > showThreshold) {
-      setShowScrollToBottom((prev) => (prev ? prev : true));
-    } else if (distanceFromBottom < 110) {
-      setShowScrollToBottom((prev) => (prev ? false : prev));
-    }
-  }, []);
+    const wasPaused = scrollFollow.paused;
+    scrollFollow.scroll(getTutorScrollPosition(e));
+    if (wasPaused !== scrollFollow.paused) setShowScrollToBottom(scrollFollow.paused);
+  }, [scrollFollow]);
+
+  const handleListScrollEndDrag = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const wasFollowing = scrollFollow.shouldFollow;
+    scrollFollow.endDrag(getTutorScrollPosition(e));
+    setShowScrollToBottom(scrollFollow.paused);
+    if (!wasFollowing) scrollToBottom();
+  }, [scrollFollow, scrollToBottom]);
+
+  const handleListMomentumEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const wasFollowing = scrollFollow.shouldFollow;
+    scrollFollow.endMomentum(getTutorScrollPosition(e));
+    setShowScrollToBottom(scrollFollow.paused);
+    if (!wasFollowing) scrollToBottom();
+  }, [scrollFollow, scrollToBottom]);
 
   const handleDrawerDragStart = useCallback(
     (openingFromClosed: boolean) => {
@@ -1498,23 +1509,24 @@ export function AiTutorTab({
           keyboardShouldPersistTaps="handled"
           scrollEventThrottle={16}
           onScroll={handleListScroll}
+          // Android can cancel a fling on touch without emitting onMomentumScrollEnd.
+          onTouchStart={() => scrollFollow.interruptMomentum()}
           onLayout={(e) => {
             listHeightRef.current = e.nativeEvent.layout.height;
-            if (messages.length > 0 && (isNearBottomRef.current || Date.now() < pinToBottomUntilRef.current)) {
-              scrollToBottom(false);
-            }
+            if (messages.length > 0) scrollToBottom();
           }}
           onContentSizeChange={(_w, h) => {
             contentHeightRef.current = h;
-            if (messages.length > 0 && (isNearBottomRef.current || Date.now() < pinToBottomUntilRef.current)) {
-              scrollToBottom(Date.now() >= pinToBottomUntilRef.current);
-            }
+            if (messages.length > 0) scrollToBottom();
           }}
-          onScrollBeginDrag={() => {
-            pinToBottomUntilRef.current = 0;
+          onScrollBeginDrag={(e) => {
+            scrollFollow.beginDrag(getTutorScrollPosition(e));
             if (plusMenuOpen) setPlusMenuOpen(false);
             if (modeMenuOpen) setModeMenuOpen(false);
           }}
+          onScrollEndDrag={handleListScrollEndDrag}
+          onMomentumScrollBegin={() => scrollFollow.beginMomentum()}
+          onMomentumScrollEnd={handleListMomentumEnd}
           contentContainerStyle={[
             styles.listContent,
             {
@@ -1768,9 +1780,7 @@ export function AiTutorTab({
             accessibilityLabel="滚动到底部"
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              isNearBottomRef.current = true;
-              pinToBottomUntilRef.current = Date.now() + 450;
-              setShowScrollToBottom(false);
+              resumeScrollFollow();
               scrollToBottom(true);
             }}
             style={[

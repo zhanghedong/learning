@@ -18,7 +18,7 @@
     ],
     "ios": {
       "icon": "./assets/icon.png",
-      "buildNumber": "3",
+      "buildNumber": "4",
       "supportsTablet": true,
       "isTabletOnly": false,
       "bundleIdentifier": "me.studynote.review",
