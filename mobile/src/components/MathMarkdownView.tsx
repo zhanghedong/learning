@@ -363,6 +363,12 @@ th {
         pLines.push(renderInline(l));
         i++;
       }
+      // A block prefix without valid content (for example "# " during streaming)
+      // may stop paragraph parsing without being consumed by a block rule.
+      if (!pLines.length) {
+        pLines.push(renderInline(line));
+        i++;
+      }
       out.push('<p>' + pLines.join('<br/>') + '</p>');
     }
 
@@ -373,9 +379,10 @@ th {
     return html;
   }
 
+  var rendered = false;
   function postHeight() {
     var root = document.getElementById('root');
-    if (!root || !window.ReactNativeWebView) return;
+    if (!rendered || !root || !window.ReactNativeWebView) return;
     var h = Math.ceil(root.getBoundingClientRect().height);
     if (h > 0) {
       window.ReactNativeWebView.postMessage(String(h));
@@ -385,7 +392,16 @@ th {
   window.__render = function(md, streaming) {
     var root = document.getElementById('root');
     if (!root) return;
-    root.innerHTML = renderMarkdown(md, !!streaming);
+    try {
+      root.innerHTML = renderMarkdown(md, !!streaming);
+      rendered = root.hasChildNodes();
+    } catch (e) {
+      rendered = false;
+    }
+    if (!rendered) {
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('render-error');
+      return;
+    }
     postHeight();
     setTimeout(postHeight, 60);
   };
@@ -402,55 +418,87 @@ th {
 
 export function MathMarkdownView({ content, theme, streaming = false }: MathMarkdownViewProps) {
   const rich = useMemo(() => needsRichMathRendering(content), [content]);
+  if (!rich) return <PlainMarkdownText content={content} theme={theme} streaming={streaming} />;
+  return <RichMathMarkdownView content={content} theme={theme} streaming={streaming} />;
+}
+
+function PlainMarkdownText({ content, theme, streaming }: MathMarkdownViewProps) {
+  return (
+    <Text selectable style={[styles.plainText, { color: theme.textPrimary }]}>
+      {content}
+      {streaming ? ' ▍' : ''}
+    </Text>
+  );
+}
+
+function RichMathMarkdownView({ content, theme, streaming }: MathMarkdownViewProps) {
   const webViewRef = useRef<WebView>(null);
   const [loaded, setLoaded] = useState(false);
-  const [height, setHeight] = useState(28);
+  const [height, setHeight] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  const shellHtml = useMemo(
-    () => buildHtmlShell(theme),
+  const source = useMemo(
+    () => ({ html: buildHtmlShell(theme) }),
     [theme.textPrimary, theme.textSecondary, theme.subjectChinese, theme.bgSurface, theme.border],
   );
 
   useEffect(() => {
-    if (!rich || !loaded) return;
+    if (!loaded || failed) return;
     const js = `window.__render(${JSON.stringify(content)}, ${streaming ? 'true' : 'false'}); true;`;
     webViewRef.current?.injectJavaScript(js);
-  }, [content, streaming, rich, loaded]);
-
-  if (!rich) {
-    return (
-      <Text selectable style={[styles.plainText, { color: theme.textPrimary }]}>
-        {content}
-        {streaming ? ' ▍' : ''}
-      </Text>
-    );
-  }
+  }, [content, streaming, loaded, failed]);
 
   const handleMessage = (event: WebViewMessageEvent) => {
-    const parsed = Number(event.nativeEvent.data);
-    if (Number.isFinite(parsed) && parsed > 10 && Math.abs(parsed - height) > 1) {
-      setHeight(parsed + 4);
+    const data = event.nativeEvent.data;
+    if (data === 'render-error') {
+      setFailed(true);
+      return;
     }
+    const parsed = Number(data);
+    if (Number.isFinite(parsed) && parsed > 0) setHeight(parsed + 4);
   };
 
+  const recoverWebView = () => {
+    setLoaded(false);
+    setHeight(null);
+    if (attempt === 0) setAttempt(1);
+    else setFailed(true);
+  };
+
+  const plain = <PlainMarkdownText content={content} theme={theme} streaming={streaming} />;
+  if (failed) return plain;
+
   return (
-    <View style={{ width: '100%', height }}>
-      <SafeWebView
-        ref={webViewRef}
-        originWhitelist={['*']}
-        source={{ html: shellHtml }}
-        onLoadEnd={() => {
-          setLoaded(true);
-          const js = `window.__render(${JSON.stringify(content)}, ${streaming ? 'true' : 'false'}); true;`;
-          webViewRef.current?.injectJavaScript(js);
-        }}
-        onMessage={handleMessage}
-        scrollEnabled={false}
-        showsVerticalScrollIndicator={false}
-        showsHorizontalScrollIndicator={false}
-        javaScriptEnabled
-        style={styles.webview}
-      />
+    <View style={styles.richContainer}>
+      {height === null ? plain : null}
+      <View
+        style={height === null ? styles.pendingWebView : { height }}
+        pointerEvents={height === null ? 'none' : 'auto'}
+        accessibilityElementsHidden={height === null}
+        importantForAccessibility={height === null ? 'no-hide-descendants' : 'auto'}
+      >
+        <SafeWebView
+          key={attempt}
+          ref={webViewRef}
+          originWhitelist={['*']}
+          source={source}
+          onLoadStart={() => {
+            setLoaded(false);
+            setHeight(null);
+          }}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+          onContentProcessDidTerminate={recoverWebView}
+          onRenderProcessGone={recoverWebView}
+          onMessage={handleMessage}
+          scrollEnabled={false}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
+          javaScriptEnabled
+          style={styles.webview}
+        />
+      </View>
     </View>
   );
 }
@@ -459,6 +507,15 @@ const styles = StyleSheet.create({
   plainText: {
     fontSize: 15.5,
     lineHeight: 26,
+  },
+  richContainer: { width: '100%' },
+  pendingWebView: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 28,
+    opacity: 0,
   },
   webview: {
     flex: 1,

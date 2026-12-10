@@ -52,6 +52,8 @@ import {
   type WeeklyDurationPoint,
 } from '../api/learningApi';
 import { useAuth } from '../auth/AuthProvider';
+import { AboutReview } from '../components/AboutReview';
+import { AccountAvatar } from '../components/AccountAvatar';
 import { AccountSheetContent } from '../components/AccountSheetContent';
 import { AddTextbookDrawer } from '../components/AddTextbookDrawer';
 import { BackButton } from '../components/BackButton';
@@ -326,6 +328,7 @@ export default function TodayScreen() {
   const handleCloseDrawer = useCallback(() => setDrawerBookId(null), []);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [draftDailyLimit, setDraftDailyLimit] = useState(25);
   const [draftNewLimit, setDraftNewLimit] = useState(5);
   const syncInFlightRef = useRef(false);
@@ -2411,15 +2414,10 @@ export default function TodayScreen() {
               auth.session?.user.email ||
               auth.session?.user.phone ||
               '未登录 · 演示模式';
-            const accountSub = auth.session
-              ? '已登录 · 云端自动同步'
-              : '登录账号以多端同步学习进度与积分';
             return (
             <View style={{ gap: isPhone ? 16 : 20, paddingTop: isPhone ? 4 : 8 }}>
               {/* Account Card */}
-              <TactilePressable
-                haptic="none"
-                onPress={() => setAccountDrawerOpen(true)}
+              <View
                 style={[
                   styles.cardBox,
                   isPhone && { padding: 18 },
@@ -2427,35 +2425,29 @@ export default function TodayScreen() {
                     backgroundColor: theme.bgSurface,
                     flexDirection: 'row',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
                     gap: 14,
                   },
                 ]}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
-                  <View
-                    style={{
-                      width: 48,
-                      height: 48,
-                      borderRadius: 24,
-                      backgroundColor: theme.subjectChineseBg,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
+                <AccountAvatar
+                  key={auth.session ? `${auth.base}:${auth.session.user.id}` : 'guest'}
+                  onOpenAccount={() => setAccountDrawerOpen(true)}
+                />
+                <TactilePressable
+                  accessibilityRole="button"
+                  accessibilityHint="打开账号设置"
+                  onPress={() => setAccountDrawerOpen(true)}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, minHeight: 48 }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={{ flex: 1, fontSize: 17, fontWeight: '700', color: theme.textPrimary }}
                   >
-                    <FlatIcon name="user" size={23} color={theme.subjectChinese} />
-                  </View>
-                  <View style={{ gap: 3, flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: theme.textPrimary }}>
-                      {accountDisplay}
-                    </Text>
-                    <Text numberOfLines={1} style={{ fontSize: 13, color: theme.textSecondary }}>
-                      {accountSub}
-                    </Text>
-                  </View>
-                </View>
-                <FlatIcon name="chevronRight" size={18} color={theme.textMuted} />
-              </TactilePressable>
+                    {accountDisplay}
+                  </Text>
+                  <FlatIcon name="chevronRight" size={18} color={theme.textMuted} />
+                </TactilePressable>
+              </View>
 
               {/* Textbook Library Entry Card (moved into Profile) */}
               <TactilePressable
@@ -2702,6 +2694,15 @@ export default function TodayScreen() {
                     <Text style={{ fontSize: 13.5, color: theme.textMuted }}>查看明细</Text>
                     <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
                   </View>
+                </TactilePressable>
+                <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
+                <TactilePressable
+                  accessibilityRole="button"
+                  onPress={() => setAboutOpen(true)}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 15, gap: 12 }}
+                >
+                  <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>关于竹简</Text>
+                  <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
                 </TactilePressable>
               </View>
 
@@ -3279,6 +3280,16 @@ export default function TodayScreen() {
                 </>
               )}
             </View>
+      </BottomSheetDrawer>
+
+      <BottomSheetDrawer
+        visible={aboutOpen}
+        isLandscapePad={isLandscapePad}
+        theme={theme}
+        title="关于竹简"
+        onClose={() => setAboutOpen(false)}
+      >
+        {aboutOpen && <AboutReview />}
       </BottomSheetDrawer>
 
       {/* Account Drawer */}

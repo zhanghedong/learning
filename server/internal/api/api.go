@@ -27,13 +27,14 @@ type Config struct {
 	OSS            *OSSConfig
 }
 type Server struct {
-	db      *sql.DB
-	config  Config
-	dummy   string
-	mu      sync.Mutex
-	buckets map[string]bucket
-	work    chan struct{}
-	aiHub   *aiHub
+	db              *sql.DB
+	config          Config
+	dummy           string
+	mu              sync.Mutex
+	buckets         map[string]bucket
+	work            chan struct{}
+	aiHub           *aiHub
+	avatarOSSClient *http.Client
 }
 type bucket struct {
 	count int
@@ -77,7 +78,14 @@ func New(db *sql.DB, c Config) (*Server, error) {
 			return nil, err
 		}
 	}
-	return &Server{db: db, config: c, dummy: hashPassword(randomToken()), buckets: map[string]bucket{}, work: make(chan struct{}, 4), aiHub: newAIHub()}, nil
+	return &Server{
+		db: db, config: c, dummy: hashPassword(randomToken()), buckets: map[string]bucket{},
+		work: make(chan struct{}, 4), aiHub: newAIHub(),
+		avatarOSSClient: &http.Client{
+			Timeout:       10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}, nil
 }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -105,6 +113,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/progress/backups", s.wrap(s.listBackups))
 	mux.HandleFunc("GET /api/v1/progress/backups/{id}", s.wrap(s.getBackup))
 	mux.HandleFunc("GET /api/v1/me", s.wrap(s.me))
+	mux.HandleFunc("GET /api/v1/me/avatar", s.wrap(s.getAccountAvatar))
+	mux.HandleFunc("PUT /api/v1/me/avatar", s.wrap(s.putAccountAvatar))
 	mux.HandleFunc("POST /api/v1/me/identities", s.wrap(s.bind))
 	mux.HandleFunc("POST /api/v1/auth/change-password", s.wrap(s.withPasswordSlot(s.changePassword)))
 	mux.HandleFunc("POST /api/v1/auth/reset-password", s.wrap(s.withPasswordSlot(s.resetPassword)))

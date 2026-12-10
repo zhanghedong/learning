@@ -11,6 +11,7 @@ module.exports = ({ config }) => {
       ...config.extra,
       allowLocalApi,
       defaultApiUrl,
+      buildRevision: process.env.REVIEW_BUILD_REVISION?.trim(),
     },
     ios: {
       ...config.ios,

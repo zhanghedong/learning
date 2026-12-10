@@ -36,6 +36,10 @@ func (c *OSSConfig) validate() error {
 
 // signOSSURL generates an Aliyun OSS V1 presigned URL using pure Go stdlib.
 func (c *OSSConfig) signOSSURL(method, objectKey, contentType string, expiresAt time.Time) string {
+	return c.signOSSURLWithACL(method, objectKey, contentType, "", expiresAt)
+}
+
+func (c *OSSConfig) signOSSURLWithACL(method, objectKey, contentType, acl string, expiresAt time.Time) string {
 	exp := strconv.FormatInt(expiresAt.Unix(), 10)
 	canonicalResource := "/" + c.Bucket + "/" + objectKey
 	stringToSign := strings.Join([]string{
@@ -43,8 +47,11 @@ func (c *OSSConfig) signOSSURL(method, objectKey, contentType string, expiresAt 
 		"", // Content-MD5
 		contentType,
 		exp,
-		canonicalResource,
 	}, "\n")
+	if acl != "" {
+		stringToSign += "\nx-oss-object-acl:" + acl
+	}
+	stringToSign += "\n" + canonicalResource
 
 	mac := hmac.New(sha1.New, []byte(c.AccessKeySecret))
 	mac.Write([]byte(stringToSign))
