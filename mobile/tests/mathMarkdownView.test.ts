@@ -90,7 +90,7 @@ test('foreground checks preserve rendered history and acknowledge the current fo
   const initial = webView.render(reply);
   assert.match(initial.html, /<strong>三角函数<\/strong>/);
   assert.match(initial.html, /class="katex-display"/);
-  assert.match(initial.html, /<table>.*<td>正切 <span class="katex"/);
+  assert.match(initial.html, /<div class="table-wrap"><table>.*<td>正切 <span class="katex"/);
 
   assert.deepEqual(webView.render(reply, false, 1), initial);
   assert.equal(webView.events.at(-1), 'height:1:42');
