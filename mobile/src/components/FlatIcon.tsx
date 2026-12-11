@@ -15,6 +15,7 @@ import {
   Flag,
   Gift,
   Image as ImageIcon,
+  Info,
   MessageCircle,
   Moon,
   NotebookPen,
@@ -77,7 +78,8 @@ export type FlatIconName =
   | 'pinOff'
   | 'pencil'
   | 'copy'
-  | 'search';
+  | 'search'
+  | 'info';
 
 interface FlatIconProps {
   name: FlatIconName;
@@ -171,5 +173,7 @@ export function FlatIcon({
       return <Copy size={size} color={color} strokeWidth={strokeWidth} />;
     case 'search':
       return <Search size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'info':
+      return <Info size={size} color={color} strokeWidth={strokeWidth} />;
   }
 }

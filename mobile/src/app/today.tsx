@@ -285,7 +285,7 @@ export default function TodayScreen() {
   const [redemptionHasMore, setRedemptionHasMore] = useState(false);
   const [redemptionLoading, setRedemptionLoading] = useState(false);
   const historyFetchLockRef = useRef<{ all: boolean; redemptions: boolean }>({ all: false, redemptions: false });
-  const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
+  const [accountDrawer, setAccountDrawer] = useState<'account' | 'tutor-login' | null>(null);
   const [todayDurationMs, setTodayDurationMs] = useState(0);
   const [weeklyDurations, setWeeklyDurations] = useState<WeeklyDurationPoint[]>([]);
   const durationTrackerRef = useRef(new CardDurationTracker());
@@ -1883,7 +1883,7 @@ export default function TodayScreen() {
                 theme={theme}
                 isPhone={isPhone}
                 isLandscapePad={isLandscapePad}
-                onOpenAccount={() => setTab('profile')}
+                onOpenLogin={() => setAccountDrawer('tutor-login')}
                 onKeyboardVisibilityChange={setTutorKeyboardOpen}
                 onDrawerActiveChange={setTutorDrawerActive}
                 drawerProgress={tutorDrawerProgress}
@@ -1994,7 +1994,7 @@ export default function TodayScreen() {
                     styles.mainInner,
                     isPhone && { paddingHorizontal: 16, paddingTop: 6 },
                     !isPhone && { paddingTop: 8 },
-                    !isLandscapePad && { paddingBottom: isPhone ? 104 : 120 },
+                    !isLandscapePad && { paddingBottom: isPhone ? 116 : 132 },
                   ]}
                 >
                   <View style={styles.scopeGrid}>
@@ -2075,7 +2075,7 @@ export default function TodayScreen() {
               contentContainerStyle={[
                 styles.mainInner,
                 isPhone && { paddingHorizontal: 16, paddingTop: 10 },
-                !isLandscapePad && { paddingBottom: isPhone ? 104 : 120 },
+                !isLandscapePad && { paddingBottom: isPhone ? 116 : 132 },
               ]}
             >
           {tab === 'today' && UtilityBar}
@@ -2098,7 +2098,7 @@ export default function TodayScreen() {
               {isStarterMode && (
                 <TactilePressable
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' }}
-                  onPress={() => setAccountDrawerOpen(true)}
+                  onPress={() => setAccountDrawer('account')}
                 >
                   <Text style={{ fontSize: 13.5, color: theme.accentGold, fontWeight: '600' }}>
                     当前为演示模式 · 登录同步全部教材 →
@@ -2395,93 +2395,93 @@ export default function TodayScreen() {
               auth.session?.user.email ||
               auth.session?.user.phone ||
               '未登录 · 演示模式';
+            const isDark = themeMode === 'dark';
+            const profileCardSurface = [
+              styles.cardBox,
+              {
+                backgroundColor: theme.bgSurface,
+                borderRadius: radii.lg,
+                ...(isDark
+                  ? { borderWidth: 1, borderColor: theme.border, shadowOpacity: 0, elevation: 0 }
+                  : { shadowOpacity: 0.045, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 2 }),
+              },
+            ];
             return (
-            <View style={{ gap: isPhone ? 16 : 20, paddingTop: isPhone ? 4 : 8 }}>
-              {/* Account Card */}
+            <View style={{ gap: isPhone ? 14 : 18, paddingTop: isPhone ? 6 : 10 }}>
+              {/* Unboxed Identity Header on Warm Paper */}
               <View
-                style={[
-                  styles.cardBox,
-                  isPhone && { padding: 18 },
-                  {
-                    backgroundColor: theme.bgSurface,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 14,
-                  },
-                ]}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 14,
+                  paddingHorizontal: 4,
+                  paddingVertical: 4,
+                }}
               >
                 <AccountAvatar
                   key={auth.session ? `${auth.base}:${auth.session.user.id}` : 'guest'}
-                  onOpenAccount={() => setAccountDrawerOpen(true)}
+                  badgeBorderColor={theme.bgPaper}
+                  onOpenAccount={() => setAccountDrawer('account')}
                 />
                 <TactilePressable
                   accessibilityRole="button"
                   accessibilityHint="打开账号设置"
-                  onPress={() => setAccountDrawerOpen(true)}
+                  onPress={() => setAccountDrawer('account')}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, minHeight: 48 }}
                 >
-                  <Text
-                    numberOfLines={1}
-                    style={{ flex: 1, fontSize: 17, fontWeight: '700', color: theme.textPrimary }}
-                  >
-                    {accountDisplay}
-                  </Text>
-                  <FlatIcon name="chevronRight" size={18} color={theme.textMuted} />
-                </TactilePressable>
-              </View>
-
-              {/* Textbook Library Entry Card (moved into Profile) */}
-              <TactilePressable
-                haptic="none"
-                onPress={() => setTab('library')}
-                style={[
-                  styles.cardBox,
-                  isPhone && { padding: 18 },
-                  {
-                    backgroundColor: theme.bgSurface,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 14,
-                  },
-                ]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{ fontSize: 19, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.3 }}
+                    >
+                      {accountDisplay}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 13,
+                        fontWeight: auth.session ? '500' : '600',
+                        color: auth.session ? theme.textSecondary : theme.accentGold,
+                      }}
+                    >
+                      {auth.session ? '账号与云同步' : '点击登录 · 同步全部教材与进度'}
+                    </Text>
+                  </View>
                   <View
                     style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 22,
-                      backgroundColor: theme.subjectChineseBg,
+                      width: 30,
+                      height: 30,
+                      borderRadius: 15,
+                      backgroundColor: theme.bgSubtle,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    <FlatIcon name="book" size={20} color={theme.subjectChinese} />
+                    <FlatIcon name="chevronRight" size={16} color={theme.textSecondary} />
                   </View>
-                  <View style={{ gap: 2, flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }}>
-                      我的教材
-                    </Text>
-                    <Text numberOfLines={1} style={{ fontSize: 13, color: theme.textSecondary }}>
-                      已添加 {enabledBookIds.size} 套教材 · 添加与学习范围管理
-                    </Text>
-                  </View>
-                </View>
-                <FlatIcon name="chevronRight" size={18} color={theme.textMuted} />
-              </TactilePressable>
+                </TactilePressable>
+              </View>
 
-              {/* Unified Points & Wish Goal Card */}
-              <View style={[styles.cardBox, isPhone && { padding: 20 }, { backgroundColor: theme.bgSurface, gap: 16 }]}>
+              {/* Hero Card: Points Balance & Wish Goal */}
+              <View style={[...profileCardSurface, { padding: isPhone ? 18 : 22, gap: 14 }]}>
                 {/* Balance Row */}
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <View style={{ gap: 4 }}>
-                    <Text style={{ fontSize: 13.5, fontWeight: '600', color: theme.textSecondary }}>当前可用积分</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}>
-                      <Text style={{ fontSize: 38, fontWeight: '800', color: theme.accentGold, fontVariant: ['tabular-nums'], lineHeight: 44 }}>
+                  <View style={{ gap: 2 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary }}>当前可用积分</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+                      <Text
+                        style={{
+                          fontSize: 36,
+                          fontWeight: '800',
+                          color: theme.accentGold,
+                          fontVariant: ['tabular-nums'],
+                          letterSpacing: -0.8,
+                          lineHeight: 42,
+                        }}
+                      >
                         {balance}
                       </Text>
-                      <Text style={{ fontSize: 16, fontWeight: '700', color: theme.accentGold }}>分</Text>
+                      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.accentGold }}>分</Text>
                     </View>
                   </View>
                   <TactilePressable
@@ -2501,59 +2501,66 @@ export default function TodayScreen() {
                     <Animated.View style={refreshSpinStyle}>
                       <FlatIcon
                         name="refresh"
-                        size={16}
+                        size={15.5}
                         color={refreshingRewards ? theme.subjectChinese : theme.textSecondary}
                       />
                     </Animated.View>
                   </TactilePressable>
                 </View>
 
-                <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
-
-                {/* Active Wish Section */}
-                <View style={{ gap: 12 }}>
+                {/* Active Wish Inset Panel */}
+                <View
+                  style={{
+                    backgroundColor: theme.bgInset,
+                    borderRadius: radii.md,
+                    padding: 14,
+                    gap: 10,
+                  }}
+                >
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                      <FlatIcon name="gift" size={17} color={theme.accentGold} />
-                      <Text style={{ fontSize: 15.5, fontWeight: '700', color: theme.textPrimary }}>我的心愿</Text>
+                      <FlatIcon name="gift" size={16} color={theme.accentGold} />
+                      <Text style={{ fontSize: 14.5, fontWeight: '700', color: theme.textPrimary }}>我的心愿</Text>
                     </View>
-                    <TactilePressable
-                      haptic="none"
-                      onPress={openWishModal}
-                      style={{
-                        paddingHorizontal: 11,
-                        paddingVertical: 5,
-                        borderRadius: radii.pill,
-                        backgroundColor: theme.bgSubtle,
-                      }}
-                    >
-                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: theme.textSecondary }}>
-                        {hasWish ? '调整心愿' : '设定心愿'}
-                      </Text>
-                    </TactilePressable>
+                    {hasWish ? (
+                      <TactilePressable
+                        haptic="none"
+                        onPress={openWishModal}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                          borderRadius: radii.pill,
+                          backgroundColor: theme.bgSubtle,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: theme.textSecondary }}>
+                          调整心愿
+                        </Text>
+                      </TactilePressable>
+                    ) : null}
                   </View>
 
                   {hasWish ? (
-                    <View style={{ gap: 12 }}>
-                      <Text style={{ fontSize: 19, fontWeight: '700', color: theme.textPrimary, lineHeight: 26 }}>
+                    <View style={{ gap: 10 }}>
+                      <Text style={{ fontSize: 17, fontWeight: '700', color: theme.textPrimary, lineHeight: 23 }}>
                         {wishTitle}
                       </Text>
-                      <View style={{ gap: 7 }}>
-                        <View style={{ height: 7, borderRadius: 4, backgroundColor: theme.bgSubtle, overflow: 'hidden' }}>
+                      <View style={{ gap: 6 }}>
+                        <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.bgSubtle, overflow: 'hidden' }}>
                           <View
                             style={{
                               height: '100%',
                               width: `${wishPct}%`,
-                              borderRadius: 4,
+                              borderRadius: 3,
                               backgroundColor: canRedeem ? theme.stateGood : theme.accentGold,
                             }}
                           />
                         </View>
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Text style={{ fontSize: 13, fontWeight: '600', color: canRedeem ? theme.stateGood : theme.textSecondary }}>
+                          <Text style={{ fontSize: 12.5, fontWeight: '600', color: canRedeem ? theme.stateGood : theme.textSecondary }}>
                             {canRedeem ? '积分已攒够，可以兑换啦' : `还差 ${wishRemaining} 分`}
                           </Text>
-                          <Text style={{ fontSize: 13.5, fontWeight: '700', color: canRedeem ? theme.stateGood : theme.accentGold, fontVariant: ['tabular-nums'] }}>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: canRedeem ? theme.stateGood : theme.accentGold, fontVariant: ['tabular-nums'] }}>
                             {balance} / {wishCost} 分
                           </Text>
                         </View>
@@ -2567,7 +2574,8 @@ export default function TodayScreen() {
                           styles.heroActionBtn,
                           {
                             width: '100%',
-                            height: 46,
+                            height: 44,
+                            borderRadius: 12,
                             backgroundColor: canRedeem ? theme.subjectChinese : theme.bgSubtle,
                             borderWidth: 0,
                             opacity: redeemingWish ? 0.65 : 1,
@@ -2577,7 +2585,7 @@ export default function TodayScreen() {
                         <Text
                           style={[
                             styles.heroActionText,
-                            { fontSize: 15.5, color: canRedeem ? '#FFFFFF' : theme.textMuted },
+                            { fontSize: 15, color: canRedeem ? '#FFFFFF' : theme.textMuted },
                           ]}
                         >
                           {redeemingWish
@@ -2589,8 +2597,8 @@ export default function TodayScreen() {
                       </TactilePressable>
                     </View>
                   ) : (
-                    <View style={{ alignItems: 'center', paddingVertical: 8, gap: 8 }}>
-                      <Text style={{ fontSize: 13.5, color: theme.textSecondary, textAlign: 'center', lineHeight: 20 }}>
+                    <View style={{ gap: 10 }}>
+                      <Text style={{ fontSize: 13, color: theme.textSecondary, lineHeight: 19 }}>
                         定个小目标，攒够积分就能在这里一键兑换
                       </Text>
                       <TactilePressable
@@ -2599,9 +2607,9 @@ export default function TodayScreen() {
                         style={[
                           styles.heroActionBtn,
                           {
-                            marginTop: 4,
-                            paddingHorizontal: 24,
-                            height: 42,
+                            width: '100%',
+                            height: 40,
+                            borderRadius: 12,
                             backgroundColor: theme.subjectChinese,
                             borderWidth: 0,
                           },
@@ -2614,18 +2622,46 @@ export default function TodayScreen() {
                 </View>
               </View>
 
-              {/* Settings & History Group */}
+              {/* Learning & Rewards Group */}
               <View
                 style={[
-                  styles.cardBox,
+                  ...profileCardSurface,
                   {
-                    backgroundColor: theme.bgSurface,
-                    paddingVertical: 6,
-                    paddingHorizontal: isPhone ? 18 : 22,
+                    paddingVertical: 4,
+                    paddingHorizontal: isPhone ? 16 : 20,
                   },
                 ]}
               >
-                {/* Row 1: 每日目标 */}
+                {/* Row 1: 我的教材 */}
+                <TactilePressable
+                  haptic="none"
+                  onPress={() => setTab('library')}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingVertical: 13,
+                    minHeight: 54,
+                    gap: 12,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
+                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: theme.subjectChineseBg, alignItems: 'center', justifyContent: 'center' }}>
+                      <FlatIcon name="book" size={17} color={theme.subjectChinese} />
+                    </View>
+                    <Text numberOfLines={1} style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>我的教材</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={{ fontSize: 13.5, color: theme.textSecondary, fontVariant: ['tabular-nums'] }}>
+                      已添加 {enabledBookIds.size} 套
+                    </Text>
+                    <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
+                  </View>
+                </TactilePressable>
+
+                <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border, marginLeft: 46 }} />
+
+                {/* Row 2: 每日目标 */}
                 <TactilePressable
                   haptic="none"
                   onPress={openGoalModal}
@@ -2633,15 +2669,16 @@ export default function TodayScreen() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    paddingVertical: 15,
+                    paddingVertical: 13,
+                    minHeight: 54,
                     gap: 12,
                   }}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: theme.subjectChineseBg, alignItems: 'center', justifyContent: 'center' }}>
-                      <FlatIcon name="sliders" size={17} color={theme.subjectChinese} />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
+                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: theme.subjectPoemBg, alignItems: 'center', justifyContent: 'center' }}>
+                      <FlatIcon name="sliders" size={17} color={theme.subjectPoem} />
                     </View>
-                    <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>每日目标</Text>
+                    <Text numberOfLines={1} style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>每日目标</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Text style={{ fontSize: 13.5, color: theme.textSecondary, fontVariant: ['tabular-nums'] }}>
@@ -2651,9 +2688,9 @@ export default function TodayScreen() {
                   </View>
                 </TactilePressable>
 
-                <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
+                <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border, marginLeft: 46 }} />
 
-                {/* Row 2: 积分与兑换记录 */}
+                {/* Row 3: 积分与兑换记录 */}
                 <TactilePressable
                   haptic="none"
                   onPress={openHistoryModal}
@@ -2661,15 +2698,16 @@ export default function TodayScreen() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    paddingVertical: 15,
+                    paddingVertical: 13,
+                    minHeight: 54,
                     gap: 12,
                   }}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: theme.bgSubtle, alignItems: 'center', justifyContent: 'center' }}>
-                      <FlatIcon name="history" size={17} color={theme.textSecondary} />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
+                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: theme.accentGoldBg, alignItems: 'center', justifyContent: 'center' }}>
+                      <FlatIcon name="history" size={17} color={theme.accentGold} />
                     </View>
-                    <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>积分与兑换记录</Text>
+                    <Text numberOfLines={1} style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>积分与兑换记录</Text>
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Text style={{ fontSize: 13.5, color: theme.textMuted }}>查看明细</Text>
@@ -2678,23 +2716,24 @@ export default function TodayScreen() {
                 </TactilePressable>
               </View>
 
-              {/* Appearance Group */}
+              {/* Preferences & About Group */}
               <View
                 style={[
-                  styles.cardBox,
+                  ...profileCardSurface,
                   {
-                    backgroundColor: theme.bgSurface,
-                    paddingVertical: 10,
-                    paddingHorizontal: isPhone ? 18 : 22,
+                    paddingVertical: 4,
+                    paddingHorizontal: isPhone ? 16 : 20,
                   },
                 ]}
               >
+                {/* Row 1: 深色模式 */}
                 <View
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    paddingVertical: 6,
+                    paddingVertical: 10,
+                    minHeight: 54,
                     gap: 12,
                   }}
                 >
@@ -2711,27 +2750,31 @@ export default function TodayScreen() {
                     thumbColor="#FFFFFF"
                   />
                 </View>
-              </View>
 
-              <TactilePressable
-                accessibilityRole="button"
-                onPress={() => setAboutOpen(true)}
-                style={[
-                  styles.cardBox,
-                  {
-                    backgroundColor: theme.bgSurface,
+                <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border, marginLeft: 46 }} />
+
+                {/* Row 2: 关于竹简 */}
+                <TactilePressable
+                  accessibilityRole="button"
+                  onPress={() => setAboutOpen(true)}
+                  style={{
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    paddingVertical: 15,
-                    paddingHorizontal: isPhone ? 18 : 22,
+                    paddingVertical: 13,
+                    minHeight: 54,
                     gap: 12,
-                  },
-                ]}
-              >
-                <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>关于竹简</Text>
-                <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
-              </TactilePressable>
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: theme.bgSubtle, alignItems: 'center', justifyContent: 'center' }}>
+                      <FlatIcon name="info" size={17} color={theme.textSecondary} />
+                    </View>
+                    <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>关于竹简</Text>
+                  </View>
+                  <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
+                </TactilePressable>
+              </View>
             </View>
             );
           })() : null}
@@ -2752,6 +2795,7 @@ export default function TodayScreen() {
               orientation="horizontal"
               theme={theme}
               compact={isPhone}
+              showScrim={tab !== 'tutor'}
             />
           </Animated.View>
         )}
@@ -3283,13 +3327,16 @@ export default function TodayScreen() {
 
       {/* Account Drawer */}
       <BottomSheetDrawer
-        visible={accountDrawerOpen}
+        visible={
+          accountDrawer === 'account' ||
+          (accountDrawer === 'tutor-login' && (!auth.session || auth.session.user.mustChangePassword))
+        }
         isLandscapePad={isLandscapePad}
         theme={theme}
-        title="账号"
-        onClose={() => setAccountDrawerOpen(false)}
+        title={accountDrawer === 'tutor-login' ? '登录账号' : '账号'}
+        onClose={() => setAccountDrawer(null)}
       >
-        <AccountSheetContent inSheet onDone={() => setAccountDrawerOpen(false)} />
+        <AccountSheetContent inSheet />
       </BottomSheetDrawer>
 
       {/* Add Textbook Picker Drawer */}

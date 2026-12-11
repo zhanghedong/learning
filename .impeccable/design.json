@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T09:27:00.000Z",
+  "title": "Design System: 竹简 (Review)",
+  "extensions": {
+    "colorMeta": {
+      "forest-jade": {
+        "role": "primary",
+        "displayName": "深竹青 Forest Jade",
+        "canonical": "#2B6149",
+        "tonalRamp": ["#0E231A", "#173729", "#214D3A", "#2B6149", "#427D62", "#6FA38A", "#B2D2C2", "#E7F2EC"]
+      },
+      "amber-gold": {
+        "role": "secondary",
+        "displayName": "琥珀金 Amber Gold",
+        "canonical": "#C97F22",
+        "tonalRamp": ["#3B2306", "#643D0D", "#945B15", "#C97F22", "#DE9D48", "#ECC080", "#F7DFBA", "#FDF2E0"]
+      },
+      "warm-paper": {
+        "role": "neutral",
+        "displayName": "暖纸底 Warm Paper",
+        "canonical": "#F6F3EC",
+        "tonalRamp": ["#1C2126", "#3A4046", "#5F666E", "#8E959E", "#C5C2BA", "#E3DFD6", "#EFECE4", "#F6F3EC"]
+      },
+      "dark-paper": {
+        "role": "neutral",
+        "displayName": "深墨纸 Dark Paper",
+        "canonical": "#14171A",
+        "tonalRamp": ["#0B0D0F", "#14171A", "#1E2227", "#272C33", "#3D444E", "#6E7580", "#9CA3AC", "#F0EDE6"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "积分余额、今日复习计数等核心数字指标（tabular-nums）。" },
+      "headline": { "displayName": "Headline", "purpose": "顶部账号标识、页面与主卡片标题。" },
+      "title": { "displayName": "Title", "purpose": "分组列表行标题与次级区块标题。" },
+      "body": { "displayName": "Body", "purpose": "副标题、说明文案与右侧状态值。" },
+      "label": { "displayName": "Label", "purpose": "悬浮导航标签与小胶囊按钮文字。" }
+    },
+    "shadows": [
+      { "name": "card-ambient-light", "value": "0 5px 14px rgba(27, 34, 38, 0.045)", "purpose": "浅色模式内容卡片与分组列表。" },
+      { "name": "floating-dock-light", "value": "0 6px 16px rgba(27, 34, 38, 0.085)", "purpose": "浅色模式悬浮导航胶囊。" },
+      { "name": "floating-dock-dark", "value": "0 8px 18px rgba(0, 0, 0, 0.34)", "purpose": "深色模式悬浮导航胶囊。" },
+      { "name": "flashcard-focus", "value": "0 10px 22px rgba(27, 34, 38, 0.09)", "purpose": "专注复习模式的主闪卡。" }
+    ],
+    "motion": [
+      { "name": "nav-pill-spring", "value": "spring(duration: 300ms, dampingRatio: 0.92)", "purpose": "悬浮导航激活胶囊切换。" },
+      { "name": "tactile-press", "value": "scale(0.94–0.98) opacity(0.86)", "purpose": "按钮与列表行按压触觉反馈，遵循 ReduceMotion.System。" }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "< 680px" },
+      { "name": "pad-portrait", "value": "680px – 849px" },
+      { "name": "pad-landscape", "value": ">= 850px (landscape)" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "深竹青主行动按钮，用于设定心愿、开始复习与保存。",
+      "html": "<button class=\"ds-btn-primary\">设定心愿</button>",
+      "css": ".ds-btn-primary { background: #2B6149; color: #FFFFFF; height: 42px; padding: 0 22px; border: none; border-radius: 12px; font-size: 14.5px; font-weight: 600; cursor: pointer; transition: transform 0.14s ease, opacity 0.14s ease; } .ds-btn-primary:hover { opacity: 0.92; } .ds-btn-primary:active { transform: scale(0.97); }"
+    },
+    {
+      "name": "Grouped Settings Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "暖纸画布上的语义分组列表卡片，带 34px 图标徽章与左缩进细分割线。",
+      "html": "<div class=\"ds-group-card\"><div class=\"ds-group-row\"><span class=\"ds-badge\"></span><span class=\"ds-row-title\">我的教材</span><span class=\"ds-row-meta\">已添加 1 套 ›</span></div><div class=\"ds-divider\"></div><div class=\"ds-group-row\"><span class=\"ds-badge ds-badge-poem\"></span><span class=\"ds-row-title\">每日目标</span><span class=\"ds-row-meta\">40 张 · 新卡 15 ›</span></div></div>",
+      "css": ".ds-group-card { background: #FFFFFF; border-radius: 18px; padding: 4px 16px; box-shadow: 0 5px 14px rgba(27, 34, 38, 0.045); } .ds-group-row { display: flex; align-items: center; gap: 12px; min-height: 54px; } .ds-badge { width: 34px; height: 34px; border-radius: 10px; background: #E7F2EC; flex-shrink: 0; } .ds-badge-poem { background: #E6F3EE; } .ds-row-title { flex: 1; font-size: 15.5px; font-weight: 600; color: #1C2126; } .ds-row-meta { font-size: 13.5px; color: #5F666E; font-variant-numeric: tabular-nums; } .ds-divider { height: 1px; background: rgba(28, 34, 38, 0.08); margin-left: 46px; }"
+    },
+    {
+      "name": "Floating Navigation Dock",
+      "kind": "nav",
+      "refersTo": "floating-nav-pill",
+      "description": "暖纸磨砂悬浮胶囊导航栏，内含滑动激活胶囊与底部渐隐遮罩。",
+      "html": "<nav class=\"ds-dock\"><span class=\"ds-dock-item\">今日</span><span class=\"ds-dock-item\">答疑</span><span class=\"ds-dock-item ds-dock-active\">我的</span></nav>",
+      "css": ".ds-dock { display: inline-flex; padding: 4px; border-radius: 999px; background: rgba(253, 251, 246, 0.88); border: 1px solid rgba(28, 34, 38, 0.08); box-shadow: 0 6px 16px rgba(27, 34, 38, 0.085); backdrop-filter: blur(18px); } .ds-dock-item { width: 86px; height: 46px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; font-size: 12px; font-weight: 500; color: #5F666E; } .ds-dock-active { background: #E7F2EC; color: #2B6149; font-weight: 700; }"
+    },
+    {
+      "name": "Wish Inset Panel",
+      "kind": "card",
+      "refersTo": "card-inset",
+      "description": "积分主卡片内部的心愿内嵌区，以 bgInset 色阶替代嵌套阴影。",
+      "html": "<div class=\"ds-inset\"><div class=\"ds-inset-title\">我的心愿</div><div class=\"ds-inset-desc\">定个小目标，攒够积分就能在这里一键兑换</div></div>",
+      "css": ".ds-inset { background: #FBF9F5; border-radius: 14px; padding: 14px; } .ds-inset-title { font-size: 14.5px; font-weight: 700; color: #1C2126; margin-bottom: 6px; } .ds-inset-desc { font-size: 13px; color: #5F666E; line-height: 1.46; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "温润纸笺 · 书桌静境 (The Warm Paper Desk)",
+    "overview": "竹简的视觉世界源自安静书桌上的宣纸笔记与竹青印记。界面以低眩光的暖纸底色托住纯白内容层，以深竹青作为唯一核心行动与选中锚点，用克制的琥珀金承载积分与心愿激励。整体节奏沉静、护眼、信息一眼可扫，让中小学生在课后与睡前能迅速进入专注状态。",
+    "keyCharacteristics": [
+      "暖纸画布（Warm Paper）与深竹青（Forest Jade）构成克制的书卷气质，浅深双色模式保持同等低眩光护眼体验。",
+      "卡片按语义归组而非碎片化平铺；身份标题区可直接落在暖纸画布上，避免满屏同质白盒。",
+      "底部悬浮导航栏与页面背景通过同色系渐变遮罩（Bottom Scrim）柔和衔接，消除内容滚动穿透与视觉碰撞。",
+      "触控交互遵循细腻缩放与系统级减动效原则（TactilePressable + ReduceMotion.System）。"
+    ],
+    "rules": [
+      { "name": "The Restrained Jade Rule", "body": "深竹青只用于每屏最核心的 1–2 个主行动按钮、进度填充及当前导航激活态；次级控件保持暖灰微底，确保品牌色稀缺而有分量。", "section": "colors" },
+      { "name": "The Warm Canvas Continuity Rule", "body": "悬浮导航与顶部浮栏的背景遮罩必须直接采样当前主题的 bgPaper 渐变过渡，禁止使用纯白或纯黑硬切遮挡滚动内容。", "section": "colors" },
+      { "name": "The Tabular Numerals Rule", "body": "凡涉及积分、倒计时、复习张数、进度比的数字文本必须启用 fontVariant: ['tabular-nums']。", "section": "typography" },
+      { "name": "The Single Elevation Signal Rule", "body": "同一容器只用一种层次语言：浅色卡片用轻投影不加黑边，深色卡片用 1px 细描边不加弥散阴影，杜绝“边框 + 宽阴影”的幽灵卡片。", "section": "elevation" }
+    ],
+    "dos": [
+      "Do 将相关设置项合并进语义分组卡片，并用 marginLeft: 46 的左缩进细线分隔。",
+      "Do 在空状态中只保留一个明确的主行动按钮，避免标题区与内容区出现重复 CTA。",
+      "Do 为所有可滚动页面底部预留足够留白，并在横向悬浮导航下方保持同色 bgPaper 渐变遮罩。",
+      "Do 为列表中的所有同级入口统一配置 34×34px 圆角图标徽章。"
+    ],
+    "donts": [
+      "Don't 将每个单行入口拆成独立白卡片堆叠（避免同质白枕头墙）。",
+      "Don't 在卡片内再嵌套带阴影的卡片；内部次级区域一律使用 bgInset 色阶区分。",
+      "Don't 在浅色卡片上同时叠加 1px 深色边框和宽弥散阴影。",
+      "Don't 引入高饱和霓虹色、游戏化红点轰炸或无意义的入场循环动画。"
+    ]
+  }
+}

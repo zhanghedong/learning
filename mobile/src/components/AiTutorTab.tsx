@@ -71,7 +71,7 @@ interface AiTutorTabProps {
   theme: ThemeColors;
   isPhone: boolean;
   isLandscapePad: boolean;
-  onOpenAccount: () => void;
+  onOpenLogin: () => void;
   onKeyboardVisibilityChange?: (visible: boolean) => void;
   onDrawerActiveChange?: (active: boolean) => void;
   drawerProgress?: SharedValue<number>;
@@ -228,7 +228,7 @@ export function AiTutorTab({
   theme,
   isPhone,
   isLandscapePad,
-  onOpenAccount,
+  onOpenLogin,
   onKeyboardVisibilityChange,
   onDrawerActiveChange,
   drawerProgress: externalDrawerProgress,
@@ -1444,7 +1444,8 @@ export function AiTutorTab({
             支持拍照问初高中各科题目、启发式一步步引导与公式清晰排版。登录后自动同步你的历史答疑记录。
           </Text>
           <TactilePressable
-            onPress={onOpenAccount}
+            accessibilityRole="button"
+            onPress={onOpenLogin}
             style={[styles.guestBtn, { backgroundColor: theme.subjectChinese }]}
           >
             <Text style={styles.guestBtnText}>前往登录</Text>

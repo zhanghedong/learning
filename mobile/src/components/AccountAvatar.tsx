@@ -40,7 +40,13 @@ async function compressAvatar(uri: string): Promise<string> {
   }
 }
 
-export function AccountAvatar({ onOpenAccount }: { onOpenAccount: () => void }) {
+export function AccountAvatar({
+  onOpenAccount,
+  badgeBorderColor,
+}: {
+  onOpenAccount: () => void;
+  badgeBorderColor?: string;
+}) {
   const { base, session } = useAuth();
   const { theme } = useTheme();
   const token = session?.token;
@@ -130,7 +136,7 @@ export function AccountAvatar({ onOpenAccount }: { onOpenAccount: () => void }) 
         <FlatIcon name="user" size={23} color={theme.subjectChinese} />
       )}
       {canUpdate && !updating ? (
-        <View style={[styles.editBadge, { backgroundColor: theme.subjectChinese, borderColor: theme.bgSurface }]}>
+        <View style={[styles.editBadge, { backgroundColor: theme.subjectChinese, borderColor: badgeBorderColor ?? theme.bgSurface }]}>
           <FlatIcon name="camera" size={10} color="#FFFFFF" />
         </View>
       ) : null}
