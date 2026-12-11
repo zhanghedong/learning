@@ -15,6 +15,7 @@ const documents = {
 } as const;
 const documentKeys = ['privacy', 'support'] as const;
 const supportEmailUrl = 'mailto:studynoteme1@gmail.com';
+const deepSeekPrivacyUrl = 'https://cdn.deepseek.com/policies/zh-CN/deepseek-open-platform-privacy-policy.html';
 type DocumentKey = (typeof documentKeys)[number];
 
 type AboutReviewDrawerProps = Pick<React.ComponentProps<typeof BottomSheetDrawer>,
@@ -89,6 +90,12 @@ function AboutDocument({ url, onSelectDocument }: {
         if (request.url === supportEmailUrl) {
           void Linking.openURL(supportEmailUrl).catch(() => {
             Alert.alert('无法打开邮件应用', '请发送邮件至 studynoteme1@gmail.com。');
+          });
+          return false;
+        }
+        if (request.url === deepSeekPrivacyUrl) {
+          void Linking.openURL(deepSeekPrivacyUrl).catch(() => {
+            Alert.alert('无法打开链接', '请稍后重试。');
           });
           return false;
         }
