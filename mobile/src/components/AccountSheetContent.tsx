@@ -77,35 +77,35 @@ export function AccountSheetContent({ onDone, inSheet = false }: AccountSheetCon
       {user ? (
         <>
           {/* Current Account Info (no server URL, no role) */}
-          <View style={cardStyle}>
-            <View style={{ gap: 10 }}>
-              {!!user.phone && (
-                <View style={styles.infoRow}>
-                  <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>手机号</Text>
-                  <Text selectable style={[styles.infoVal, { color: theme.textPrimary }]}>
-                    {user.phone}
-                  </Text>
+          {(user.phone || user.email || user.mustChangePassword) && (
+            <View style={cardStyle}>
+              {(user.phone || user.email) && (
+                <View style={{ gap: 10 }}>
+                  {!!user.phone && (
+                    <View style={styles.infoRow}>
+                      <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>手机号</Text>
+                      <Text selectable style={[styles.infoVal, { color: theme.textPrimary }]}>
+                        {user.phone}
+                      </Text>
+                    </View>
+                  )}
+                  {!!user.email && (
+                    <View style={styles.infoRow}>
+                      <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>邮箱</Text>
+                      <Text selectable style={[styles.infoVal, { color: theme.textPrimary }]}>
+                        {user.email}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               )}
-              {!!user.email && (
-                <View style={styles.infoRow}>
-                  <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>邮箱</Text>
-                  <Text selectable style={[styles.infoVal, { color: theme.textPrimary }]}>
-                    {user.email}
-                  </Text>
-                </View>
+              {user.mustChangePassword && (
+                <Text style={{ color: theme.stateForgot, fontSize: 13.5 }}>
+                  当前为初始密码，请先修改密码。
+                </Text>
               )}
-              <View style={styles.infoRow}>
-                <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>云端同步</Text>
-                <Text style={[styles.infoVal, { color: theme.stateGood }]}>已开启自动同步</Text>
-              </View>
             </View>
-            {user.mustChangePassword && (
-              <Text style={{ color: theme.stateForgot, fontSize: 13.5 }}>
-                当前为初始密码，请先修改密码。
-              </Text>
-            )}
-          </View>
+          )}
 
           {/* Collapsible Change Password Entry */}
           <View style={[cardStyle, { paddingVertical: showChangePwd ? 16 : 0, gap: showChangePwd ? 12 : 0 }]}>
@@ -209,9 +209,6 @@ export function AccountSheetContent({ onDone, inSheet = false }: AccountSheetCon
         </>
       ) : (
         <View style={cardStyle}>
-          <Text style={[styles.sub, { color: theme.textSecondary }]}>
-            登录后自动同步教材、复习进度与积分。
-          </Text>
           <TextInput
             accessibilityLabel="手机号或邮箱"
             placeholder="11 位手机号或邮箱"
@@ -245,7 +242,7 @@ export function AccountSheetContent({ onDone, inSheet = false }: AccountSheetCon
             disabled={!auth.base || !identifier.trim() || [...password].length < 6 || disabled}
             onPress={() => void handleLogin()}
           >
-            <Text style={styles.btnPrimaryText}>{auth.busy ? '登录中…' : '登录并自动同步'}</Text>
+            <Text style={styles.btnPrimaryText}>{auth.busy ? '登录中…' : '登录'}</Text>
           </TactilePressable>
         </View>
       )}

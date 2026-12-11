@@ -2429,23 +2429,25 @@ export default function TodayScreen() {
                   onPress={() => setAccountDrawer('account')}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, minHeight: 48 }}
                 >
-                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <Text
                       numberOfLines={1}
                       style={{ fontSize: 19, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.3 }}
                     >
                       {accountDisplay}
                     </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        fontSize: 13,
-                        fontWeight: auth.session ? '500' : '600',
-                        color: auth.session ? theme.textSecondary : theme.accentGold,
-                      }}
-                    >
-                      {auth.session ? '账号与云同步' : '点击登录 · 同步全部教材与进度'}
-                    </Text>
+                    {!auth.session ? (
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 13,
+                          fontWeight: '600',
+                          color: theme.accentGold,
+                        }}
+                      >
+                        点击登录
+                      </Text>
+                    ) : null}
                   </View>
                   <View
                     style={{

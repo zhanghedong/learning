@@ -115,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!validSession(session)) throw new Error('服务器登录响应格式不正确。');
       try { await persist({ base, session }); }
       catch (e) { await request(base, '/auth/logout', {}, session.token).catch(() => {}); throw e; }
-      setVerified(true); setNotice('登录成功，学习进度将自动同步。');
+      setVerified(true); setNotice('登录成功');
     }); },
     invalidateSession: async token => { await run(async () => {
       if (current.current.session?.token !== token) return;
