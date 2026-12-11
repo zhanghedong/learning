@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TutorScrollFollow } from '../src/components/tutorScrollFollow.ts';
+import { computeKeyboardHideScrollPlan, TutorScrollFollow } from '../src/components/tutorScrollFollow.ts';
 
 const position = (offset: number, bottomOffset = 500) => ({ offset, bottomOffset });
 
@@ -87,4 +87,50 @@ test('touching the list to stop momentum preserves the current follow intent', (
   follow.interruptMomentum();
   assert.equal(follow.shouldFollow, false);
   assert.equal(follow.paused, true);
+});
+
+test('computeKeyboardHideScrollPlan glides list smoothly when keyboard dismiss shrinks bottom padding', () => {
+  const plan = computeKeyboardHideScrollPlan({
+    currentLift: 280,
+    currentPaddingBottom: 468,
+    nextPaddingBottom: 188,
+    contentHeight: 1452,
+    listHeight: 852,
+    currentOffset: 600,
+    hasMessages: true,
+    reduceMotion: false,
+  });
+  assert.deepEqual(plan, {
+    shouldAnimate: true,
+    fromOffset: 600,
+    toOffset: 320,
+    holdPaddingBottom: 468,
+  });
+
+  // When scrolled far above the new max offset, no movement is needed.
+  const scrolledUp = computeKeyboardHideScrollPlan({
+    currentLift: 280,
+    currentPaddingBottom: 468,
+    nextPaddingBottom: 188,
+    contentHeight: 1452,
+    listHeight: 852,
+    currentOffset: 120,
+    hasMessages: true,
+    reduceMotion: false,
+  });
+  assert.equal(scrolledUp.shouldAnimate, false);
+  assert.equal(scrolledUp.holdPaddingBottom, 0);
+
+  // Respects reduced motion.
+  const reduced = computeKeyboardHideScrollPlan({
+    currentLift: 280,
+    currentPaddingBottom: 468,
+    nextPaddingBottom: 188,
+    contentHeight: 1452,
+    listHeight: 852,
+    currentOffset: 600,
+    hasMessages: true,
+    reduceMotion: true,
+  });
+  assert.equal(reduced.shouldAnimate, false);
 });

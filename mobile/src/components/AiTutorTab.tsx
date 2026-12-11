@@ -28,9 +28,13 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   Easing,
+  Extrapolation,
+  interpolate,
   ReduceMotion,
+  scrollTo,
   type SharedValue,
   useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -65,7 +69,7 @@ import { TutorImagePreview } from './TutorImagePreview';
 import { MathMarkdownView } from './MathMarkdownView';
 import { TactilePressable } from './TactilePressable';
 import { matchesTutorRequest } from './tutorChatFrame';
-import { TutorScrollFollow } from './tutorScrollFollow';
+import { computeKeyboardHideScrollPlan, TutorScrollFollow } from './tutorScrollFollow';
 
 interface AiTutorTabProps {
   theme: ThemeColors;
@@ -285,7 +289,11 @@ export function AiTutorTab({
   const [inputText, setInputText] = useState('');
   const [inputFocused, setInputFocused] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [listPaddingFloor, setListPaddingFloor] = useState(0);
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
+  const reduceMotion = useReducedMotion();
+  const reduceMotionRef = useRef(reduceMotion);
+  reduceMotionRef.current = reduceMotion;
   const [cropCandidate, setCropCandidate] = useState<CropSourceImage | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
@@ -299,11 +307,18 @@ export function AiTutorTab({
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sendAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const listRef = useRef<FlatList<TutorMessageItem>>(null);
+  const listRef = useAnimatedRef<FlatList<TutorMessageItem>>();
   const scrollFollowRef = useRef<TutorScrollFollow | null>(null);
   const scrollFollow = scrollFollowRef.current ??= new TutorScrollFollow();
   const contentHeightRef = useRef<number>(0);
   const listHeightRef = useRef<number>(0);
+  const scrollOffsetRef = useRef<number>(0);
+  const kbScrollActiveRef = useRef<boolean>(false);
+  const kbOpeningUntilRef = useRef<number>(0);
+  const effectiveListPaddingRef = useRef<number>(0);
+  const nextClosedPaddingRef = useRef<number>(0);
+  const messagesCountRef = useRef<number>(messages.length);
+  messagesCountRef.current = messages.length;
   const streamingMsgIdRef = useRef<string>('');
   const clientMsgIdRef = useRef('');
   const taskIdRef = useRef('');
@@ -320,6 +335,10 @@ export function AiTutorTab({
   const modeAnim = useSharedValue(0);
   const scrollBtnAnim = useSharedValue(0);
   const keyboardLift = useSharedValue(0);
+  const kbScrollMode = useSharedValue(0);
+  const kbScrollStartLift = useSharedValue(0);
+  const kbScrollFromY = useSharedValue(0);
+  const kbScrollToY = useSharedValue(0);
   const listTransition = useSharedValue(1);
   const fallbackDrawerProgress = useSharedValue(0);
   const drawerProgress = externalDrawerProgress ?? fallbackDrawerProgress;
@@ -350,6 +369,18 @@ export function AiTutorTab({
       onDrawerActiveChange?.(false);
     };
   }, [drawerProgress, onDrawerActiveChange]);
+
+  // Sync chat list scroll position frame-by-frame on the UI thread while keyboard dismisses.
+  useAnimatedReaction(
+    () => keyboardLift.get(),
+    (lift) => {
+      if (kbScrollMode.get() !== 1) return;
+      const startLift = kbScrollStartLift.get();
+      const progress = startLift > 0 ? Math.max(0, Math.min(1, lift / startLift)) : 0;
+      const y = kbScrollToY.get() + (kbScrollFromY.get() - kbScrollToY.get()) * progress;
+      scrollTo(listRef, 0, y, false);
+    },
+  );
 
   // Sync drawerInteractive purely from UI-thread drawerProgress (zero timers, zero mid-drag flicker).
   useAnimatedReaction(
@@ -424,6 +455,10 @@ export function AiTutorTab({
     transform: [{ translateY: -keyboardLift.get() }],
   }));
 
+  const bottomGradientAnimStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(keyboardLift.get(), [0, 48], [1, 0], Extrapolation.CLAMP),
+  }));
+
   const listTransitionAnimStyle = useAnimatedStyle(() => {
     const p = listTransition.get();
     return { opacity: p };
@@ -474,19 +509,35 @@ export function AiTutorTab({
     sessionMemoryCache.messages = messages;
   }, [userId, sessionId, messages]);
 
+  const finishKeyboardHideScroll = useCallback((settledOffset?: number) => {
+    kbScrollActiveRef.current = false;
+    if (typeof settledOffset === 'number') {
+      scrollOffsetRef.current = settledOffset;
+    }
+    setListPaddingFloor(0);
+  }, []);
+
+  const cancelKeyboardScrollSync = useCallback(() => {
+    if (!kbScrollActiveRef.current) return;
+    kbScrollMode.set(0);
+    kbScrollActiveRef.current = false;
+    setListPaddingFloor(0);
+  }, [kbScrollMode]);
+
   const scrollToBottom = useCallback((animated = false) => {
-    if (!scrollFollow.shouldFollow) return;
+    if (!scrollFollow.shouldFollow || kbScrollActiveRef.current) return;
     requestAnimationFrame(() => {
-      // A drag can begin after the layout callback queued this scroll.
-      if (!scrollFollow.shouldFollow) return;
+      // A drag or keyboard-dismiss scroll can begin after the layout callback queued this scroll.
+      if (!scrollFollow.shouldFollow || kbScrollActiveRef.current) return;
       if (contentHeightRef.current > 0 && listHeightRef.current > 0) {
         const targetOffset = Math.max(0, contentHeightRef.current - listHeightRef.current);
+        scrollOffsetRef.current = targetOffset;
         listRef.current?.scrollToOffset({ offset: targetOffset, animated });
       } else {
         listRef.current?.scrollToEnd({ animated });
       }
     });
-  }, [scrollFollow]);
+  }, [listRef, scrollFollow]);
 
   const resumeScrollFollow = useCallback(() => {
     scrollFollow.reset();
@@ -552,6 +603,10 @@ export function AiTutorTab({
       const targetBottom = Platform.OS === 'ios' ? h + 8 : h + Math.max(20, insets.bottom + 10);
       const lift = Math.max(0, targetBottom - bottomDockReserve);
       const dur = Platform.OS === 'ios' ? Math.max(180, e.duration || 250) : 200;
+      kbScrollMode.set(0);
+      kbScrollActiveRef.current = false;
+      setListPaddingFloor(0);
+      kbOpeningUntilRef.current = Date.now() + dur + 60;
       keyboardLift.set(
         withTiming(lift, {
           duration: dur,
@@ -563,17 +618,60 @@ export function AiTutorTab({
       setPlusMenuOpen(false);
       setModeMenuOpen(false);
       onKeyboardVisibilityChange?.(true);
-      setTimeout(() => scrollToBottom(), 60);
+      setTimeout(() => scrollToBottom(!reduceMotionRef.current), 40);
     });
     const hideSub = Keyboard.addListener(hideEvent, (e) => {
       const dur = Platform.OS === 'ios' ? Math.max(180, e.duration || 220) : 180;
-      keyboardLift.set(
-        withTiming(0, {
-          duration: dur,
-          easing: Easing.bezier(0.32, 0.72, 0, 1),
-          reduceMotion: ReduceMotion.System,
-        }),
-      );
+      const currentLift = keyboardLift.get();
+      const plan = computeKeyboardHideScrollPlan({
+        currentLift,
+        currentPaddingBottom: effectiveListPaddingRef.current,
+        nextPaddingBottom: nextClosedPaddingRef.current,
+        contentHeight: contentHeightRef.current,
+        listHeight: listHeightRef.current,
+        currentOffset: scrollOffsetRef.current,
+        hasMessages: messagesCountRef.current > 0,
+        reduceMotion: reduceMotionRef.current,
+      });
+
+      if (plan.shouldAnimate) {
+        setListPaddingFloor(plan.holdPaddingBottom);
+        kbScrollActiveRef.current = true;
+        kbScrollStartLift.set(currentLift);
+        kbScrollFromY.set(plan.fromOffset);
+        kbScrollToY.set(plan.toOffset);
+        kbScrollMode.set(1);
+        keyboardLift.set(
+          withTiming(
+            0,
+            {
+              duration: dur,
+              easing: Easing.bezier(0.32, 0.72, 0, 1),
+              reduceMotion: ReduceMotion.System,
+            },
+            (finished) => {
+              if (kbScrollMode.get() === 1) {
+                kbScrollMode.set(0);
+                if (finished) {
+                  scrollTo(listRef, 0, plan.toOffset, false);
+                }
+                scheduleOnRN(finishKeyboardHideScroll, finished ? plan.toOffset : undefined);
+              }
+            },
+          ),
+        );
+      } else {
+        kbScrollMode.set(0);
+        kbScrollActiveRef.current = false;
+        setListPaddingFloor(0);
+        keyboardLift.set(
+          withTiming(0, {
+            duration: dur,
+            easing: Easing.bezier(0.32, 0.72, 0, 1),
+            reduceMotion: ReduceMotion.System,
+          }),
+        );
+      }
       setKeyboardHeight(0);
       setModeMenuOpen(false);
       onKeyboardVisibilityChange?.(false);
@@ -582,11 +680,25 @@ export function AiTutorTab({
     return () => {
       showSub.remove();
       hideSub.remove();
+      kbScrollMode.set(0);
+      kbScrollActiveRef.current = false;
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
       if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
       onKeyboardVisibilityChange?.(false);
     };
-  }, [onKeyboardVisibilityChange, scrollToBottom, bottomDockReserve, insets.bottom, keyboardLift]);
+  }, [
+    onKeyboardVisibilityChange,
+    scrollToBottom,
+    bottomDockReserve,
+    insets.bottom,
+    keyboardLift,
+    kbScrollMode,
+    kbScrollStartLift,
+    kbScrollFromY,
+    kbScrollToY,
+    listRef,
+    finishKeyboardHideScroll,
+  ]);
 
   const refreshSessions = useCallback(async () => {
     if (!token) return;
@@ -1335,12 +1447,14 @@ export function AiTutorTab({
   );
 
   const handleListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
     const wasPaused = scrollFollow.paused;
     scrollFollow.scroll(getTutorScrollPosition(e));
     if (wasPaused !== scrollFollow.paused) setShowScrollToBottom(scrollFollow.paused);
   }, [scrollFollow]);
 
   const handleListScrollEndDrag = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
     const wasFollowing = scrollFollow.shouldFollow;
     scrollFollow.endDrag(getTutorScrollPosition(e));
     setShowScrollToBottom(scrollFollow.paused);
@@ -1348,6 +1462,7 @@ export function AiTutorTab({
   }, [scrollFollow, scrollToBottom]);
 
   const handleListMomentumEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
     const wasFollowing = scrollFollow.shouldFollow;
     scrollFollow.endMomentum(getTutorScrollPosition(e));
     setShowScrollToBottom(scrollFollow.paused);
@@ -1466,6 +1581,13 @@ export function AiTutorTab({
   const baseComposerHeight =
     bottomDockReserve + (composerExpanded ? 114 : 62) + (pendingImages.length > 0 ? 66 : 0)
     + (composerNotice || imageUploadFailed ? 44 : 0);
+  const closedComposerExpanded = inputText.length > 0 || pendingImages.length > 0;
+  const closedComposerHeight =
+    bottomDockReserve + (closedComposerExpanded ? 114 : 62) + (pendingImages.length > 0 ? 66 : 0)
+    + (composerNotice || imageUploadFailed ? 44 : 0);
+  const effectiveListPaddingBottom = Math.max(composerOverlayHeight + 28, listPaddingFloor);
+  effectiveListPaddingRef.current = effectiveListPaddingBottom;
+  nextClosedPaddingRef.current = closedComposerHeight + 28;
 
   return (
     <GestureDetector gesture={drawerPanGesture}>
@@ -1474,7 +1596,7 @@ export function AiTutorTab({
         <Animated.View style={[styles.mainPane, mainPaneAnimStyle]}>
         {/* Full-screen Edge-to-Edge Messages List with smooth session-switch fade */}
         <Animated.View style={[styles.fullList, listTransitionAnimStyle]}>
-        <FlatList
+        <Animated.FlatList
           ref={listRef}
           data={messages}
           keyExtractor={(item) => item.localKey ?? item.id}
@@ -1491,9 +1613,14 @@ export function AiTutorTab({
           }}
           onContentSizeChange={(_w, h) => {
             contentHeightRef.current = h;
-            if (messages.length > 0) scrollToBottom();
+            if (messages.length > 0) {
+              const animateOpening = !reduceMotionRef.current && Date.now() < kbOpeningUntilRef.current;
+              scrollToBottom(animateOpening);
+            }
           }}
           onScrollBeginDrag={(e) => {
+            cancelKeyboardScrollSync();
+            scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
             scrollFollow.beginDrag(getTutorScrollPosition(e));
             if (plusMenuOpen) setPlusMenuOpen(false);
             if (modeMenuOpen) setModeMenuOpen(false);
@@ -1506,7 +1633,7 @@ export function AiTutorTab({
             {
               paddingHorizontal: isPhone ? 16 : 28,
               paddingTop: insets.top + 62,
-              paddingBottom: composerOverlayHeight + 28,
+              paddingBottom: effectiveListPaddingBottom,
             },
           ]}
           ListEmptyComponent={
@@ -1666,25 +1793,27 @@ export function AiTutorTab({
           </Svg>
         </View>
 
-        {/* Bottom Gradient Scrim: gentle fade behind composer, fully opaque solid bgPaper across the bottom tab bar */}
-        {!keyboardOpen ? (
-          <View
-            pointerEvents="none"
-            style={[styles.bottomGradientWrap, { height: bottomDockReserve + 62 }]}
-          >
-            <Svg width="100%" height="100%">
-              <Defs>
-                <LinearGradient id="tutorBottomFade" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0" stopColor={theme.bgPaper} stopOpacity="0" />
-                  <Stop offset="0.22" stopColor={theme.bgPaper} stopOpacity="0.45" />
-                  <Stop offset="0.40" stopColor={theme.bgPaper} stopOpacity="1" />
-                  <Stop offset="1" stopColor={theme.bgPaper} stopOpacity="1" />
-                </LinearGradient>
-              </Defs>
-              <Rect x="0" y="0" width="100%" height="100%" fill="url(#tutorBottomFade)" />
-            </Svg>
-          </View>
-        ) : null}
+        {/* Bottom Gradient Scrim: fades smoothly back in as composer settles into the dock */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.bottomGradientWrap,
+            bottomGradientAnimStyle,
+            { height: bottomDockReserve + 62 },
+          ]}
+        >
+          <Svg width="100%" height="100%">
+            <Defs>
+              <LinearGradient id="tutorBottomFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={theme.bgPaper} stopOpacity="0" />
+                <Stop offset="0.22" stopColor={theme.bgPaper} stopOpacity="0.45" />
+                <Stop offset="0.40" stopColor={theme.bgPaper} stopOpacity="1" />
+                <Stop offset="1" stopColor={theme.bgPaper} stopOpacity="1" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#tutorBottomFade)" />
+          </Svg>
+        </Animated.View>
 
         {/* Floating Minimal Top Bar */}
         <View

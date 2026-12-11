@@ -34,6 +34,9 @@ ${KATEX_CSS}
   --muted: ${theme.textSecondary};
   --accent: ${theme.subjectChinese};
   --code-bg: ${theme.bgSurface};
+  --table-bg: ${theme.bgSurface};
+  --table-alt-bg: ${theme.bgInset};
+  --table-head-bg: ${theme.bgSubtle};
   --border: ${theme.border};
 }
 * { box-sizing: border-box; }
@@ -94,22 +97,40 @@ pre code {
   border: none;
   padding: 0;
 }
+.table-wrap {
+  margin: 10px 0;
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--table-bg);
+}
 table {
   width: 100%;
   border-collapse: collapse;
-  margin: 8px 0;
+  margin: 0;
   font-size: 13.5px;
-  display: block;
-  overflow-x: auto;
 }
 th, td {
-  border: 1px solid var(--border);
-  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  padding: 7px 10px;
   text-align: left;
 }
+th:last-child, td:last-child {
+  border-right: none;
+}
+tbody tr:last-child td {
+  border-bottom: none;
+}
 th {
-  background: var(--code-bg);
+  background: var(--table-head-bg);
   font-weight: 600;
+}
+td {
+  background: var(--table-bg);
+}
+tbody tr:nth-child(even) td {
+  background: var(--table-alt-bg);
 }
 .math-block {
   margin: 8px 0;
@@ -321,11 +342,11 @@ th {
           bodyRows.push(parseRow(lines[i]));
           i++;
         }
-        var tbl = '<table><thead><tr>' + headers.map(function(h) { return '<th>' + renderInline(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
+        var tbl = '<div class="table-wrap"><table><thead><tr>' + headers.map(function(h) { return '<th>' + renderInline(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
         bodyRows.forEach(function(r) {
           tbl += '<tr>' + r.map(function(c) { return '<td>' + renderInline(c) + '</td>'; }).join('') + '</tr>';
         });
-        tbl += '</tbody></table>';
+        tbl += '</tbody></table></div>';
         out.push(tbl);
         continue;
       }
@@ -427,7 +448,15 @@ th {
 export function MathMarkdownView({ content, theme, streaming = false }: MathMarkdownViewProps) {
   const rich = useMemo(() => needsRichMathRendering(content), [content]);
   if (!rich) return <PlainMarkdownText content={content} theme={theme} streaming={streaming} />;
-  const themeKey = [theme.textPrimary, theme.textSecondary, theme.subjectChinese, theme.bgSurface, theme.border].join('|');
+  const themeKey = [
+    theme.textPrimary,
+    theme.textSecondary,
+    theme.subjectChinese,
+    theme.bgSurface,
+    theme.bgInset,
+    theme.bgSubtle,
+    theme.border,
+  ].join('|');
   return <RichMathMarkdownView key={themeKey} content={content} theme={theme} streaming={streaming} />;
 }
 
