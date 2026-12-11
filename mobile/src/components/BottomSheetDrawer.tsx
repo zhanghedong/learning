@@ -41,6 +41,7 @@ interface BottomSheetDrawerProps {
   onClose: () => void;
   /** Optional fixed footer pinned below the scroll area (e.g. Cancel / Save buttons) */
   footer?: React.ReactNode;
+  scrollable?: boolean;
   children: React.ReactNode;
 }
 
@@ -64,6 +65,7 @@ export function BottomSheetDrawer({
   onEndReached,
   onClose,
   footer,
+  scrollable = true,
   children,
 }: BottomSheetDrawerProps) {
   const { height: screenH, width: screenW } = useWindowDimensions();
@@ -270,29 +272,35 @@ export function BottomSheetDrawer({
             <View style={styles.headerExtra}>{headerExtra}</View>
           ) : null}
 
-          <ScrollView
-            style={(!isLandscapePad && heightRatio) || isLandscapePad ? styles.scrollFlex : styles.scroll}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onScroll={
-              onEndReached
-                ? (e) => {
-                    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
-                    if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 140) {
-                      onEndReached();
+          {scrollable ? (
+            <ScrollView
+              style={(!isLandscapePad && heightRatio) || isLandscapePad ? styles.scrollFlex : styles.scroll}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={
+                onEndReached
+                  ? (e) => {
+                      const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+                      if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 140) {
+                        onEndReached();
+                      }
                     }
-                  }
-                : undefined
-            }
-            contentContainerStyle={[
-              styles.scrollContent,
-              headerExtra ? { paddingTop: 10 } : null,
-              { paddingBottom: footer ? 18 : Math.max(28, insets.bottom + 18) },
-            ]}
-          >
-            {children}
-          </ScrollView>
+                  : undefined
+              }
+              contentContainerStyle={[
+                styles.scrollContent,
+                headerExtra ? { paddingTop: 10 } : null,
+                { paddingBottom: footer ? 18 : Math.max(28, insets.bottom + 18) },
+              ]}
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            <View style={[styles.scrollFlex, { paddingBottom: insets.bottom }]}>
+              {children}
+            </View>
+          )}
 
           {footer ? (
             <View

@@ -52,7 +52,7 @@ import {
   type WeeklyDurationPoint,
 } from '../api/learningApi';
 import { useAuth } from '../auth/AuthProvider';
-import { AboutReview } from '../components/AboutReview';
+import { AboutReviewDrawer } from '../components/AboutReview';
 import { AccountAvatar } from '../components/AccountAvatar';
 import { AccountSheetContent } from '../components/AccountSheetContent';
 import { AddTextbookDrawer } from '../components/AddTextbookDrawer';
@@ -2676,15 +2676,6 @@ export default function TodayScreen() {
                     <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
                   </View>
                 </TactilePressable>
-                <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border }} />
-                <TactilePressable
-                  accessibilityRole="button"
-                  onPress={() => setAboutOpen(true)}
-                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 15, gap: 12 }}
-                >
-                  <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>关于竹简</Text>
-                  <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
-                </TactilePressable>
               </View>
 
               {/* Appearance Group */}
@@ -2721,6 +2712,26 @@ export default function TodayScreen() {
                   />
                 </View>
               </View>
+
+              <TactilePressable
+                accessibilityRole="button"
+                onPress={() => setAboutOpen(true)}
+                style={[
+                  styles.cardBox,
+                  {
+                    backgroundColor: theme.bgSurface,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingVertical: 15,
+                    paddingHorizontal: isPhone ? 18 : 22,
+                    gap: 12,
+                  },
+                ]}
+              >
+                <Text style={{ fontSize: 15.5, fontWeight: '600', color: theme.textPrimary }}>关于竹简</Text>
+                <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
+              </TactilePressable>
             </View>
             );
           })() : null}
@@ -3263,15 +3274,12 @@ export default function TodayScreen() {
             </View>
       </BottomSheetDrawer>
 
-      <BottomSheetDrawer
+      <AboutReviewDrawer
         visible={aboutOpen}
         isLandscapePad={isLandscapePad}
         theme={theme}
-        title="关于竹简"
         onClose={() => setAboutOpen(false)}
-      >
-        {aboutOpen && <AboutReview />}
-      </BottomSheetDrawer>
+      />
 
       {/* Account Drawer */}
       <BottomSheetDrawer

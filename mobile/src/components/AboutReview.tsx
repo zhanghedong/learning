@@ -1,12 +1,120 @@
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { checkAndroidUpdate, type AndroidRelease } from '../api/androidUpdate';
 import { useTheme } from '../theme/ThemeProvider';
+import { BottomSheetDrawer } from './BottomSheetDrawer';
+import { FlatIcon } from './FlatIcon';
 import { TactilePressable } from './TactilePressable';
 
-export function AboutReview() {
+const documents = {
+  privacy: { title: '隐私政策', url: 'https://review.studynote.me/privacy.html' },
+  support: { title: '联系与支持', url: 'https://review.studynote.me/support.html' },
+} as const;
+const documentKeys = ['privacy', 'support'] as const;
+const supportEmailUrl = 'mailto:studynoteme1@gmail.com';
+type DocumentKey = (typeof documentKeys)[number];
+
+type AboutReviewDrawerProps = Pick<React.ComponentProps<typeof BottomSheetDrawer>,
+  'visible' | 'isLandscapePad' | 'theme' | 'onClose'>;
+
+export function AboutReviewDrawer({ visible, isLandscapePad, theme, onClose }: AboutReviewDrawerProps) {
+  const [documentKey, setDocumentKey] = useState<DocumentKey | null>(null);
+  const selected = documentKey ? documents[documentKey] : null;
+
+  return (
+    <BottomSheetDrawer
+      visible={visible}
+      isLandscapePad={isLandscapePad}
+      theme={theme}
+      title={selected?.title ?? '关于竹简'}
+      heightRatio={selected ? 0.85 : undefined}
+      scrollable={!selected}
+      onClose={() => {
+        setDocumentKey(null);
+        onClose();
+      }}
+    >
+      {visible && (selected ? (
+        <>
+          <TactilePressable
+            accessibilityRole="button"
+            onPress={() => setDocumentKey(null)}
+            style={styles.back}
+          >
+            <Text style={{ color: theme.textSecondary }}>‹ 返回关于竹简</Text>
+          </TactilePressable>
+          <AboutDocument
+            key={selected.url}
+            url={selected.url}
+            onSelectDocument={setDocumentKey}
+          />
+        </>
+      ) : <AboutReview onSelectDocument={setDocumentKey} />)}
+    </BottomSheetDrawer>
+  );
+}
+
+function AboutDocument({ url, onSelectDocument }: {
+  url: string;
+  onSelectDocument: (key: DocumentKey) => void;
+}) {
+  const { theme } = useTheme();
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <View style={styles.documentStatus}>
+        <Text style={{ color: theme.textSecondary }}>页面暂时无法加载，请检查网络后重试。</Text>
+        <TactilePressable
+          accessibilityRole="button"
+          onPress={() => setFailed(false)}
+          style={[styles.button, { backgroundColor: theme.bgSubtle }]}
+        >
+          <Text style={[styles.buttonText, { color: theme.textPrimary }]}>重试</Text>
+        </TactilePressable>
+      </View>
+    );
+  }
+
+  return (
+    <WebView
+      source={{ uri: url }}
+      style={{ backgroundColor: theme.bgSurface }}
+      originWhitelist={['*']}
+      onShouldStartLoadWithRequest={(request) => {
+        if (request.url === url) return true;
+        if (request.url === supportEmailUrl) {
+          void Linking.openURL(supportEmailUrl).catch(() => {
+            Alert.alert('无法打开邮件应用', '请发送邮件至 studynoteme1@gmail.com。');
+          });
+          return false;
+        }
+        const next = documentKeys.find((key) => documents[key].url === request.url);
+        if (next) onSelectDocument(next);
+        return false;
+      }}
+      javaScriptEnabled={url === documents.support.url}
+      domStorageEnabled={false}
+      incognito
+      setSupportMultipleWindows={false}
+      startInLoadingState
+      renderLoading={() => (
+        <View style={[StyleSheet.absoluteFill, styles.documentStatus, { backgroundColor: theme.bgSurface }]}>
+          <ActivityIndicator accessibilityLabel="正在加载页面" color={theme.textSecondary} />
+        </View>
+      )}
+      onError={() => setFailed(true)}
+      onHttpError={() => setFailed(true)}
+      onContentProcessDidTerminate={() => setFailed(true)}
+      onRenderProcessGone={() => setFailed(true)}
+    />
+  );
+}
+
+function AboutReview({ onSelectDocument }: { onSelectDocument: (key: DocumentKey) => void }) {
   const { theme } = useTheme();
   const version = Application.nativeApplicationVersion ?? Constants.expoConfig?.version;
   const build = Application.nativeBuildVersion;
@@ -98,6 +206,19 @@ export function AboutReview() {
           {status ? <Text accessibilityLiveRegion="polite" style={{ color: theme.textSecondary }}>{status}</Text> : null}
         </>
       )}
+      <View style={[styles.documentLinks, { borderTopColor: theme.border }]}>
+        {documentKeys.map((key) => (
+          <TactilePressable
+            key={key}
+            accessibilityRole="link"
+            onPress={() => onSelectDocument(key)}
+            style={styles.documentLink}
+          >
+            <Text style={{ color: theme.textPrimary, fontSize: 16 }}>{documents[key].title}</Text>
+            <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
+          </TactilePressable>
+        ))}
+      </View>
     </View>
   );
 }
@@ -107,4 +228,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '700' },
   button: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', padding: 10 },
   buttonText: { fontWeight: '700', fontSize: 16 },
+  documentLinks: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 4 },
+  documentLink: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  back: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 22 },
+  documentStatus: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 20 },
 });
