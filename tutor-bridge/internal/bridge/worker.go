@@ -32,6 +32,7 @@ type Worker struct {
 	engines []string
 	slots   chan EngineRunner
 	byName  map[string]EngineRunner
+	chat    EngineRunner
 
 	mu       sync.Mutex
 	cancels  map[string]context.CancelFunc
@@ -76,12 +77,17 @@ func NewWorker(cfg WorkerConfig) (*Worker, error) {
 			engines = append(engines, r.Name())
 		}
 	}
+	var chat EngineRunner
+	if magpie, ok := byName["magpie"].(*ResponsesHTTPRunner); ok {
+		chat = newMagpieChatRunner(magpie.cfg.Timeout)
+	}
 
 	return &Worker{
 		cfg:     cfg,
 		engines: engines,
 		slots:   make(chan EngineRunner, cfg.MaxConcurrency),
 		byName:  byName,
+		chat:    chat,
 		cancels: make(map[string]context.CancelFunc),
 	}, nil
 }
@@ -235,7 +241,7 @@ func (w *Worker) cancelTask(taskID string) {
 }
 
 func (w *Worker) executeTask(parentCtx context.Context, task ServerFrame, sendFrame func(WorkerFrame)) {
-	runner := w.pickRunner(task.Engine)
+	runner := w.runnerForTask(task)
 
 	// Acquire local concurrency slot.
 	select {
@@ -301,10 +307,14 @@ func (w *Worker) executeTask(parentCtx context.Context, task ServerFrame, sendFr
 			return
 		}
 		code := "ENGINE_ERROR"
-		if errors.Is(err, context.DeadlineExceeded) {
+		var openRouterErr *openRouterChatError
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
 			code = "ENGINE_TIMEOUT"
+		case errors.As(err, &openRouterErr):
+			code = openRouterErr.code
 		}
-		slog.Warn("task execution failed", "task_id", task.TaskID, "engine", runner.Name(), "error", err)
+		slog.Warn("task execution failed", "task_id", task.TaskID, "engine", runner.Name(), "code", code, "duration_ms", durationMs, "error", err)
 		sendFrame(WorkerFrame{
 			Type:       "task.error",
 			TaskID:     task.TaskID,
@@ -338,4 +348,12 @@ func (w *Worker) executeTask(parentCtx context.Context, task ServerFrame, sendFr
 		EngineUsed: runner.Name(),
 		DurationMs: durationMs,
 	})
+}
+
+func (w *Worker) runnerForTask(task ServerFrame) EngineRunner {
+	runner := w.pickRunner(task.Engine)
+	if task.Mode == "chat" && runner.Name() == "magpie" && w.chat != nil {
+		return w.chat
+	}
+	return runner
 }

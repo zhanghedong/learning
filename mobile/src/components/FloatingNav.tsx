@@ -29,6 +29,25 @@ interface FloatingNavProps<T extends string> {
 
 const DOCK_PADDING = 6;
 
+function horizontalDockLayout(bottomInset: number, compact: boolean) {
+  const bottomOffset = Platform.OS === 'android'
+    ? bottomInset + (compact ? 18 : 28)
+    : compact
+      ? Math.max(10, bottomInset - 14)
+      : Math.max(16, bottomInset);
+
+  return {
+    bottomOffset,
+    itemHeight: compact ? 44 : 54,
+    padding: compact ? 4 : DOCK_PADDING,
+  };
+}
+
+export function getTabletBottomDockTop(bottomInset: number) {
+  const { bottomOffset, itemHeight, padding } = horizontalDockLayout(bottomInset, false);
+  return bottomOffset + itemHeight + padding * 2;
+}
+
 /**
  * UI-thread Reanimated 4 + native BlurView Frosted-Glass Floating Pill Navigation.
  * - Horizontal mode (Pad Portrait / Phone): centered frosted-glass bottom capsule.
@@ -49,7 +68,8 @@ export function FloatingNav<T extends string>({
 
   const insets = useSafeAreaInsets();
   const isVertical = orientation === 'vertical';
-  const dockPadding = !isVertical && compact ? 4 : DOCK_PADDING;
+  const horizontalDock = horizontalDockLayout(insets.bottom, compact);
+  const dockPadding = isVertical ? DOCK_PADDING : horizontalDock.padding;
   const itemWidth = isVertical
     ? 74
     : compact
@@ -59,15 +79,8 @@ export function FloatingNav<T extends string>({
       : items.length >= 4
         ? 108
         : 118;
-  const itemHeight = isVertical ? 66 : compact ? 44 : 54;
+  const itemHeight = isVertical ? 66 : horizontalDock.itemHeight;
   const step = isVertical ? itemHeight : itemWidth;
-  // Sit cleanly above home indicator on iOS, and with extra breathing room above Samsung/Android taskbar
-  const bottomOffset =
-    Platform.OS === 'android'
-      ? insets.bottom + (compact ? 18 : 28)
-      : compact
-        ? Math.max(10, insets.bottom - 14)
-        : Math.max(16, insets.bottom);
 
   const offset = useSharedValue(activeIndex * step);
 
@@ -112,7 +125,7 @@ export function FloatingNav<T extends string>({
       style={
         isVertical
           ? styles.verticalOuter
-          : [styles.horizontalOuter, { bottom: bottomOffset }]
+          : [styles.horizontalOuter, { bottom: horizontalDock.bottomOffset }]
       }
     >
       {/* Outer shadow wrapper (no overflow:hidden so iOS shadow renders cleanly) */}

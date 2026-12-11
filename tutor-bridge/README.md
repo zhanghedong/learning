@@ -60,5 +60,5 @@ caffeinate -s ./bin/tutor-bridge
 | `CODEX_DOCKER_IMAGE` | 空（直跑） | 非空时启用模式 A（全量 Docker 沙盒） |
 | `CODEX_AUTH_HOST_DIR` | 空 | 宿主机 Codex 认证目录（只读挂载进容器） |
 | `AGY_DOCKER_IMAGE` | 空（直跑） | 非空时 AGY 也跑在 Docker 沙盒中 |
-| `ENGINE_TIMEOUT_SEC` | `120` | 单次答疑超时时间（秒） |
+| `ENGINE_TIMEOUT_SEC` | `300`（最小有效值） | 答疑连续无生成进展的超时秒数，有进展时重新计时 |
 | `OSS_ENDPOINT` / `OSS_BUCKET` / `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | 空 | 可选；配置后会自动把 Agent 在 `./out/` 下生成的函数/几何配图上传 OSS 并回传 App |

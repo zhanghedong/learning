@@ -2,7 +2,6 @@ import { File, UploadTask, UploadType } from 'expo-file-system';
 import { normalizeServer, request } from './client';
 
 export type TutorMode = 'socratic' | 'explain' | 'chat';
-export type TutorEngine = 'auto' | 'magpie' | 'codex' | 'agy';
 
 export interface TutorAttachment {
   kind: string;
@@ -29,7 +28,6 @@ export interface TutorMessageItem {
   images: string[];
   attachments: TutorAttachment[];
   mode: TutorMode;
-  engineUsed: string;
   status: 'streaming' | 'completed' | 'cancelled' | 'failed';
   /** Local request state for recovering a failed turn. */
   replyToId?: string;
@@ -41,7 +39,6 @@ export interface TutorMessageItem {
 export interface TutorStatusResponse {
   online: boolean;
   workers: number;
-  engines: string[];
   queueLen: number;
 }
 
@@ -51,17 +48,6 @@ export interface PresignUploadResponse {
   objectKey: string;
   contentType: string;
   expiresIn: number;
-}
-
-export interface TutorEngineMetric {
-  engine: string;
-  totalRuns: number;
-  completedRuns: number;
-  failedRuns: number;
-  avgTtftMs: number;
-  avgDurationMs: number;
-  thumbsUp: number;
-  thumbsDown: number;
 }
 
 export interface TutorWSFrame {
@@ -84,14 +70,12 @@ export interface TutorWSFrame {
   content?: string;
   kind?: string;
   url?: string;
-  engine_used?: string;
   ttft_ms?: number;
   duration_ms?: number;
   code?: string;
   message?: string;
   online?: boolean;
   workers?: number;
-  engines?: string[];
   attachments?: TutorAttachment[];
 }
 
@@ -173,11 +157,6 @@ export async function presignTutorImageUpload(
   sizeBytes: number,
 ): Promise<PresignUploadResponse> {
   return request<PresignUploadResponse>(base, '/ai/uploads/presign', { contentType, sizeBytes }, token);
-}
-
-export async function fetchTutorMetrics(base: string, token: string): Promise<TutorEngineMetric[]> {
-  const res = await request<{ metrics: TutorEngineMetric[] }>(base, '/ai/metrics', undefined, token);
-  return res.metrics ?? [];
 }
 
 /**

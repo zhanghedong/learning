@@ -150,9 +150,9 @@ type CommandConfig struct {
 	AuthContainerDir string // e.g. "/home/tutor/.codex"
 	HomeDir          string // optional isolated HOME for non-docker mode
 	ExtraEnv         []string
-	CPULimit         string // default "2"
-	MemoryLimit      string // default "2g"
-	Timeout          time.Duration
+	CPULimit         string        // default "2"
+	MemoryLimit      string        // default "2g"
+	Timeout          time.Duration // idle timeout, with a five-minute minimum
 }
 
 type CommandRunner struct {
@@ -166,18 +166,18 @@ func NewCommandRunner(cfg CommandConfig) *CommandRunner {
 	if cfg.MemoryLimit == "" {
 		cfg.MemoryLimit = "2g"
 	}
-	if cfg.Timeout <= 0 {
-		cfg.Timeout = 120 * time.Second
-	}
 	return &CommandRunner{cfg: cfg}
 }
 
 func (r *CommandRunner) Name() string { return r.cfg.EngineName }
 
 func (r *CommandRunner) Run(ctx context.Context, task ServerFrame, taskDir string, onStatus func(string, string), onDelta func(string)) error {
-	runCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
-	defer cancel()
+	return runWithEngineIdleTimeout(ctx, r.cfg.Timeout, func(runCtx context.Context, markProgress func()) error {
+		return r.runCommand(runCtx, task, taskDir, onStatus, onDelta, markProgress)
+	})
+}
 
+func (r *CommandRunner) runCommand(runCtx context.Context, task ServerFrame, taskDir string, onStatus func(string, string), onDelta func(string), markProgress func()) error {
 	var localImages []string
 	if task.Current != nil && len(task.Current.Images) > 0 {
 		onStatus("thinking", "正在下载并查看题目图片...")
@@ -264,6 +264,9 @@ func (r *CommandRunner) Run(ctx context.Context, task ServerFrame, taskDir strin
 	emittedAny := false
 	for scanner.Scan() {
 		line := scanner.Text()
+		if strings.TrimSpace(line) != "" {
+			markProgress()
+		}
 		if text, statusText, isJSON := extractStreamChunk(line); isJSON {
 			if statusText != "" {
 				onStatus("tool", statusText)

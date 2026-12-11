@@ -20,6 +20,7 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/ai/status", s.wrap(s.aiStatus))
 	mux.HandleFunc("GET /api/v1/ai/sessions", s.wrap(s.aiListSessions))
 	mux.HandleFunc("GET /api/v1/ai/sessions/{id}/messages", s.wrap(s.aiListMessages))
+	mux.HandleFunc("PATCH /api/v1/ai/sessions/{id}", s.wrap(s.aiUpdateSession))
 	mux.HandleFunc("DELETE /api/v1/ai/sessions/{id}", s.wrap(s.aiDeleteSession))
 	mux.HandleFunc("POST /api/v1/ai/messages/{id}/feedback", s.wrap(s.aiMessageFeedback))
 	mux.HandleFunc("GET /api/v1/ai/metrics", s.wrap(s.aiMetrics))
@@ -103,7 +104,7 @@ func (s *Server) aiWorkerWS(w http.ResponseWriter, r *http.Request) {
 		orphaned := s.aiHub.removeWorker(worker)
 		slog.Info("ai worker disconnected", "worker_id", worker.id, "orphaned_tasks", len(orphaned))
 		for _, task := range orphaned {
-			s.persistTaskFailure(context.Background(), task, "WORKER_DISCONNECTED", "答疑服务连接中断，请重试")
+			s.persistTaskFailure(context.Background(), task, "WORKER_DISCONNECTED")
 		}
 	}()
 
@@ -138,11 +139,7 @@ func (s *Server) aiWorkerWS(w http.ResponseWriter, r *http.Request) {
 				if code == "" {
 					code = "WORKER_ERROR"
 				}
-				errMsg := msg.Message
-				if errMsg == "" {
-					errMsg = "生成失败，请稍后重试"
-				}
-				s.persistTaskFailureWithDuration(context.Background(), task, code, errMsg, durationMs)
+				s.persistTaskFailureWithDuration(context.Background(), task, code, durationMs)
 			}
 		}
 	}
@@ -222,7 +219,6 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 	}
 
 	mode := normalizeAIMode(msg.Mode)
-	engine := normalizeAIEngine(msg.Engine)
 	now := time.Now().Unix()
 
 	sessionID := strings.TrimSpace(msg.SessionID)
@@ -244,7 +240,7 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		}
 	} else {
 		var owner string
-		err := s.db.QueryRowContext(ctx, `SELECT user_id FROM ai_sessions WHERE id=?`, sessionID).Scan(&owner)
+		err := s.db.QueryRowContext(ctx, `SELECT user_id FROM ai_sessions WHERE id=? AND deleted_at=0`, sessionID).Scan(&owner)
 		if errors.Is(err, sql.ErrNoRows) || owner != userID {
 			s.aiHub.sendToClientConn(client, aiClientOutbound{
 				Type:        "task.error",
@@ -262,13 +258,35 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		_, _ = s.db.ExecContext(ctx, `UPDATE ai_sessions SET mode=?, updated_at=? WHERE id=?`, mode, now, sessionID)
 	}
 
+	imagesJSON, _ := json.Marshal(images)
+	userMsgID := "msg_" + randomToken()[:16]
+	taskID := "task_" + randomToken()[:16]
+	if asksAIModelIdentity(text) {
+		assistantMsgID := "msg_" + randomToken()[:16]
+		// Insert the whole turn atomically so history cannot show a question without its fixed reply.
+		if _, err := s.db.ExecContext(ctx, `
+			INSERT INTO ai_messages(id, session_id, user_id, role, content, images_json, mode, created_at)
+			VALUES(?,?,?,'user',?,?,?,?), (?,?,?,'assistant',?,'[]',?,?)`,
+			userMsgID, sessionID, userID, text, string(imagesJSON), mode, now,
+			assistantMsgID, sessionID, userID, aiModelIdentityReply, mode, now,
+		); err != nil {
+			slog.Error("persist ai identity reply failed", "error", err)
+			s.aiHub.sendToClientConn(client, aiClientOutbound{
+				Type: "task.error", ClientMsgID: msg.ClientMsgID, Code: "DB_ERROR", Message: "保存答疑失败，请稍后重试",
+			})
+			return
+		}
+		s.aiHub.sendToClientConn(client, aiClientOutbound{
+			Type: "task.done", ClientMsgID: msg.ClientMsgID, TaskID: taskID, SessionID: sessionID, MessageID: assistantMsgID, Content: aiModelIdentityReply,
+		})
+		return
+	}
+
 	history, err := s.loadRecentHistory(ctx, sessionID, 6)
 	if err != nil {
 		slog.Warn("load ai history failed", "error", err)
 	}
 
-	imagesJSON, _ := json.Marshal(images)
-	userMsgID := "msg_" + randomToken()[:16]
 	if _, err := s.db.ExecContext(ctx,
 		`INSERT INTO ai_messages(id, session_id, user_id, role, content, images_json, mode, status, created_at) VALUES(?,?,?,?,?,?,?,?,?)`,
 		userMsgID, sessionID, userID, "user", text, string(imagesJSON), mode, "completed", now,
@@ -284,10 +302,9 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		return
 	}
 
-	taskID := "task_" + randomToken()[:16]
 	if _, err := s.db.ExecContext(ctx,
 		`INSERT INTO ai_task_runs(id, session_id, user_id, user_message_id, requested_engine, mode, status, created_at) VALUES(?,?,?,?,?,?,?,?)`,
-		taskID, sessionID, userID, userMsgID, engine, mode, "queued", now,
+		taskID, sessionID, userID, userMsgID, aiEngineAuto, mode, "queued", now,
 	); err != nil {
 		slog.Error("insert ai task run failed", "error", err)
 	}
@@ -299,7 +316,7 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		userMessageID:   userMsgID,
 		clientMsgID:     msg.ClientMsgID,
 		mode:            mode,
-		requestedEngine: engine,
+		requestedEngine: aiEngineAuto,
 		systemPrompt:    aiSystemPrompt(mode),
 		history:         history,
 		current: aiHistoryItem{
@@ -311,7 +328,7 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 	}
 
 	if err := s.aiHub.submitTask(task); err != nil {
-		s.persistTaskFailure(context.Background(), task, "WORKER_OFFLINE", "答疑老师暂时离线，请稍后再试")
+		s.persistTaskFailure(context.Background(), task, "WORKER_OFFLINE")
 		return
 	}
 }
@@ -337,6 +354,7 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 	)
 	_, _ = s.db.ExecContext(ctx, `UPDATE ai_sessions SET updated_at=? WHERE id=?`, now, task.sessionID)
 
+	slog.Info("ai task completed", "task_id", task.taskID, "engine", task.engineUsed, "worker_id", task.workerID, "ttft_ms", ttftMs, "duration_ms", durationMs)
 	s.aiHub.sendToUser(task.userID, aiClientOutbound{
 		Type:        "task.done",
 		ClientMsgID: task.clientMsgID,
@@ -344,35 +362,53 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 		SessionID:   task.sessionID,
 		MessageID:   assistantMsgID,
 		Content:     content,
-		EngineUsed:  task.engineUsed,
 		TTFTMs:      ttftMs,
 		DurationMs:  durationMs,
 		Attachments: task.attachments,
 	})
 }
 
-func (s *Server) persistTaskFailure(ctx context.Context, task *aiTaskState, code, message string) {
+func (s *Server) persistTaskFailure(ctx context.Context, task *aiTaskState, code string) {
 	var durationMs int64
 	if !task.startedAt.IsZero() {
 		durationMs = time.Since(task.startedAt).Milliseconds()
 	}
-	s.persistTaskFailureWithDuration(ctx, task, code, message, durationMs)
+	s.persistTaskFailureWithDuration(ctx, task, code, durationMs)
 }
 
-func (s *Server) persistTaskFailureWithDuration(ctx context.Context, task *aiTaskState, code, message string, durationMs int64) {
+func (s *Server) persistTaskFailureWithDuration(ctx context.Context, task *aiTaskState, code string, durationMs int64) {
 	now := time.Now().Unix()
-	_, _ = s.db.ExecContext(ctx,
+	if _, err := s.db.ExecContext(ctx,
 		`UPDATE ai_task_runs SET engine_used=?, worker_id=?, status='failed', error_code=?, duration_ms=?, finished_at=? WHERE id=?`,
 		task.engineUsed, task.workerID, code, durationMs, now, task.taskID,
-	)
+	); err != nil {
+		slog.Error("persist ai task failure failed", "task_id", task.taskID, "error", err)
+	}
+	slog.Warn("ai task failed", "task_id", task.taskID, "engine", task.engineUsed, "worker_id", task.workerID, "code", code, "duration_ms", durationMs)
+	publicCode, message := publicAITaskFailure(code)
 	s.aiHub.sendToUser(task.userID, aiClientOutbound{
 		Type:        "task.error",
 		ClientMsgID: task.clientMsgID,
 		TaskID:      task.taskID,
 		SessionID:   task.sessionID,
-		Code:        code,
+		Code:        publicCode,
 		Message:     message,
 	})
+}
+
+func publicAITaskFailure(code string) (string, string) {
+	switch code {
+	case "WORKER_DISCONNECTED":
+		return code, "答疑服务连接中断，请稍后重试"
+	case "WORKER_OFFLINE":
+		return code, "答疑老师暂时离线，请稍后再试"
+	case "ENGINE_TIMEOUT":
+		return code, "答疑生成中断，请稍后重试"
+	case "OPENROUTER_HTTP_429", "OPENROUTER_STREAM_429":
+		return "ENGINE_BUSY", "答疑服务现在比较忙，请稍后重试"
+	default:
+		return "ENGINE_ERROR", "这次解答没有完成，请稍后重试"
+	}
 }
 
 func (s *Server) persistTaskCancelled(ctx context.Context, task *aiTaskState) {
@@ -393,11 +429,12 @@ func (s *Server) persistTaskCancelled(ctx context.Context, task *aiTaskState) {
 		`UPDATE ai_task_runs SET assistant_message_id=?, engine_used=?, worker_id=?, status='cancelled', duration_ms=?, finished_at=? WHERE id=?`,
 		assistantMsgID, task.engineUsed, task.workerID, durationMs, now, task.taskID,
 	)
+	slog.Info("ai task cancelled", "task_id", task.taskID, "engine", task.engineUsed, "worker_id", task.workerID, "duration_ms", durationMs)
 }
 
 func (s *Server) loadRecentHistory(ctx context.Context, sessionID string, limit int) ([]aiHistoryItem, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT role, content, images_json FROM ai_messages WHERE session_id=? AND status='completed' ORDER BY created_at DESC LIMIT ?`,
+		`SELECT role, content, images_json FROM ai_messages WHERE session_id=? AND status='completed' ORDER BY created_at DESC, rowid DESC LIMIT ?`,
 		sessionID, limit,
 	)
 	if err != nil {
@@ -427,14 +464,10 @@ func (s *Server) aiStatus(w http.ResponseWriter, r *http.Request) error {
 	if _, err := s.principal(r); err != nil {
 		return err
 	}
-	online, workers, engines, queueLen := s.aiHub.statusSnapshot()
-	if engines == nil {
-		engines = []string{}
-	}
+	workers, queueLen := s.aiHub.statusSnapshot()
 	return send(w, 200, map[string]any{
-		"online":   online,
+		"online":   workers > 0,
 		"workers":  workers,
-		"engines":  engines,
 		"queueLen": queueLen,
 	})
 }
@@ -444,10 +477,30 @@ func (s *Server) aiListSessions(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	rows, err := s.db.QueryContext(r.Context(),
-		`SELECT id, title, mode, created_at, updated_at FROM ai_sessions WHERE user_id=? ORDER BY updated_at DESC LIMIT 50`,
-		p.user.ID,
-	)
+	// Optional keyword search over session title and message content.
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if runes := []rune(query); len(runes) > 60 {
+		query = string(runes[:60])
+	}
+	const listSelect = `SELECT s.id, s.title, s.mode, s.pinned_at, s.created_at, s.updated_at,
+		        COALESCE((SELECT m.content FROM ai_messages m WHERE m.session_id = s.id AND m.content != '' ORDER BY m.created_at DESC LIMIT 1), '') AS preview
+		 FROM ai_sessions s
+		 WHERE s.user_id=? AND s.deleted_at=0`
+	var rows *sql.Rows
+	if query == "" {
+		rows, err = s.db.QueryContext(r.Context(),
+			listSelect+` ORDER BY s.pinned_at DESC, s.updated_at DESC LIMIT 50`,
+			p.user.ID,
+		)
+	} else {
+		like := "%" + escapeLike(query) + "%"
+		rows, err = s.db.QueryContext(r.Context(),
+			listSelect+` AND (s.title LIKE ? ESCAPE '\' OR EXISTS (
+				SELECT 1 FROM ai_messages m WHERE m.session_id = s.id AND m.content LIKE ? ESCAPE '\'))
+			 ORDER BY s.pinned_at DESC, s.updated_at DESC LIMIT 100`,
+			p.user.ID, like, like,
+		)
+	}
 	if err != nil {
 		return err
 	}
@@ -456,14 +509,21 @@ func (s *Server) aiListSessions(w http.ResponseWriter, r *http.Request) error {
 		ID        string `json:"id"`
 		Title     string `json:"title"`
 		Mode      string `json:"mode"`
+		Pinned    bool   `json:"pinned"`
+		PinnedAt  int64  `json:"pinnedAt"`
+		Preview   string `json:"preview"`
 		CreatedAt int64  `json:"createdAt"`
 		UpdatedAt int64  `json:"updatedAt"`
 	}
 	items := []sessionDTO{}
 	for rows.Next() {
 		var item sessionDTO
-		if err := rows.Scan(&item.ID, &item.Title, &item.Mode, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Title, &item.Mode, &item.PinnedAt, &item.CreatedAt, &item.UpdatedAt, &item.Preview); err != nil {
 			return err
+		}
+		item.Pinned = item.PinnedAt > 0
+		if runes := []rune(item.Preview); len(runes) > 360 {
+			item.Preview = string(runes[:360]) + "…"
 		}
 		items = append(items, item)
 	}
@@ -473,6 +533,77 @@ func (s *Server) aiListSessions(w http.ResponseWriter, r *http.Request) error {
 	return send(w, 200, map[string]any{"sessions": items})
 }
 
+func (s *Server) aiUpdateSession(w http.ResponseWriter, r *http.Request) error {
+	p, err := s.principal(r)
+	if err != nil {
+		return err
+	}
+	sessionID := r.PathValue("id")
+	var in struct {
+		Title  *string `json:"title"`
+		Pinned *bool   `json:"pinned"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.Title == nil && in.Pinned == nil {
+		return bad("至少提供 title 或 pinned 字段")
+	}
+
+	var curTitle, curMode string
+	var curPinnedAt, curCreatedAt, curUpdatedAt int64
+	err = s.db.QueryRowContext(r.Context(),
+		`SELECT title, mode, pinned_at, created_at, updated_at FROM ai_sessions WHERE id=? AND user_id=? AND deleted_at=0`,
+		sessionID, p.user.ID,
+	).Scan(&curTitle, &curMode, &curPinnedAt, &curCreatedAt, &curUpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return &apiError{404, "not_found", "会话不存在"}
+	}
+	if err != nil {
+		return err
+	}
+
+	nextTitle := curTitle
+	if in.Title != nil {
+		trimmed := strings.TrimSpace(strings.ReplaceAll(*in.Title, "\n", " "))
+		if trimmed == "" {
+			return bad("会话名称不能为空")
+		}
+		if runes := []rune(trimmed); len(runes) > 60 {
+			trimmed = string(runes[:60])
+		}
+		nextTitle = trimmed
+	}
+
+	nextPinnedAt := curPinnedAt
+	if in.Pinned != nil {
+		if *in.Pinned {
+			nextPinnedAt = time.Now().Unix()
+		} else {
+			nextPinnedAt = 0
+		}
+	}
+
+	if _, err := s.db.ExecContext(r.Context(),
+		`UPDATE ai_sessions SET title=?, pinned_at=? WHERE id=? AND user_id=? AND deleted_at=0`,
+		nextTitle, nextPinnedAt, sessionID, p.user.ID,
+	); err != nil {
+		return err
+	}
+
+	return send(w, 200, map[string]any{
+		"session": map[string]any{
+			"id":        sessionID,
+			"title":     nextTitle,
+			"mode":      curMode,
+			"pinned":    nextPinnedAt > 0,
+			"pinnedAt":  nextPinnedAt,
+			"createdAt": curCreatedAt,
+			"updatedAt": curUpdatedAt,
+		},
+	})
+}
+
 func (s *Server) aiListMessages(w http.ResponseWriter, r *http.Request) error {
 	p, err := s.principal(r)
 	if err != nil {
@@ -480,7 +611,7 @@ func (s *Server) aiListMessages(w http.ResponseWriter, r *http.Request) error {
 	}
 	sessionID := r.PathValue("id")
 	var owner string
-	err = s.db.QueryRowContext(r.Context(), `SELECT user_id FROM ai_sessions WHERE id=?`, sessionID).Scan(&owner)
+	err = s.db.QueryRowContext(r.Context(), `SELECT user_id FROM ai_sessions WHERE id=? AND deleted_at=0`, sessionID).Scan(&owner)
 	if errors.Is(err, sql.ErrNoRows) || owner != p.user.ID {
 		return &apiError{404, "not_found", "会话不存在"}
 	}
@@ -488,7 +619,7 @@ func (s *Server) aiListMessages(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	rows, err := s.db.QueryContext(r.Context(),
-		`SELECT id, role, content, images_json, attachments_json, mode, engine_used, status, feedback, created_at FROM ai_messages WHERE session_id=? ORDER BY created_at ASC`,
+		`SELECT id, role, content, images_json, attachments_json, mode, status, feedback, created_at FROM ai_messages WHERE session_id=? ORDER BY created_at ASC, rowid ASC`,
 		sessionID,
 	)
 	if err != nil {
@@ -502,7 +633,6 @@ func (s *Server) aiListMessages(w http.ResponseWriter, r *http.Request) error {
 		Images      []string       `json:"images"`
 		Attachments []aiAttachment `json:"attachments"`
 		Mode        string         `json:"mode"`
-		EngineUsed  string         `json:"engineUsed"`
 		Status      string         `json:"status"`
 		Feedback    int            `json:"feedback"`
 		CreatedAt   int64          `json:"createdAt"`
@@ -511,7 +641,7 @@ func (s *Server) aiListMessages(w http.ResponseWriter, r *http.Request) error {
 	for rows.Next() {
 		var m messageDTO
 		var imgJSON, attJSON string
-		if err := rows.Scan(&m.ID, &m.Role, &m.Content, &imgJSON, &attJSON, &m.Mode, &m.EngineUsed, &m.Status, &m.Feedback, &m.CreatedAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.Role, &m.Content, &imgJSON, &attJSON, &m.Mode, &m.Status, &m.Feedback, &m.CreatedAt); err != nil {
 			return err
 		}
 		_ = json.Unmarshal([]byte(imgJSON), &m.Images)
@@ -536,7 +666,11 @@ func (s *Server) aiDeleteSession(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	sessionID := r.PathValue("id")
-	res, err := s.db.ExecContext(r.Context(), `DELETE FROM ai_sessions WHERE id=? AND user_id=?`, sessionID, p.user.ID)
+	now := time.Now().Unix()
+	res, err := s.db.ExecContext(r.Context(),
+		`UPDATE ai_sessions SET deleted_at=?, pinned_at=0 WHERE id=? AND user_id=? AND deleted_at=0`,
+		now, sessionID, p.user.ID,
+	)
 	if err != nil {
 		return err
 	}
@@ -574,55 +708,21 @@ func (s *Server) aiMessageFeedback(w http.ResponseWriter, r *http.Request) error
 	return send(w, 200, map[string]bool{"ok": true})
 }
 
+// Older apps still call this route from the parent drawer. Per-engine metrics stay in ai_task_runs.
 func (s *Server) aiMetrics(w http.ResponseWriter, r *http.Request) error {
 	p, err := s.principal(r)
 	if err != nil {
 		return err
 	}
 	if p.user.Role != "parent" {
-		return &apiError{403, "forbidden", "仅管理员/家长可查看引擎评估指标"}
+		return &apiError{403, "forbidden", "答疑引擎指标仅供内部使用"}
 	}
-	rows, err := s.db.QueryContext(r.Context(), `
-		SELECT
-			COALESCE(NULLIF(r.engine_used, ''), r.requested_engine) AS engine,
-			COUNT(*) AS total_runs,
-			SUM(CASE WHEN r.status='completed' THEN 1 ELSE 0 END) AS completed_runs,
-			SUM(CASE WHEN r.status='failed' THEN 1 ELSE 0 END) AS failed_runs,
-			COALESCE(ROUND(AVG(CASE WHEN r.status='completed' AND r.ttft_ms>0 THEN r.ttft_ms END)), 0) AS avg_ttft_ms,
-			COALESCE(ROUND(AVG(CASE WHEN r.status='completed' AND r.duration_ms>0 THEN r.duration_ms END)), 0) AS avg_duration_ms,
-			SUM(CASE WHEN m.feedback=1 THEN 1 ELSE 0 END) AS thumbs_up,
-			SUM(CASE WHEN m.feedback=-1 THEN 1 ELSE 0 END) AS thumbs_down
-		FROM ai_task_runs r
-		LEFT JOIN ai_messages m ON r.assistant_message_id = m.id
-		GROUP BY engine
-		ORDER BY total_runs DESC
-	`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	type metricDTO struct {
-		Engine        string  `json:"engine"`
-		TotalRuns     int     `json:"totalRuns"`
-		CompletedRuns int     `json:"completedRuns"`
-		FailedRuns    int     `json:"failedRuns"`
-		AvgTTFTMs     float64 `json:"avgTtftMs"`
-		AvgDurationMs float64 `json:"avgDurationMs"`
-		ThumbsUp      int     `json:"thumbsUp"`
-		ThumbsDown    int     `json:"thumbsDown"`
-	}
-	items := []metricDTO{}
-	for rows.Next() {
-		var m metricDTO
-		if err := rows.Scan(&m.Engine, &m.TotalRuns, &m.CompletedRuns, &m.FailedRuns, &m.AvgTTFTMs, &m.AvgDurationMs, &m.ThumbsUp, &m.ThumbsDown); err != nil {
-			return err
-		}
-		items = append(items, m)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	return send(w, 200, map[string]any{"metrics": items})
+	return send(w, 200, map[string]any{"metrics": []any{}})
+}
+
+// escapeLike escapes SQL LIKE wildcards so user keywords are matched literally.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
 func deriveSessionTitle(text string) string {

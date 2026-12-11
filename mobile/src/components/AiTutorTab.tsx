@@ -45,14 +45,11 @@ import {
   buildTutorWSUrl,
   deleteTutorSession,
   fetchTutorMessages,
-  fetchTutorMetrics,
   fetchTutorSessions,
   presignTutorImageUpload,
   submitTutorFeedback,
   updateTutorSession,
   uploadImageToOSS,
-  type TutorEngine,
-  type TutorEngineMetric,
   type TutorMessageItem,
   type TutorMode,
   type TutorSessionItem,
@@ -61,8 +58,8 @@ import {
 import { useAuth } from '../auth/AuthProvider';
 import { useTheme } from '../theme/ThemeProvider';
 import { radii, spacing, type ThemeColors } from '../theme/tokens';
-import { BottomSheetDrawer } from './BottomSheetDrawer';
 import { FlatIcon } from './FlatIcon';
+import { getTabletBottomDockTop } from './FloatingNav';
 import { ImageCropModal, type CropSourceImage } from './ImageCropModal';
 import { TutorImagePreview } from './TutorImagePreview';
 import { MathMarkdownView } from './MathMarkdownView';
@@ -165,9 +162,8 @@ function tutorFailureMessage(code: string): string {
   switch (code) {
     case 'WORKER_OFFLINE': return '答疑老师暂时离线，稍后可以重新发送。';
     case 'WORKER_DISCONNECTED': return '答疑服务连接中断了，可以稍后重新发送。';
-    case 'ENGINE_TIMEOUT': return '这次解答用时太长，可以重新发送或把题目分开问。';
-    case 'OPENROUTER_HTTP_429':
-    case 'OPENROUTER_STREAM_429': return '答疑服务现在比较忙，稍后可以重新发送。';
+    case 'ENGINE_TIMEOUT': return '答疑生成中断，可以稍后重新发送。';
+    case 'ENGINE_BUSY': return '答疑服务现在比较忙，稍后可以重新发送。';
     case 'INPUT_TOO_LONG': return '这条提问太长了，缩短后再发送。';
     case 'SESSION_NOT_FOUND': return '这段对话已不可用，可以在新对话里继续提问。';
     default: return '这次解答没有完成，可以稍后重新发送。';
@@ -246,12 +242,10 @@ export function AiTutorTab({
   const token = auth.session?.token ?? '';
   const userId = auth.session?.user?.id ?? '';
   const base = auth.base;
-  const isParent = auth.session?.user?.role === 'parent';
 
   // Restore active session from memory cache if same user in current App run.
   const sameCachedUser = Boolean(userId && sessionMemoryCache.userId === userId);
   const [mode, setMode] = useState<TutorMode>('socratic');
-  const [preferredEngine, setPreferredEngine] = useState<TutorEngine>('auto');
   const [sessionId, setSessionId] = useState<string>(() =>
     sameCachedUser ? sessionMemoryCache.sessionId : '',
   );
@@ -287,9 +281,6 @@ export function AiTutorTab({
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
-  const [metricsOpen, setMetricsOpen] = useState(false);
-  const [metrics, setMetrics] = useState<TutorEngineMetric[]>([]);
-  const [loadingMetrics, setLoadingMetrics] = useState(false);
 
   const [inputText, setInputText] = useState('');
   const [inputFocused, setInputFocused] = useState(false);
@@ -544,9 +535,11 @@ export function AiTutorTab({
 
   const bottomDockReserve = isLandscapePad
     ? Math.max(12, insets.bottom)
-    : Platform.OS === 'android'
-      ? insets.bottom + (isPhone ? 92 : 96)
-      : Math.max(76, insets.bottom + (isPhone ? 58 : 74));
+    : !isPhone
+      ? getTabletBottomDockTop(insets.bottom) + spacing.lg
+      : Platform.OS === 'android'
+        ? insets.bottom + 92
+        : Math.max(76, insets.bottom + 58);
 
   // Track software keyboard height reliably on both iOS and Android, animating composer lift smoothly on UI thread.
   useEffect(() => {
@@ -630,21 +623,6 @@ export function AiTutorTab({
       }),
     );
   }, [drawerProgress]);
-
-  const openMetricsDrawer = useCallback(async () => {
-    if (!token || !isParent) return;
-    closeDrawer();
-    setMetricsOpen(true);
-    setLoadingMetrics(true);
-    try {
-      const list = await fetchTutorMetrics(base, token);
-      setMetrics(list);
-    } catch {
-      // Keep previous list on transient error.
-    } finally {
-      setLoadingMetrics(false);
-    }
-  }, [base, token, isParent, closeDrawer]);
 
   const loadSession = useCallback(
     async (id: string) => {
@@ -877,7 +855,6 @@ export function AiTutorTab({
                         localKey: m.localKey ?? m.id,
                         id: frame.message_id || m.id,
                         content: frame.content && frame.content.length > 0 ? frame.content : m.content,
-                        engineUsed: frame.engine_used ?? m.engineUsed,
                         status: 'completed',
                       }
                     : m,
@@ -1076,7 +1053,6 @@ export function AiTutorTab({
           images: uploadedUrls,
           attachments: [],
           mode,
-          engineUsed: '',
           status: 'completed',
           feedback: 0,
           createdAt: now,
@@ -1090,7 +1066,6 @@ export function AiTutorTab({
           images: [],
           attachments: [],
           mode,
-          engineUsed: '',
           status: 'streaming',
           feedback: 0,
           createdAt: now,
@@ -1114,7 +1089,6 @@ export function AiTutorTab({
             client_msg_id: clientMsgId,
             session_id: sessionId || undefined,
             mode,
-            engine: preferredEngine,
             text,
             images: uploadedUrls,
           }),
@@ -1139,7 +1113,6 @@ export function AiTutorTab({
       inputText,
       pendingImages,
       mode,
-      preferredEngine,
       sessionId,
       resumeScrollFollow,
       scrollToBottom,
@@ -2187,106 +2160,9 @@ export function AiTutorTab({
               <Text style={styles.newChatPillText}>新建</Text>
             </TactilePressable>
 
-            {isParent ? (
-              <TactilePressable
-                onPress={() => void openMetricsDrawer()}
-                style={[
-                  styles.drawerGearBtn,
-                  { backgroundColor: theme.bgSurface, borderColor: theme.border },
-                ]}
-              >
-                <FlatIcon name="sliders" size={18} color={theme.textPrimary} />
-              </TactilePressable>
-            ) : null}
           </View>
         </Animated.View>
       </View>
-
-      {/* Parent Engine Evaluation & A/B Drawer */}
-      <BottomSheetDrawer
-        visible={metricsOpen}
-        isLandscapePad={isLandscapePad}
-        theme={theme}
-        title="引擎评估与调度"
-        onClose={() => setMetricsOpen(false)}
-      >
-        <View style={{ gap: 14 }}>
-          <View>
-            <Text style={[styles.metricSectionTitle, { color: theme.textSecondary }]}>
-              指定测试引擎（仅影响当前设备提问）
-            </Text>
-            <View style={[styles.modeGroup, { backgroundColor: theme.bgSubtle, marginTop: 8 }]}>
-              {(['auto', 'magpie', 'codex', 'agy'] as const).map((eng) => {
-                const active = preferredEngine === eng;
-                return (
-                  <Pressable
-                    key={eng}
-                    onPress={() => setPreferredEngine(eng)}
-                    style={[
-                      styles.modePill,
-                      { flex: 1, alignItems: 'center' },
-                      active && { backgroundColor: theme.bgSurface },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.modeLabel,
-                        { color: active ? theme.subjectChinese : theme.textSecondary },
-                      ]}
-                    >
-                      {eng === 'auto' ? '自动交叉' : eng}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          <View>
-            <Text style={[styles.metricSectionTitle, { color: theme.textSecondary }]}>
-              各引擎历史表现对比
-            </Text>
-            {loadingMetrics ? (
-              <ActivityIndicator style={{ marginVertical: 16 }} color={theme.subjectChinese} />
-            ) : metrics.length === 0 ? (
-              <Text style={[styles.emptyHistory, { color: theme.textMuted }]}>暂无答疑统计数据</Text>
-            ) : (
-              <View style={{ gap: 8, marginTop: 8 }}>
-                {metrics.map((m) => {
-                  const rate =
-                    m.totalRuns > 0 ? Math.round((m.completedRuns / m.totalRuns) * 100) : 0;
-                  return (
-                    <View
-                      key={m.engine}
-                      style={[
-                        styles.metricCard,
-                        { backgroundColor: theme.bgInset, borderColor: theme.border },
-                      ]}
-                    >
-                      <View style={styles.metricCardTop}>
-                        <Text style={[styles.metricEngine, { color: theme.textPrimary }]}>
-                          {m.engine}
-                        </Text>
-                        <Text style={[styles.metricSub, { color: theme.textSecondary }]}>
-                          {m.totalRuns} 次 · 成功率 {rate}%
-                        </Text>
-                      </View>
-                      <View style={styles.metricStatsRow}>
-                        <Text style={[styles.metricStat, { color: theme.textSecondary }]}>
-                          首字 {(m.avgTtftMs / 1000).toFixed(1)}s
-                        </Text>
-                        <Text style={[styles.metricStat, { color: theme.textSecondary }]}>
-                          总耗时 {(m.avgDurationMs / 1000).toFixed(1)}s
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        </View>
-      </BottomSheetDrawer>
 
       {/* Long-Press Session Context Menu (ChatGPT / iOS UIContextMenu style: Preview Card + Frosted Action Menu) */}
       <Modal
@@ -3219,32 +3095,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
-  drawerGearBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   emptyHistory: {
     textAlign: 'center',
     paddingVertical: 24,
     fontSize: 14,
-  },
-  modeGroup: {
-    flexDirection: 'row',
-    padding: 3,
-    borderRadius: radii.pill,
-  },
-  modePill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-  },
-  modeLabel: {
-    fontSize: 13,
-    fontWeight: '600',
   },
   guestWrap: {
     flex: 1,
@@ -3287,36 +3141,5 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
-  },
-  metricSectionTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  metricCard: {
-    padding: 12,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    gap: 6,
-  },
-  metricCardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  metricEngine: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  metricSub: {
-    fontSize: 12.5,
-  },
-  metricStatsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  metricStat: {
-    fontSize: 12.5,
-    fontWeight: '500',
   },
 });

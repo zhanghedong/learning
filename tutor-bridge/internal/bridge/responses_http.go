@@ -18,12 +18,12 @@ import (
 // Zero CLI spawn, zero skills, zero shell access, true token-by-token streaming.
 type ResponsesHTTPConfig struct {
 	EngineName      string
-	EndpointURL     string // e.g. http://127.0.0.1:3425/v1/responses
-	Model           string // e.g. codex/gpt-6.2-sol
-	ReasoningEffort string // low | medium | high
-	BearerToken     string // e.g. magpie
-	ActorHeader     string // optional x-openai-actor-authorization
-	Timeout         time.Duration
+	EndpointURL     string        // e.g. http://127.0.0.1:3425/v1/responses
+	Model           string        // e.g. codex/gpt-6.2-sol
+	ReasoningEffort string        // low | medium | high
+	BearerToken     string        // e.g. magpie
+	ActorHeader     string        // optional x-openai-actor-authorization
+	Timeout         time.Duration // idle timeout, with a five-minute minimum
 	HTTPClient      *http.Client
 }
 
@@ -47,9 +47,6 @@ func NewResponsesHTTPRunner(cfg ResponsesHTTPConfig) *ResponsesHTTPRunner {
 	if cfg.BearerToken == "" {
 		cfg.BearerToken = "magpie"
 	}
-	if cfg.Timeout <= 0 {
-		cfg.Timeout = 120 * time.Second
-	}
 	return &ResponsesHTTPRunner{cfg: cfg}
 }
 
@@ -62,9 +59,12 @@ func (r *ResponsesHTTPRunner) Run(
 	onStatus func(status, detail string),
 	onDelta func(delta string),
 ) error {
-	runCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
-	defer cancel()
+	return runWithEngineIdleTimeout(ctx, r.cfg.Timeout, func(runCtx context.Context, markProgress func()) error {
+		return r.streamResponse(runCtx, task, onStatus, onDelta, markProgress)
+	})
+}
 
+func (r *ResponsesHTTPRunner) streamResponse(runCtx context.Context, task ServerFrame, onStatus func(string, string), onDelta func(string), markProgress func()) error {
 	client := r.cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{}
@@ -181,6 +181,12 @@ func (r *ResponsesHTTPRunner) Run(
 		}
 		if err := json.Unmarshal([]byte(dataStr), &evt); err != nil {
 			continue
+		}
+		if strings.HasPrefix(evt.Type, "response.") {
+			event := strings.TrimPrefix(evt.Type, "response.")
+			if strings.Contains(event, ".") { // Output, reasoning and tool events. Ignore top-level stream status.
+				markProgress()
+			}
 		}
 		switch evt.Type {
 		case "response.output_text.delta":

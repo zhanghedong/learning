@@ -73,7 +73,26 @@ func writeJSONFrame(t *testing.T, ctx context.Context, conn *websocket.Conn, v a
 	}
 }
 
-func TestAITutorEndToEndStreamingAndMetrics(t *testing.T) {
+func readPublicAIFrame(t *testing.T, ctx context.Context, conn *websocket.Conn) aiClientOutbound {
+	t.Helper()
+	raw := readJSONFrame[json.RawMessage](t, ctx, conn)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, prohibited := range []string{"engines", "engine_used", "engineUsed", "engine"} {
+		if _, exists := fields[prohibited]; exists {
+			t.Fatalf("public frame includes %s: %s", prohibited, raw)
+		}
+	}
+	var frame aiClientOutbound
+	if err := json.Unmarshal(raw, &frame); err != nil {
+		t.Fatal(err)
+	}
+	return frame
+}
+
+func TestAITutorStreamsWithoutExposingEngine(t *testing.T) {
 	ts, f, studentToken, parentToken := setupAITestServer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -114,7 +133,7 @@ func TestAITutorEndToEndStreamingAndMetrics(t *testing.T) {
 	// Wait for online=true availability frame.
 	var avail aiClientOutbound
 	for i := 0; i < 3; i++ {
-		avail = readJSONFrame[aiClientOutbound](t, ctx, clientConn)
+		avail = readPublicAIFrame(t, ctx, clientConn)
 		if avail.Type == "worker.availability" && avail.Online != nil && *avail.Online {
 			break
 		}
@@ -124,18 +143,14 @@ func TestAITutorEndToEndStreamingAndMetrics(t *testing.T) {
 	}
 
 	// 4. Student sends a question.
-	writeJSONFrame(t, ctx, clientConn, aiClientInbound{
-		Type:        "chat.send",
-		ClientMsgID: "cmsg-1",
-		Mode:        "socratic",
-		Engine:      "codex",
-		Text:        "二次函数顶点坐标怎么求？",
-		Images:      []string{"https://oss.example.com/q1.jpg"},
+	writeJSONFrame(t, ctx, clientConn, map[string]any{
+		"type": "chat.send", "client_msg_id": "cmsg-1", "mode": "socratic", "engine": "codex",
+		"text": "二次函数顶点坐标怎么求？", "images": []string{"https://oss.example.com/q1.jpg"},
 	})
 
 	// 5. Worker receives task.dispatch with socratic system prompt.
 	dispatch := readJSONFrame[aiWorkerOutbound](t, ctx, workerConn)
-	if dispatch.Type != "task.dispatch" || dispatch.TaskID == "" || dispatch.SessionID == "" {
+	if dispatch.Type != "task.dispatch" || dispatch.TaskID == "" || dispatch.SessionID == "" || dispatch.Engine != aiEngineAuto {
 		t.Fatalf("unexpected dispatch: %+v", dispatch)
 	}
 	if !strings.Contains(dispatch.SystemPrompt, "启发引导") {
@@ -147,7 +162,7 @@ func TestAITutorEndToEndStreamingAndMetrics(t *testing.T) {
 
 	// 6. Worker streams status, deltas, attachment, done.
 	writeJSONFrame(t, ctx, workerConn, aiWorkerInbound{
-		Type: "task.status", TaskID: dispatch.TaskID, Status: "thinking", Detail: "正在看图...",
+		Type: "task.status", TaskID: dispatch.TaskID, Status: "thinking", Detail: "private codex diagnostics", EngineUsed: "codex",
 	})
 	writeJSONFrame(t, ctx, workerConn, aiWorkerInbound{
 		Type: "task.delta", TaskID: dispatch.TaskID, Seq: 1, Delta: "先看配方法：", EngineUsed: "codex",
@@ -166,7 +181,10 @@ func TestAITutorEndToEndStreamingAndMetrics(t *testing.T) {
 	var gotText strings.Builder
 	var doneFrame aiClientOutbound
 	for {
-		frame := readJSONFrame[aiClientOutbound](t, ctx, clientConn)
+		frame := readPublicAIFrame(t, ctx, clientConn)
+		if strings.Contains(frame.Detail, "codex") {
+			t.Fatalf("worker detail leaked: %+v", frame)
+		}
 		if frame.Type == "task.delta" {
 			gotText.WriteString(frame.Delta)
 		} else if frame.Type == "task.done" {
@@ -177,7 +195,7 @@ func TestAITutorEndToEndStreamingAndMetrics(t *testing.T) {
 	if gotText.String() != "先看配方法：$y=a(x-h)^2+k$" {
 		t.Fatalf("unexpected streamed text: %q", gotText.String())
 	}
-	if doneFrame.MessageID == "" || doneFrame.EngineUsed != "codex" {
+	if doneFrame.MessageID == "" {
 		t.Fatalf("unexpected done frame: %+v", doneFrame)
 	}
 
@@ -193,17 +211,58 @@ func TestAITutorEndToEndStreamingAndMetrics(t *testing.T) {
 		t.Fatalf("expected 2 persisted messages, got %d", len(msgs))
 	}
 
-	// 9. Student gives thumbs-up feedback; parent views engine metrics.
+	for _, msg := range msgs {
+		if _, exists := msg.(map[string]any)["engineUsed"]; exists {
+			t.Fatalf("public history includes engine: %+v", msg)
+		}
+	}
+	status := f.request("GET", "/api/v1/ai/status", studentToken, nil, 200)
+	if _, exists := status["engines"]; exists {
+		t.Fatalf("public status includes engines: %+v", status)
+	}
+
 	f.request("POST", "/api/v1/ai/messages/"+doneFrame.MessageID+"/feedback", studentToken, map[string]int{"feedback": 1}, 200)
 	f.request("GET", "/api/v1/ai/metrics", studentToken, nil, 403)
 	metricsOut := f.request("GET", "/api/v1/ai/metrics", parentToken, nil, 200)
-	metrics := metricsOut["metrics"].([]any)
-	if len(metrics) != 1 {
-		t.Fatalf("expected 1 metric row, got %+v", metrics)
+	if metrics := metricsOut["metrics"].([]any); len(metrics) != 0 {
+		t.Fatalf("parent app received internal engine metrics: %+v", metrics)
 	}
-	m0 := metrics[0].(map[string]any)
-	if m0["engine"] != "codex" || m0["completedRuns"] != float64(1) || m0["thumbsUp"] != float64(1) {
-		t.Fatalf("unexpected metric row: %+v", m0)
+
+	var engine, requested, statusText string
+	var feedback int
+	if err := f.db.QueryRowContext(ctx, `
+		SELECT r.engine_used, r.requested_engine, r.status, m.feedback
+		FROM ai_task_runs r JOIN ai_messages m ON m.id=r.assistant_message_id WHERE r.id=?`,
+		dispatch.TaskID).Scan(&engine, &requested, &statusText, &feedback); err != nil {
+		t.Fatal(err)
+	}
+	if engine != "codex" || requested != aiEngineAuto || statusText != "completed" || feedback != 1 {
+		t.Fatalf("internal run lost data: %q %q %q %d", engine, requested, statusText, feedback)
+	}
+
+	writeJSONFrame(t, ctx, clientConn, aiClientInbound{
+		Type: "chat.send", ClientMsgID: "cmsg-2", SessionID: dispatch.SessionID, Text: "再举一个例子",
+	})
+	second := readJSONFrame[aiWorkerOutbound](t, ctx, workerConn)
+	writeJSONFrame(t, ctx, workerConn, aiWorkerInbound{
+		Type: "task.error", TaskID: second.TaskID, EngineUsed: "openrouter", Code: "OPENROUTER_STREAM_429", Message: "private upstream details",
+	})
+	for {
+		frame := readPublicAIFrame(t, ctx, clientConn)
+		if frame.Type != "task.error" {
+			continue
+		}
+		if frame.Code != "ENGINE_BUSY" || strings.Contains(frame.Message, "private") {
+			t.Fatalf("unexpected public error: %+v", frame)
+		}
+		break
+	}
+	var internalCode string
+	if err := f.db.QueryRowContext(ctx, `SELECT engine_used, error_code FROM ai_task_runs WHERE id=?`, second.TaskID).Scan(&engine, &internalCode); err != nil {
+		t.Fatal(err)
+	}
+	if engine != "openrouter" || internalCode != "OPENROUTER_STREAM_429" {
+		t.Fatalf("lost internal error: %q %q", engine, internalCode)
 	}
 }
 
@@ -319,5 +378,87 @@ func TestAIPresignOSSUpload(t *testing.T) {
 	}
 	if !strings.HasSuffix(objectKey, ".jpg") {
 		t.Fatalf("unexpected objectKey: %s", objectKey)
+	}
+}
+
+func TestAISessionPinRenameSoftDelete(t *testing.T) {
+	_, f, studentToken, _ := setupAITestServer(t)
+
+	var userID string
+	if err := f.db.QueryRow(`SELECT id FROM users WHERE role='student' LIMIT 1`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	_, err := f.db.Exec(
+		`INSERT INTO ai_sessions(id, user_id, title, mode, created_at, updated_at) VALUES
+		 ('sess_1', ?, '第一题', 'socratic', ?, ?),
+		 ('sess_2', ?, '第二题', 'explain', ?, ?)`,
+		userID, now-100, now-100,
+		userID, now-10, now-10,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.db.Exec(
+		`INSERT INTO ai_messages(id, session_id, user_id, role, content, mode, status, created_at) VALUES
+		 ('msg_1', 'sess_1', ?, 'assistant', '这是第一题的详细解析内容', 'socratic', 'completed', ?)`,
+		userID, now-90,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Pin and rename sess_1 -> should move ahead of newer sess_2.
+	upd := f.request("PATCH", "/api/v1/ai/sessions/sess_1", studentToken, map[string]any{
+		"title":  "数学竞赛题解答",
+		"pinned": true,
+	}, 200)
+	sessMap := upd["session"].(map[string]any)
+	if sessMap["title"] != "数学竞赛题解答" || sessMap["pinned"] != true {
+		t.Fatalf("unexpected update response: %+v", upd)
+	}
+
+	listOut := f.request("GET", "/api/v1/ai/sessions", studentToken, nil, 200)
+	sessions := listOut["sessions"].([]any)
+	if len(sessions) != 2 {
+		t.Fatalf("expected 2 sessions, got %d", len(sessions))
+	}
+	first := sessions[0].(map[string]any)
+	if first["id"] != "sess_1" || first["title"] != "数学竞赛题解答" || first["pinned"] != true {
+		t.Fatalf("expected pinned sess_1 first, got %+v", first)
+	}
+	if first["preview"] != "这是第一题的详细解析内容" {
+		t.Fatalf("expected preview text, got %+v", first["preview"])
+	}
+
+	// Search by title and by message content; wildcards are literal.
+	byTitle := f.request("GET", "/api/v1/ai/sessions?q=%E7%AB%9E%E8%B5%9B", studentToken, nil, 200)["sessions"].([]any)
+	if len(byTitle) != 1 || byTitle[0].(map[string]any)["id"] != "sess_1" {
+		t.Fatalf("expected title search to find sess_1, got %+v", byTitle)
+	}
+	byContent := f.request("GET", "/api/v1/ai/sessions?q=%E8%AF%A6%E7%BB%86%E8%A7%A3%E6%9E%90", studentToken, nil, 200)["sessions"].([]any)
+	if len(byContent) != 1 || byContent[0].(map[string]any)["id"] != "sess_1" {
+		t.Fatalf("expected content search to find sess_1, got %+v", byContent)
+	}
+	if none := f.request("GET", "/api/v1/ai/sessions?q=%25", studentToken, nil, 200)["sessions"].([]any); len(none) != 0 {
+		t.Fatalf("expected literal %% search to match nothing, got %+v", none)
+	}
+
+	// Soft-delete sess_1 -> hidden from list & messages 404, but row still exists in DB with deleted_at > 0.
+	f.request("DELETE", "/api/v1/ai/sessions/sess_1", studentToken, nil, 200)
+	f.request("GET", "/api/v1/ai/sessions/sess_1/messages", studentToken, nil, 404)
+
+	listAfter := f.request("GET", "/api/v1/ai/sessions", studentToken, nil, 200)
+	sessionsAfter := listAfter["sessions"].([]any)
+	if len(sessionsAfter) != 1 || sessionsAfter[0].(map[string]any)["id"] != "sess_2" {
+		t.Fatalf("expected only sess_2 after soft delete, got %+v", sessionsAfter)
+	}
+
+	var deletedAt int64
+	if err := f.db.QueryRow(`SELECT deleted_at FROM ai_sessions WHERE id='sess_1'`).Scan(&deletedAt); err != nil {
+		t.Fatalf("expected soft-deleted row to remain in DB: %v", err)
+	}
+	if deletedAt <= 0 {
+		t.Fatalf("expected deleted_at > 0, got %d", deletedAt)
 	}
 }

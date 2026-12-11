@@ -78,6 +78,7 @@ import {
   getRatingLockState,
   nextRapidStreak,
 } from '../domain/studyTimer';
+import { poemRecallPrompt } from '../domain/poemRecall';
 import { learningStore } from '../storage/database';
 import type { LocalTextbookRow } from '../storage/learningDb';
 import { colors, getLayoutMode, getSubjectPalette, radii, spacing } from '../theme/tokens';
@@ -354,8 +355,7 @@ export default function TodayScreen() {
   const [sessionCards, setSessionCards] = useState<LocalCard[]>([]);
   const [sessionIndex, setSessionIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [revealedPoemLines, setRevealedPoemLines] = useState<Record<number, boolean>>({ 0: true });
-  const [revealedPoemAuthor, setRevealedPoemAuthor] = useState(false);
+  const [revealedPoemLines, setRevealedPoemLines] = useState<Record<number, boolean>>({});
   const [isSpeakingWord, setIsSpeakingWord] = useState(false);
   const speakPulse = useSharedValue(1);
   const cardEnterX = useSharedValue(0);
@@ -674,8 +674,7 @@ export default function TodayScreen() {
     setSessionCards(list);
     setSessionIndex(0);
     setFlipped(false);
-    setRevealedPoemLines({ 0: true });
-    setRevealedPoemAuthor(false);
+    setRevealedPoemLines({});
     setIsReinforce(reinforce);
     setPracticeLabel(label);
     if (!reinforce) setForgotCards([]);
@@ -771,8 +770,7 @@ export default function TodayScreen() {
     if (sessionIndex + 1 < sessionCards.length) {
       setSessionIndex((i) => i + 1);
       setFlipped(false);
-      setRevealedPoemLines({ 0: true });
-      setRevealedPoemAuthor(false);
+      setRevealedPoemLines({});
     } else {
       triggerHaptic('success');
       setSessionDone(true);
@@ -835,8 +833,7 @@ export default function TodayScreen() {
     if (sessionIndex + 1 < sessionCards.length) {
       setSessionIndex((i) => i + 1);
       setFlipped(false);
-      setRevealedPoemLines({ 0: true });
-      setRevealedPoemAuthor(false);
+      setRevealedPoemLines({});
     } else {
       setStudying(false);
       setStatusMsg('已标为「暂未学」，后续可在教材目录中恢复');
@@ -1432,6 +1429,10 @@ export default function TodayScreen() {
           <View style={styles.studyCenter}>
             {card && (() => {
               const cardPad = isPhone ? 20 : 32;
+              const poemLines = card.templateType === 'poem' && Array.isArray(card.prompt.lines)
+                ? card.prompt.lines as string[]
+                : [];
+              const poemRecall = poemRecallPrompt(String(card.prompt.title ?? ''), poemLines[0] ?? '');
               return (
               <Animated.View style={[{ width: '100%', alignItems: 'center' }, cardEnterAnimatedStyle]}>
               <View style={{ width: '100%', maxWidth: 720, height: 24, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingRight: 4, marginBottom: 4 }}>
@@ -1521,35 +1522,13 @@ export default function TodayScreen() {
                   })()}
                   {card.templateType === 'poem' && (
                     <>
-                      <Text style={[styles.poemTitle, { color: theme.textPrimary }]}>{String(card.prompt.title ?? '')}</Text>
+                      <Text style={[styles.poemTitle, { color: theme.textPrimary }]}>
+                        {flipped ? String(card.prompt.title ?? '') : poemRecall.frontTitle}
+                      </Text>
                       {Boolean(card.prompt.author) && (
-                        <TactilePressable
-                          onPress={(e) => {
-                            e.stopPropagation?.();
-                            durationTrackerRef.current.recordInteraction();
-                            const nextAuthor = !revealedPoemAuthor;
-                            setRevealedPoemAuthor(nextAuthor);
-                            const poemLines = Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]) : [];
-                            if (!flipped && nextAuthor && poemLines.every((_, i) => Boolean(revealedPoemLines[i]))) {
-                              handleFlipCard();
-                            }
-                          }}
-                          style={[
-                            styles.poemAuthorPill,
-                            flipped || revealedPoemAuthor
-                              ? { backgroundColor: 'transparent', borderColor: 'transparent' }
-                              : { backgroundColor: theme.bgInset, borderColor: theme.borderStrong, borderStyle: 'dashed' },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.poemAuthorText,
-                              { color: flipped || revealedPoemAuthor ? theme.textSecondary : theme.textMuted },
-                            ]}
-                          >
-                            {flipped || revealedPoemAuthor ? String(card.prompt.author) : '点击揭晓朝代与作者'}
-                          </Text>
-                        </TactilePressable>
+                        <Text style={[styles.poemAuthorText, { color: theme.textSecondary }]}>
+                          {String(card.prompt.author)}
+                        </Text>
                       )}
                     </>
                   )}
@@ -1590,7 +1569,7 @@ export default function TodayScreen() {
                   onScrollBeginDrag={() => durationTrackerRef.current.recordInteraction()}
                 >
                   {card.templateType === 'poem' ? (() => {
-                    const lines = Array.isArray(card.prompt.lines) ? (card.prompt.lines as string[]) : [];
+                    const lines = poemLines;
                     const maxLen = lines.reduce((m, s) => Math.max(m, s.length), 0);
                     const isProse = maxLen > 16;
                     const parsedNotes = flipped && card.answer.keywordNote
@@ -1601,6 +1580,9 @@ export default function TodayScreen() {
                       <View style={{ width: '100%', maxWidth: 580, gap: 8 }}>
                         {lines.map((line, idx) => {
                           const visible = flipped || Boolean(revealedPoemLines[idx]);
+                          const maskedLabel = idx === 0
+                            ? (poemRecall.segmentHint ? `${poemRecall.segmentHint} · 提示段首` : '提示首句')
+                            : `第 ${idx + 1} 句 · 点击揭晓`;
                           return (
                             <TactilePressable
                               key={idx}
@@ -1623,8 +1605,7 @@ export default function TodayScreen() {
                                 durationTrackerRef.current.recordInteraction();
                                 const next = { ...revealedPoemLines, [idx]: !revealedPoemLines[idx] };
                                 setRevealedPoemLines(next);
-                                const authorReady = !card.prompt.author || revealedPoemAuthor;
-                                if (!flipped && next[idx] && authorReady && lines.every((_, i) => Boolean(next[i]))) {
+                                if (!flipped && next[idx] && lines.every((_, i) => Boolean(next[i]))) {
                                   handleFlipCard();
                                 }
                               }}
@@ -1646,7 +1627,7 @@ export default function TodayScreen() {
                                 </Text>
                               ) : (
                                 <Text style={[styles.poemLineMaskedText, { color: theme.textMuted }]}>
-                                  第 {idx + 1} 句 · 点击揭晓
+                                  {maskedLabel}
                                 </Text>
                               )}
                             </TactilePressable>
@@ -3711,17 +3692,8 @@ const styles = StyleSheet.create({
   promptPinyin: { fontSize: 32, fontWeight: '500', color: colors.subjectChinese, letterSpacing: 2 },
   promptMain: { fontSize: 32, fontWeight: '700', color: colors.textPrimary, textAlign: 'center' },
   promptHint: { fontSize: 15.5, color: colors.textSecondary, marginTop: 6, textAlign: 'center' },
-  poemTitle: { fontSize: 25, fontWeight: '700', color: colors.textPrimary },
-  poemAuthorPill: {
-    marginTop: 8,
-    height: 30,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: radii.pill,
-    borderWidth: 1,
-  },
-  poemAuthorText: { fontSize: 14.5, fontWeight: '500' },
+  poemTitle: { fontSize: 25, textAlign: 'center', fontWeight: '700', color: colors.textPrimary },
+  poemAuthorText: { marginTop: 8, fontSize: 14.5, fontWeight: '500' },
 
   divider: { height: 1, backgroundColor: colors.border, width: '100%' },
   dividerDashed: { backgroundColor: 'transparent', borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: colors.border },
