@@ -18,7 +18,7 @@
     ],
     "ios": {
       "icon": "./assets/icon.png",
-      "buildNumber": "11",
+      "buildNumber": "12",
       "supportsTablet": true,
       "isTabletOnly": false,
       "bundleIdentifier": "me.studynote.review",
@@ -36,8 +36,8 @@
     "android": {
       "icon": "./assets/icon.png",
       "package": "me.studynote.review",
-      "version": "0.1.4",
-      "versionCode": 5,
+      "version": "0.1.5",
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#2B6149"
