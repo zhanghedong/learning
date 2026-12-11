@@ -1,10 +1,11 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   AppState,
+  BackHandler,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -19,6 +20,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   Easing as ReanimatedEasing,
@@ -31,6 +33,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 import {
   fetchLearningCatalog,
   fetchLearningContent,
@@ -195,6 +198,33 @@ const NAV_ITEMS: FloatingNavItem<NavTab>[] = [
   { key: 'profile', label: '我的', icon: 'user' },
 ];
 
+function LibrarySwipeBack({ children, onBack }: React.PropsWithChildren<{ onBack: () => void }>) {
+  const gesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .hitSlop({ left: 0, width: 24 })
+        .activeOffsetX(12)
+        .failOffsetX(-12)
+        .failOffsetY([-12, 12])
+        .maxPointers(1)
+        .onEnd(({ translationX, translationY, velocityX }, success) => {
+          const movedRight = translationX > Math.abs(translationY);
+          const swipedFarEnough = translationX >= 56;
+          const flickedRight = translationX >= 24 && velocityX >= 500;
+          if (success && movedRight && (swipedFarEnough || flickedRight)) {
+            scheduleOnRN(onBack);
+          }
+        }),
+    [onBack],
+  );
+
+  return (
+    <GestureDetector gesture={gesture} touchAction="pan-y">
+      <View collapsable={false} style={styles.libraryScreen}>{children}</View>
+    </GestureDetector>
+  );
+}
+
 export default function TodayScreen() {
   const router = useRouter();
   const auth = useAuth();
@@ -204,6 +234,9 @@ export default function TodayScreen() {
   const isPhone = layout === 'phone';
 
   const [tab, setTab] = useState<MainTab>('today');
+  const returnToProfile = useCallback(() => {
+    setTab((current) => current === 'library' ? 'profile' : current);
+  }, []);
   const [tutorKeyboardOpen, setTutorKeyboardOpen] = useState(false);
   const [tutorDrawerActive, setTutorDrawerActive] = useState(false);
   // Keep the tutor tab mounted after first visit so chat list / WebViews never reload on tab switch.
@@ -352,6 +385,14 @@ export default function TodayScreen() {
 
   // Study session state
   const [studying, setStudying] = useState(false);
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android' || tab !== 'library' || studying) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      returnToProfile();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [returnToProfile, studying, tab]));
   const [sessionCards, setSessionCards] = useState<LocalCard[]>([]);
   const [sessionIndex, setSessionIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -1891,7 +1932,7 @@ export default function TodayScreen() {
             </View>
           ) : null}
           {tab === 'tutor' ? null : tab === 'library' ? (
-            <>
+            <LibrarySwipeBack onBack={returnToProfile}>
               {/* Fixed top bar: Back to Profile + '+ 添加教材' */}
               <View
                 style={{
@@ -1909,7 +1950,7 @@ export default function TodayScreen() {
               >
                 <TactilePressable
                   accessibilityLabel="返回我的"
-                  onPress={() => setTab('profile')}
+                  onPress={returnToProfile}
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -2068,7 +2109,7 @@ export default function TodayScreen() {
                   </View>
                 </ScrollView>
               )}
-            </>
+            </LibrarySwipeBack>
           ) : (
             <ScrollView
               style={styles.main}
@@ -3849,6 +3890,9 @@ const styles = StyleSheet.create({
   doneSub: { fontSize: 16, color: colors.textSecondary, marginTop: 8, textAlign: 'center' },
 
   // Library
+  libraryScreen: {
+    flex: 1,
+  },
   stagePill: {
     paddingHorizontal: 15,
     paddingVertical: 8,
