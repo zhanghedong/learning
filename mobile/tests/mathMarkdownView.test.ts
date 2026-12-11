@@ -100,8 +100,9 @@ test('foreground checks preserve rendered history and acknowledge the current fo
   assert.equal(restored.html, initial.html);
   assert.equal(webView.events.at(-1), 'height:2:42');
 
-  const updated = webView.render(reply + '\n\n**继续解答**', true, 2);
+  const extendedReply = reply + '\n\n**继续解答**';
+  const updated = webView.render(extendedReply, true, 2);
   assert.match(updated.html, /<strong>继续解答<\/strong>/);
-  assert.match(updated.html, /class="cursor"/);
-  assert.doesNotMatch(webView.render(reply + '\n\n**继续解答**', false, 2).html, /class="cursor"/);
+  assert.equal(updated.html.endsWith('<p><strong>继续解答</strong></p>'), true);
+  assert.deepEqual(webView.render(extendedReply, false, 2), updated);
 });
