@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import { type ThemeColors } from '../theme/tokens';
 import { KATEX_CSS, KATEX_JS } from './katexOfflineAssets';
@@ -380,26 +380,34 @@ th {
   }
 
   var rendered = false;
+  var lastMarkdown;
+  var lastStreaming;
+  var foreground;
   function postHeight() {
     var root = document.getElementById('root');
     if (!rendered || !root || !window.ReactNativeWebView) return;
     var h = Math.ceil(root.getBoundingClientRect().height);
     if (h > 0) {
-      window.ReactNativeWebView.postMessage(String(h));
+      window.ReactNativeWebView.postMessage('height:' + foreground + ':' + h);
     }
   }
 
-  window.__render = function(md, streaming) {
+  window.__render = function(md, streaming, currentForeground) {
     var root = document.getElementById('root');
     if (!root) return;
+    foreground = currentForeground;
     try {
-      root.innerHTML = renderMarkdown(md, !!streaming);
+      if (!rendered || !root.hasChildNodes() || md !== lastMarkdown || streaming !== lastStreaming) {
+        root.innerHTML = renderMarkdown(md, streaming);
+        lastMarkdown = md;
+        lastStreaming = streaming;
+      }
       rendered = root.hasChildNodes();
     } catch (e) {
       rendered = false;
     }
     if (!rendered) {
-      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('render-error');
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('render-error:' + foreground);
       return;
     }
     postHeight();
@@ -419,7 +427,8 @@ th {
 export function MathMarkdownView({ content, theme, streaming = false }: MathMarkdownViewProps) {
   const rich = useMemo(() => needsRichMathRendering(content), [content]);
   if (!rich) return <PlainMarkdownText content={content} theme={theme} streaming={streaming} />;
-  return <RichMathMarkdownView content={content} theme={theme} streaming={streaming} />;
+  const themeKey = [theme.textPrimary, theme.textSecondary, theme.subjectChinese, theme.bgSurface, theme.border].join('|');
+  return <RichMathMarkdownView key={themeKey} content={content} theme={theme} streaming={streaming} />;
 }
 
 function PlainMarkdownText({ content, theme, streaming }: MathMarkdownViewProps) {
@@ -431,75 +440,144 @@ function PlainMarkdownText({ content, theme, streaming }: MathMarkdownViewProps)
   );
 }
 
-function RichMathMarkdownView({ content, theme, streaming }: MathMarkdownViewProps) {
-  const webViewRef = useRef<WebView>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [height, setHeight] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+const RENDER_TIMEOUT_MS = 5000;
 
-  const source = useMemo(
-    () => ({ html: buildHtmlShell(theme) }),
-    [theme.textPrimary, theme.textSecondary, theme.subjectChinese, theme.bgSurface, theme.border],
-  );
+function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdownViewProps) {
+  const [source] = useState(() => ({ html: buildHtmlShell(theme) }));
+  const [renderer, setRenderer] = useState(() => ({
+    instance: 0,
+    foreground: 0,
+    active: AppState.currentState !== 'background' && AppState.currentState !== 'inactive',
+    retried: false,
+    failed: false,
+    height: null as number | null,
+  }));
+  const { instance, foreground, active, failed, height } = renderer;
 
   useEffect(() => {
-    if (!loaded || failed) return;
-    const js = `window.__render(${JSON.stringify(content)}, ${streaming ? 'true' : 'false'}); true;`;
-    webViewRef.current?.injectJavaScript(js);
-  }, [content, streaming, loaded, failed]);
+    const subscription = AppState.addEventListener('change', (state) => {
+      setRenderer((current) => {
+        const isActive = state === 'active';
+        if (current.active === isActive) return current;
+        if (!isActive) return { ...current, active: false };
+        return {
+          ...current,
+          active: true,
+          foreground: current.foreground + 1,
+          instance: current.instance + Number(current.failed),
+          retried: false,
+          failed: false,
+        };
+      });
+    });
+    return () => subscription.remove();
+  }, []);
 
-  const handleMessage = (event: WebViewMessageEvent) => {
-    const data = event.nativeEvent.data;
-    if (data === 'render-error') {
-      setFailed(true);
-      return;
-    }
-    const parsed = Number(data);
-    if (Number.isFinite(parsed) && parsed > 0) setHeight(parsed + 4);
+  const recoverWebView = useCallback(() => {
+    setRenderer((current) => {
+      if (current.instance !== instance || current.foreground !== foreground || current.failed) return current;
+      if (!current.active || current.retried) return { ...current, failed: true };
+      return { ...current, instance: current.instance + 1, retried: true };
+    });
+  }, [instance, foreground]);
+
+  const updateHeight = (nextHeight: number) => {
+    setRenderer((current) => (
+      current.instance === instance && current.foreground === foreground &&
+      !current.failed && current.height !== nextHeight
+        ? { ...current, height: nextHeight }
+        : current
+    ));
   };
 
-  const recoverWebView = () => {
-    setLoaded(false);
-    setHeight(null);
-    if (attempt === 0) setAttempt(1);
-    else setFailed(true);
-  };
-
-  const plain = <PlainMarkdownText content={content} theme={theme} streaming={streaming} />;
-  if (failed) return plain;
+  if (failed) return <PlainMarkdownText content={content} theme={theme} streaming={streaming} />;
 
   return (
     <View style={styles.richContainer}>
-      {height === null ? plain : null}
+      {height === null ? (
+        <Text style={[styles.plainText, { color: theme.textSecondary }]}>正在排版…</Text>
+      ) : null}
       <View
         style={height === null ? styles.pendingWebView : { height }}
         pointerEvents={height === null ? 'none' : 'auto'}
         accessibilityElementsHidden={height === null}
         importantForAccessibility={height === null ? 'no-hide-descendants' : 'auto'}
       >
-        <SafeWebView
-          key={attempt}
-          ref={webViewRef}
-          originWhitelist={['*']}
+        <MarkdownWebView
+          key={instance}
           source={source}
-          onLoadStart={() => {
-            setLoaded(false);
-            setHeight(null);
-          }}
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
-          onContentProcessDidTerminate={recoverWebView}
-          onRenderProcessGone={recoverWebView}
-          onMessage={handleMessage}
-          scrollEnabled={false}
-          showsVerticalScrollIndicator={false}
-          showsHorizontalScrollIndicator={false}
-          javaScriptEnabled
-          style={styles.webview}
+          content={content}
+          streaming={streaming}
+          active={active}
+          foreground={foreground}
+          onFailure={recoverWebView}
+          onHeight={updateHeight}
         />
       </View>
     </View>
+  );
+}
+
+function MarkdownWebView({ source, content, streaming, active, foreground, onFailure, onHeight }: {
+  source: { html: string };
+  content: string;
+  streaming: boolean;
+  active: boolean;
+  foreground: number;
+  onFailure: () => void;
+  onHeight: (height: number) => void;
+}) {
+  const webViewRef = useRef<WebView>(null);
+  const [loadCount, setLoadCount] = useState(0);
+  const [confirmedForeground, setConfirmedForeground] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!active || !loadCount) return;
+    const js = `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}); true;`;
+    webViewRef.current?.injectJavaScript(js);
+  }, [active, content, streaming, foreground, loadCount]);
+
+  useEffect(() => {
+    if (!active || confirmedForeground === foreground) return;
+    // The renderer may stop responding without a native process termination event.
+    const timeout = setTimeout(onFailure, RENDER_TIMEOUT_MS);
+    return () => clearTimeout(timeout);
+  }, [active, confirmedForeground, foreground, onFailure]);
+
+  const handleMessage = (event: WebViewMessageEvent) => {
+    if (!active) return;
+    const [type, replyForeground, measuredHeight] = event.nativeEvent.data.split(':');
+    if (replyForeground !== String(foreground)) return;
+    if (type === 'render-error') {
+      onFailure();
+      return;
+    }
+    const height = Number(measuredHeight);
+    if (type === 'height' && Number.isFinite(height) && height > 0) {
+      setConfirmedForeground(foreground);
+      onHeight(height + 4);
+    }
+  };
+
+  return (
+    <SafeWebView
+      ref={webViewRef}
+      originWhitelist={['*']}
+      source={source}
+      onLoad={() => {
+        setConfirmedForeground(null);
+        setLoadCount((count) => count + 1);
+      }}
+      onError={onFailure}
+      onContentProcessDidTerminate={onFailure}
+      onRenderProcessGone={onFailure}
+      onMessage={handleMessage}
+      scrollEnabled={false}
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
+      javaScriptEnabled
+      style={styles.webview}
+    />
   );
 }
 
