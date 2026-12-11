@@ -1692,10 +1692,6 @@ export function AiTutorTab({
                     <TutorThinkingIndicator label={statusBanner || '正在准备解答…'} theme={theme} active={active} />
                   ) : null}
 
-                  {isStreamingThis && item.content ? (
-                    <Text style={[styles.inlineStatus, { color: theme.textMuted }]}>{statusBanner || '正在生成…'}</Text>
-                  ) : null}
-
                   {item.attachments.length > 0 ? (
                     <View style={styles.attWrap}>
                       {item.attachments.map((att, idx) => (
@@ -1719,53 +1715,61 @@ export function AiTutorTab({
                     </View>
                   ) : null}
 
-                  {!isStreamingThis && item.content && !item.failureMessage ? (
+                  {item.content && !item.failureMessage ? (
                     <View style={styles.aiActionRow}>
-                      <Pressable
-                        accessibilityLabel="复制回复"
-                        onPress={() => void handleCopyMessage(item)}
-                        hitSlop={4}
-                        style={({ pressed }) => [
-                          styles.aiActionBtn,
-                          pressed && { backgroundColor: theme.bgSubtle },
-                        ]}
-                      >
-                        <FlatIcon
-                          name={isCopied ? 'check' : 'copy'}
-                          size={15}
-                          color={isCopied ? theme.subjectChinese : theme.textMuted}
-                        />
-                      </Pressable>
-                      <Pressable
-                        accessibilityLabel="有帮助"
-                        onPress={() => void handleFeedback(item, 1)}
-                        hitSlop={4}
-                        style={({ pressed }) => [
-                          styles.aiActionBtn,
-                          pressed && { backgroundColor: theme.bgSubtle },
-                        ]}
-                      >
-                        <FlatIcon
-                          name="thumbsUp"
-                          size={15}
-                          color={item.feedback === 1 ? theme.subjectChinese : theme.textMuted}
-                        />
-                      </Pressable>
-                      <Pressable
-                        accessibilityLabel="需改进"
-                        onPress={() => void handleFeedback(item, -1)}
-                        hitSlop={4}
-                        style={({ pressed }) => [
-                          styles.aiActionBtn,
-                          pressed && { backgroundColor: theme.bgSubtle },
-                        ]}
-                      >
-                        <FlatIcon
-                          name="thumbsDown"
-                          size={15}
-                          color={item.feedback === -1 ? theme.stateForgot : theme.textMuted}
-                        />
-                      </Pressable>
+                      {isStreamingThis ? (
+                        <Text numberOfLines={1} style={[styles.inlineStatus, { color: theme.textMuted }]}>
+                          {statusBanner || '正在生成…'}
+                        </Text>
+                      ) : (
+                        <>
+                          <Pressable
+                            accessibilityLabel="复制回复"
+                            onPress={() => void handleCopyMessage(item)}
+                            hitSlop={4}
+                            style={({ pressed }) => [
+                              styles.aiActionBtn,
+                              pressed && { backgroundColor: theme.bgSubtle },
+                            ]}
+                          >
+                            <FlatIcon
+                              name={isCopied ? 'check' : 'copy'}
+                              size={15}
+                              color={isCopied ? theme.subjectChinese : theme.textMuted}
+                            />
+                          </Pressable>
+                          <Pressable
+                            accessibilityLabel="有帮助"
+                            onPress={() => void handleFeedback(item, 1)}
+                            hitSlop={4}
+                            style={({ pressed }) => [
+                              styles.aiActionBtn,
+                              pressed && { backgroundColor: theme.bgSubtle },
+                            ]}
+                          >
+                            <FlatIcon
+                              name="thumbsUp"
+                              size={15}
+                              color={item.feedback === 1 ? theme.subjectChinese : theme.textMuted}
+                            />
+                          </Pressable>
+                          <Pressable
+                            accessibilityLabel="需改进"
+                            onPress={() => void handleFeedback(item, -1)}
+                            hitSlop={4}
+                            style={({ pressed }) => [
+                              styles.aiActionBtn,
+                              pressed && { backgroundColor: theme.bgSubtle },
+                            ]}
+                          >
+                            <FlatIcon
+                              name="thumbsDown"
+                              size={15}
+                              color={item.feedback === -1 ? theme.stateForgot : theme.textMuted}
+                            />
+                          </Pressable>
+                        </>
+                      )}
                     </View>
                   ) : null}
                 </View>
@@ -2748,6 +2752,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-start',
     gap: 4,
+    height: 32,
     marginTop: 6,
     marginLeft: -6,
   },
@@ -2805,7 +2810,8 @@ const styles = StyleSheet.create({
   },
   inlineStatus: {
     fontSize: 12,
-    marginTop: 6,
+    flexShrink: 1,
+    marginLeft: 6,
   },
   attWrap: {
     marginTop: 10,

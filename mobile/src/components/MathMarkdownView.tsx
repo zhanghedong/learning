@@ -168,19 +168,6 @@ tbody tr:nth-child(even) td {
   font-family: "STIXGeneral", "Cambria Math", "Times New Roman", Georgia, serif;
   font-size: 1.06em;
 }
-.cursor {
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  background: var(--accent);
-  vertical-align: -2px;
-  margin-left: 2px;
-  animation: blink 0.9s infinite;
-}
-@keyframes blink {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
-}
 </style>
 <script>${KATEX_JS}</script>
 </head>
@@ -393,16 +380,13 @@ tbody tr:nth-child(even) td {
       out.push('<p>' + pLines.join('<br/>') + '</p>');
     }
 
-    var html = out.join('');
-    if (streaming) {
-      html += '<span class="cursor"></span>';
-    }
-    return html;
+    return out.join('');
   }
 
   var rendered = false;
   var lastMarkdown;
   var lastStreaming;
+  var lastHtml;
   var foreground;
   function postHeight() {
     var root = document.getElementById('root');
@@ -418,8 +402,13 @@ tbody tr:nth-child(even) td {
     if (!root) return;
     foreground = currentForeground;
     try {
-      if (!rendered || !root.hasChildNodes() || md !== lastMarkdown || streaming !== lastStreaming) {
-        root.innerHTML = renderMarkdown(md, streaming);
+      var needsRestore = !rendered || !root.hasChildNodes();
+      if (needsRestore || md !== lastMarkdown || streaming !== lastStreaming) {
+        var html = renderMarkdown(md, streaming);
+        if (needsRestore || html !== lastHtml) {
+          root.innerHTML = html;
+          lastHtml = html;
+        }
         lastMarkdown = md;
         lastStreaming = streaming;
       }
@@ -447,7 +436,7 @@ tbody tr:nth-child(even) td {
 
 export function MathMarkdownView({ content, theme, streaming = false }: MathMarkdownViewProps) {
   const rich = useMemo(() => needsRichMathRendering(content), [content]);
-  if (!rich) return <PlainMarkdownText content={content} theme={theme} streaming={streaming} />;
+  if (!rich) return <PlainMarkdownText content={content} theme={theme} />;
   const themeKey = [
     theme.textPrimary,
     theme.textSecondary,
@@ -460,11 +449,10 @@ export function MathMarkdownView({ content, theme, streaming = false }: MathMark
   return <RichMathMarkdownView key={themeKey} content={content} theme={theme} streaming={streaming} />;
 }
 
-function PlainMarkdownText({ content, theme, streaming }: MathMarkdownViewProps) {
+function PlainMarkdownText({ content, theme }: Pick<MathMarkdownViewProps, 'content' | 'theme'>) {
   return (
     <Text selectable style={[styles.plainText, { color: theme.textPrimary }]}>
       {content}
-      {streaming ? ' ▍' : ''}
     </Text>
   );
 }
@@ -519,7 +507,7 @@ function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdow
     ));
   };
 
-  if (failed) return <PlainMarkdownText content={content} theme={theme} streaming={streaming} />;
+  if (failed) return <PlainMarkdownText content={content} theme={theme} />;
 
   return (
     <View style={styles.richContainer}>
