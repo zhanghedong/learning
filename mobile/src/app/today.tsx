@@ -1473,7 +1473,7 @@ export default function TodayScreen() {
               const poemLines = card.templateType === 'poem' && Array.isArray(card.prompt.lines)
                 ? card.prompt.lines as string[]
                 : [];
-              const poemRecall = poemRecallPrompt(String(card.prompt.title ?? ''), poemLines[0] ?? '');
+              const poemRecall = poemRecallPrompt(String(card.prompt.title ?? ''), poemLines);
               return (
               <Animated.View style={[{ width: '100%', alignItems: 'center' }, cardEnterAnimatedStyle]}>
               <View style={{ width: '100%', maxWidth: 720, height: 24, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingRight: 4, marginBottom: 4 }}>
@@ -1622,7 +1622,7 @@ export default function TodayScreen() {
                         {lines.map((line, idx) => {
                           const visible = flipped || Boolean(revealedPoemLines[idx]);
                           const maskedLabel = idx === 0
-                            ? (poemRecall.segmentHint ? `${poemRecall.segmentHint} · 提示段首` : '提示首句')
+                            ? (poemRecall.segmentHint ? `${poemRecall.segmentHint} · 提示段首` : poemRecall.firstLineHint || '点击揭晓')
                             : `第 ${idx + 1} 句 · 点击揭晓`;
                           return (
                             <TactilePressable
