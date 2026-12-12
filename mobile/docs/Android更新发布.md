@@ -1,26 +1,18 @@
-# 竹简 Android 自助更新
+# 竹简 Android 更新发布
 
-「我的 → 关于竹简」显示安装包内的版本和构建号。Android 支持手动检查更新，有新版时通过浏览器下载 APK，由用户在 Android 安装器中确认覆盖。iOS 可查看版本和构建号。
+Android App 打开时会自动检查更新，发现更高构建号时提示一次。用户可以选「稍后」继续使用，也可以选「下载并安装」直达官方 APK。下载完成后用 Android 系统安装器确认覆盖安装。「我的 → 关于竹简 → 检查更新」保留手动入口。已有安装包需要先升级到包含启动检查的版本，才能在打开 App 时收到提示。
 
-## 生成 APK
+## 构建与发布
 
-1. 每次发布前提高 `mobile/app.json` 的 `android.versionCode`，同时填写 `android.version`。两者分别对应实际 APK 的 `versionCode` 和 `versionName`。
-2. 按[发布与 GitHub 同步规范](../../.agents/rules/release-workflow.md)测试、提交并推送。用相同提交构建。设置 `REVIEW_BUILD_REVISION` 为该提交的短哈希，可在关于页显示。
-3. 用 Expo Prebuild 更新 Android 原生项目，然后将已验证的 `mobile/.signing/review-android-existing.keystore` 复制到 `mobile/android/app/debug.keystore`。当前 Release 配置读取这个路径。密钥只存本机。
-4. 用 Gradle 生成独立可安装的 Release APK，支持目标设备的 ABI。在 Android SDK 的 Build Tools 中，用 `aapt dump badging` 检查包名、构建号和版本号，用 `apksigner verify --print-certs` 确认签名证书与上一版一致。首版兼容现有签名的 SHA-256 为 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`。
+1. 提高 `mobile/app.json` 的 `android.versionCode`，并更新 `android.version`。按[仓库发布规范](../../.agents/rules/release-workflow.md)完成测试、提交和远端 SHA 核对，从确认过的提交构建。设置 `REVIEW_BUILD_REVISION` 为该提交的完整 40 位 SHA。
+2. 用 Expo Prebuild 更新 Android 原生项目，将本机已验证的 `mobile/.signing/review-android-existing.keystore` 复制到生成目录 `mobile/android/app/debug.keystore`，再用 Gradle 生成独立可安装的 Release APK。用 `aapt dump badging` 和 `apksigner verify --print-certs` 核对包名、版本、构建号、目标 ABI 和签名。正式包的签名证书 SHA-256 为 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`。
+3. 在管理后台选择「Android 版本」，填写更新说明，选择 APK，点击「上传并发布」。后台校验包名、证书、构建来源字段和版本，将 APK 保存为 `review-<构建号>.apk`，再原子替换 `latest.json`。版本记录与客户端下载清单同步更新，升级方式为提示升级。每个构建号对应一个不可覆盖的 APK。
+4. 核对线上清单、下载地址及 APK SHA-256，再用旧版客户端验证提示、点下载、系统覆盖安装、原有账号和学习进度。记录构建号、提交 SHA 和验证结果。首个支持启动检查的版本也可以由旧版用户在关于页手动下载。
 
-在旧版本上做一次覆盖安装测试，检查登录和本地学习进度，确认构建号正确。首次包含更新入口的 APK 需要手动发给仍在用旧包的用户。
+## 服务器启用
 
-## 发布到下载目录
+同批部署 Go API、管理后台和 [Nginx 配置](../../deploy/nginx/review.studynote.me.conf)中的 Android 发布接口。下载静态路由继续使用既有的 `/downloads/android/`，原有清单会作为首条已有版本保留。
 
-启用仓库 Nginx 配置中的 `/downloads/android/` 路由，使用 `/data/review-distribution/downloads/android/` 保存发布文件。先把验证过的 APK 上传为对应构建号的 `review-2.apk`，并从 HTTPS 下载一次核对文件 SHA-256。每个构建号使用独立文件名。随后将新清单上传到同一目录，用原子重命名替换 `latest.json`。
+在 Linux 服务器安装官方 Android SDK Build Tools 和 Java 运行时，让 `review-api` 服务账号可执行 `aapt`、`apksigner` 和 Java。在 `/etc/review-api.env` 配置 `REVIEW_ANDROID_BUILD_TOOLS` 为工具所在的绝对目录，`REVIEW_ANDROID_RELEASE_DIR=/data/review-distribution/downloads/android`。将此目录交给服务账号写入，同时确保 Nginx 可遍历目录并读取公开文件。保留既有 APK 和 `latest.json`。
 
-```json
-{
-  "versionCode": 2,
-  "versionName": "0.1.1",
-  "notes": "新增 Android 更新入口。"
-}
-```
-
-所有字段都必填。构建号必须和 APK 一致，更新说明最多 2,000 字符。App 根据构建号生成同域的 APK 地址。需要撤下故障版本时，可以先将清单指回上一版，已安装故障版本的用户需要一个构建号更高的修复包。
+发布接口支持最大 200 MiB 的 APK。启用后先核对后台能读取既有版本，线上清单和 APK 仍可下载，再进行正式上传。iOS 发布使用 TestFlight。

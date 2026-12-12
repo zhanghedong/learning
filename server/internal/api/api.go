@@ -26,6 +26,9 @@ type Config struct {
 	AIWorkerSecret string
 	AIDirect       AIDirectConfig
 	OSS            *OSSConfig
+
+	AndroidReleaseDir string
+	AndroidBuildTools string
 }
 type Server struct {
 	db              *sql.DB
@@ -41,6 +44,8 @@ type Server struct {
 	aiSummarySlot   chan struct{}
 	aiDirectClient  *http.Client
 	avatarOSSClient *http.Client
+
+	androidReleaseMu sync.Mutex
 }
 type bucket struct {
 	count int
@@ -116,6 +121,7 @@ func (s *Server) Handler() http.Handler {
 	s.alibabaRoutes(mux)
 	s.learningRoutes(mux)
 	s.aiRoutes(mux)
+	s.androidReleaseRoutes(mux)
 	mux.HandleFunc("GET /healthz", s.wrap(func(w http.ResponseWriter, r *http.Request) error {
 		if e := s.db.PingContext(r.Context()); e != nil {
 			return e

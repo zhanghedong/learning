@@ -36,8 +36,8 @@
     "android": {
       "icon": "./assets/icon.png",
       "package": "me.studynote.review",
-      "version": "0.1.6",
-      "versionCode": 7,
+      "version": "0.1.7",
+      "versionCode": 8,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#2B6149"

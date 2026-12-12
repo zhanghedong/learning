@@ -20,6 +20,7 @@
       <button class="btn btn-soft admin-tab" data-tab="report" type="button">学情周报</button>
       <button class="btn btn-soft admin-tab" data-tab="users" type="button">账号管理</button>
       <button class="btn btn-soft admin-tab" data-tab="ai" type="button">AI 服务</button>
+      <button class="btn btn-soft admin-tab" data-tab="android" type="button">Android 版本</button>
       <span id="userLabel" style="font-size:13px;color:var(--text-secondary);margin-left:6px;"></span>
       <button class="btn btn-soft" id="logoutBtn" type="button">退出</button>
     </div>
@@ -296,8 +297,32 @@
         </div>
       </div>
     </section>
+    <section id="tabAndroid" class="hidden">
+      <div class="card">
+        <h2>发布 Android 版本</h2>
+        <p>上传已推送到 origin 的提交所构建的正式 APK。校验通过后自动登记版本并向旧版客户端开放下载，升级方式为提示升级。</p>
+        <form id="androidReleaseForm">
+          <fieldset id="androidReleaseFields" disabled style="border:0;padding:0;margin:0;min-width:0;">
+            <div class="field">
+              <label for="androidReleaseNotes">更新说明</label>
+              <textarea id="androidReleaseNotes" name="notes" rows="3" maxlength="2000"></textarea>
+            </div>
+            <div class="field">
+              <label for="androidReleaseAPK">APK 安装包</label>
+              <input id="androidReleaseAPK" name="apk" type="file" accept=".apk" required>
+            </div>
+            <button class="btn btn-primary" type="submit">上传并发布</button>
+          </fieldset>
+          <p id="androidReleaseStatus" role="status"></p>
+        </form>
+      </div>
+      <div class="card">
+        <h2>版本记录</h2>
+        <ul id="androidReleaseList"></ul>
+      </div>
+    </section>
   </main>
 
-  <script src="./app.js?v=15"></script>
+  <script src="./app.js?v=16"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkAndroidUpdate, findAndroidUpdate } from '../src/api/androidUpdate.ts';
+import { checkAndroidUpdate, describeAndroidUpdate, findAndroidUpdate } from '../src/api/androidUpdate.ts';
 
 const release = { versionCode: 3, versionName: '0.1.2', notes: '修复答疑显示' };
 
@@ -14,6 +14,12 @@ test('finds a newer Android build and constructs the official APK URL', () => {
 test('does not advertise an equal or older Android build', () => {
   assert.equal(findAndroidUpdate(release, 3), null);
   assert.equal(findAndroidUpdate(release, 4), null);
+});
+
+test('keeps the update prompt concise while retaining Android install instructions', () => {
+  const note = '📚'.repeat(181);
+  assert.equal(describeAndroidUpdate(note), `${'📚'.repeat(180)}…\n\n下载完成后，打开 APK 并按 Android 系统提示确认安装。`);
+  assert.equal(describeAndroidUpdate(''), '下载完成后，打开 APK 并按 Android 系统提示确认安装。');
 });
 
 test('rejects unusable build numbers and invalid release data', () => {

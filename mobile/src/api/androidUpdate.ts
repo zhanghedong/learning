@@ -7,6 +7,13 @@ export type AndroidRelease = {
   downloadUrl: string;
 };
 
+export function describeAndroidUpdate(notes: string) {
+  const characters = Array.from(notes);
+  const summary = characters.length > 180 ? `${characters.slice(0, 180).join('')}…` : notes;
+  const instructions = '下载完成后，打开 APK 并按 Android 系统提示确认安装。';
+  return summary ? `${summary}\n\n${instructions}` : instructions;
+}
+
 export function findAndroidUpdate(data: unknown, installedBuild: number): AndroidRelease | null {
   if (!Number.isSafeInteger(installedBuild) || installedBuild < 1) {
     throw new Error('无法读取当前构建号。');
