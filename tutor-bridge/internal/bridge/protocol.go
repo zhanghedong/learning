@@ -23,6 +23,7 @@ type ServerFrame struct {
 	Current         *HistoryItem  `json:"current,omitempty"`
 	PreferResponses bool          `json:"prefer_responses,omitempty"`
 	Model           string        `json:"model,omitempty"`
+	SummaryRetry    bool          `json:"summary_retry,omitempty"`
 }
 
 // Outbound to Go Server

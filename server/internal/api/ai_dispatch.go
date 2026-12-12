@@ -143,6 +143,14 @@ func (s *Server) finishAIAttemptLocked(task *aiTaskState, engine, code string, d
 			return aiAttemptResult{}
 		}
 	}
+	if code == "" && task.guardGuidedReply() {
+		reply := task.guardedGuidedReply(task.content.String())
+		task.content.Reset()
+		task.content.WriteString(reply)
+		h.sendToUserLocked(task.userID, aiClientOutbound{
+			Type: "task.delta", TaskID: task.taskID, SessionID: task.sessionID, Seq: 1, Delta: reply,
+		})
+	}
 	return aiAttemptResult{task, code, ttft, duration}
 }
 

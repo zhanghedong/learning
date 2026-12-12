@@ -92,12 +92,18 @@ func (r *magpieChatRunner) streamChat(ctx context.Context, task ServerFrame, onS
 		return err
 	}
 	messages = append(messages, current)
-	payload, err := json.Marshal(struct {
-		Model     string        `json:"model"`
-		Messages  []chatMessage `json:"messages"`
-		MaxTokens int           `json:"max_tokens"`
-		Stream    bool          `json:"stream"`
-	}{magpieChatModel, messages, 4096, true})
+	request := struct {
+		Model       string        `json:"model"`
+		Messages    []chatMessage `json:"messages"`
+		MaxTokens   int           `json:"max_tokens"`
+		Stream      bool          `json:"stream"`
+		Temperature *float64      `json:"temperature,omitempty"`
+	}{Model: magpieChatModel, Messages: messages, MaxTokens: 4096, Stream: true}
+	if task.SummaryRetry {
+		temperature := 0.2
+		request.Temperature = &temperature
+	}
+	payload, err := json.Marshal(request)
 	if err != nil {
 		return err
 	}

@@ -64,12 +64,14 @@ func TestMagpieChatStream(t *testing.T) {
 		{"interrupted", "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n", "partial", "before [DONE]", "OPENROUTER_STREAM_INTERRUPTED"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			retry := tc.name == "answer"
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var payload struct {
-					Model     string        `json:"model"`
-					Messages  []chatMessage `json:"messages"`
-					MaxTokens int           `json:"max_tokens"`
-					Stream    bool          `json:"stream"`
+					Model       string        `json:"model"`
+					Messages    []chatMessage `json:"messages"`
+					MaxTokens   int           `json:"max_tokens"`
+					Stream      bool          `json:"stream"`
+					Temperature *float64      `json:"temperature"`
 				}
 				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 					t.Errorf("decode request: %v", err)
@@ -78,6 +80,9 @@ func TestMagpieChatStream(t *testing.T) {
 				}
 				if payload.Model != magpieChatModel || !payload.Stream || payload.MaxTokens <= 128 {
 					t.Errorf("unexpected request settings: %+v", payload)
+				}
+				if (!retry && payload.Temperature != nil) || (retry && (payload.Temperature == nil || *payload.Temperature != 0.2)) {
+					t.Errorf("unexpected retry temperature: %v", payload.Temperature)
 				}
 				if len(payload.Messages) != 3 || payload.Messages[0].Role != "system" || payload.Messages[0].Content != "system instruction" || payload.Messages[1].Role != "assistant" || payload.Messages[1].Content != "previous answer" || payload.Messages[2].Role != "user" || payload.Messages[2].Content != "test" {
 					t.Errorf("unexpected messages: %+v", payload.Messages)
@@ -91,7 +96,7 @@ func TestMagpieChatStream(t *testing.T) {
 			var content strings.Builder
 			var statuses []string
 			err := runner.Run(context.Background(), ServerFrame{
-				SystemPrompt: "system instruction", History: []HistoryItem{{Role: "assistant", Text: "previous answer"}}, Current: &HistoryItem{Text: "test"},
+				SummaryRetry: retry, SystemPrompt: "system instruction", History: []HistoryItem{{Role: "assistant", Text: "previous answer"}}, Current: &HistoryItem{Text: "test"},
 			}, "", func(status, _ string) { statuses = append(statuses, status) }, func(delta string) { content.WriteString(delta) })
 			if tc.wantError == "" && err != nil || tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {
 				t.Errorf("got error %v, want %q", err, tc.wantError)

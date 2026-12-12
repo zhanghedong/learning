@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -43,6 +44,43 @@ type aiTutorPromptSettings struct {
 	MaxLength     int    `json:"maxLength"`
 }
 
+const aiTutorContextRules = `以下规则优先于前文相冲突的回复模板。指代不明时，只用一句简短确认问句列出候选旧题的区别，不要求重发题干，不展开解答。旧图只有占位且缺少必要条件时，不编造题设，只用一句不超过 50 字的话指出缺少的具体图形或数值信息，请补充或重发题图，不加铺垫。`
+
+const aiSocraticReplyRules = `除非学生已经完成推演并给出最终结论，或明确要求核对答案、直接看答案或解析，否则继续启发引导，不输出最终数值、选项、完整解法或后续步骤。每轮只推进当前一步，最多 3 句话、150 字，不分步编号，结尾只问 1 个问题。学生说不会、脑子空白或连续答错时，把当前一步再拆细，只给一个可立即尝试的起步动作或局部提示，不复述上一轮的问题。`
+
+const aiExplainReplyRules = `学生的过程和答案完全正确时，直接跳过四段模板，不输出【规范解答】，不复写计算步骤。仅用 2～3 句自然回复，明确肯定，若有更简便技巧可补一句，最后用一句总结核心考点。仅发原题或过程有误、缺步时，使用标准讲解模板，只有过程有误或缺步时才输出【过程诊断】。`
+
+const aiSocraticMaxBufferedBytes = 150*utf8.UTFMax + 1
+
+const aiSocraticFallback = "先把刚才那一步要用到的一条已知条件找出来。你能先指出哪一条吗？"
+
+var aiSocraticNumberedStep = regexp.MustCompile(`(?m)^\s*(?:[0-9]+[.、）)]|第[一二三四五六七八九十0-9]+步|[-*]\s)`)
+var aiSocraticShortReplySentences = regexp.MustCompile(`[。！？!?]+`)
+
+func (task *aiTaskState) guardGuidedReply() bool {
+	return !task.background && task.mode == aiModeSocratic && aiSocraticStuck.MatchString(strings.TrimSpace(task.current.Text))
+}
+
+func (task *aiTaskState) guardedGuidedReply(response string) string {
+	if len(response) >= aiSocraticMaxBufferedBytes {
+		return aiSocraticFallback
+	}
+	response = strings.TrimSpace(response)
+	sentences := 0
+	for _, part := range aiSocraticShortReplySentences.Split(response, -1) {
+		if strings.TrimSpace(part) != "" {
+			sentences++
+		}
+	}
+	if utf8.RuneCountInString(response) > 150 || sentences > 3 ||
+		strings.Count(response, "？")+strings.Count(response, "?") != 1 ||
+		!strings.HasSuffix(response, "？") && !strings.HasSuffix(response, "?") ||
+		aiSocraticNumberedStep.MatchString(response) || aiSocraticSpoiler.MatchString(response) {
+		return aiSocraticFallback
+	}
+	return response
+}
+
 func aiSystemPrompt(mode, prompt, continuity string) string {
 	if prompt == "" {
 		prompt = defaultAITutorPrompt(mode)
@@ -53,7 +91,18 @@ func aiSystemPrompt(mode, prompt, continuity string) string {
 	if continuity == "" {
 		continuity = aiTutorContinuityGuidance
 	}
-	return strings.Join([]string{prompt, aiSVGGuidance, continuity, aiModelIdentityGuidance}, "\n")
+	rules := aiExplainReplyRules
+	if mode == aiModeSocratic {
+		rules = aiSocraticReplyRules
+	}
+	return strings.Join([]string{prompt, aiSVGGuidance, continuity, aiTutorContextRules, rules, aiModelIdentityGuidance}, "\n")
+}
+
+func aiReplyPromptForTurn(systemPrompt, mode, text string) string {
+	if mode == aiModeSocratic && aiSocraticStuck.MatchString(strings.TrimSpace(text)) {
+		systemPrompt += "\n本轮学生仍卡在上一步。只给一个可以立即尝试的小动作或局部提示，并用一个问题收尾。禁止算出最终答案。"
+	}
+	return systemPrompt
 }
 
 func (s *Server) aiReplySystemPrompt(ctx context.Context, mode string) (string, error) {
