@@ -141,8 +141,8 @@ func livePromptRequest(t *testing.T, log *json.Encoder, logMu *sync.Mutex, c liv
 		readLivePromptBridgeResult(t, ctx, bridge, task, &result)
 	}
 	result.DurationMS = time.Since(start).Milliseconds()
-	if result.Error == "" && task.guardGuidedReply() {
-		guarded := task.guardedGuidedReply(result.Response)
+	if result.Error == "" && task.replyBufferLimit() > 0 {
+		guarded := task.guardedReply(result.Response)
 		if guarded != result.Response {
 			result.RawReply, result.Response = result.Response, guarded
 		}
