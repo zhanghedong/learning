@@ -92,6 +92,7 @@ type aiWorkerOutbound struct {
 	Current         *aiHistoryItem  `json:"current,omitempty"`
 	PreferResponses bool            `json:"prefer_responses,omitempty"`
 	Model           string          `json:"model,omitempty"`
+	SummaryRetry    bool            `json:"summary_retry,omitempty"`
 }
 
 // Inbound frame from Mac mini Bridge to Go Server.
@@ -186,6 +187,7 @@ type aiTaskState struct {
 	fallbackRoute   aiModelRoute
 	dispatchID      string
 	internalResult  chan string
+	summaryRetry    bool
 	background      bool
 
 	worker       *aiWorkerConn
@@ -433,6 +435,7 @@ func (h *aiHub) scheduleLocked() {
 			Current:         &task.current,
 			PreferResponses: task.preferResponses,
 			Model:           task.activeRoute.Model,
+			SummaryRetry:    task.summaryRetry,
 		}
 		payload, err := json.Marshal(frame)
 		if err != nil || !w.enqueue(payload) {
@@ -565,6 +568,13 @@ func (h *aiHub) handleWorkerDelta(w *aiWorkerConn, msg aiWorkerInbound) {
 	if msg.EngineUsed != "" {
 		task.engineUsed = msg.EngineUsed
 	}
+	if task.guardGuidedReply() {
+		// No text is sent before the reply passes the guided-mode check.
+		if remaining := aiSocraticMaxBufferedBytes - task.content.Len(); remaining > 0 {
+			task.content.WriteString(msg.Delta[:min(remaining, len(msg.Delta))])
+		}
+		return
+	}
 	if !task.background || task.content.Len() <= aiChatSummaryMaxBytes {
 		task.content.WriteString(msg.Delta)
 	}
@@ -582,6 +592,9 @@ func (h *aiHub) handleWorkerAttachment(w *aiWorkerConn, msg aiWorkerInbound) {
 	defer h.mu.Unlock()
 	task := h.workerTaskLocked(w, msg.TaskID)
 	if task == nil || task.cancelled {
+		return
+	}
+	if task.guardGuidedReply() {
 		return
 	}
 	att := aiAttachment{Kind: msg.Kind, URL: msg.URL}

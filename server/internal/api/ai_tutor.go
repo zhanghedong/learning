@@ -352,7 +352,7 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		clientMsgID:     msg.ClientMsgID,
 		mode:            mode,
 		requestedEngine: aiEngineAuto,
-		systemPrompt:    systemPrompt,
+		systemPrompt:    aiReplyPromptForTurn(systemPrompt, mode, text),
 		history:         history,
 		current: aiHistoryItem{
 			Role:   "user",

@@ -31,7 +31,7 @@ func TestAIModelPlansAcrossPlatforms(t *testing.T) {
 		case r.URL.String() == openRouterChatURL && data.Model == "vendor/region-blocked":
 			return aiTestResponse(403, "")
 		case r.URL.String() == openRouterChatURL && data.Model == "vendor/explain":
-			if len(data.Messages) == 0 || data.Messages[0].Role != "system" || data.Messages[0].Content != directPrompt+"\n"+aiSVGGuidance+"\n"+aiTutorContinuityGuidance+"\n"+aiModelIdentityGuidance {
+			if len(data.Messages) == 0 || data.Messages[0].Role != "system" || data.Messages[0].Content != aiSystemPrompt(aiModeExplain, directPrompt, "") {
 				t.Errorf("the server fallback did not receive the saved teaching prompt: %+v", data.Messages)
 			}
 			return aiTestResponse(200, "data: {\"choices\":[{\"delta\":{\"content\":\"explain model\"}}]}\n\ndata: [DONE]\n\n")
@@ -131,7 +131,7 @@ func TestAIModelPlansAcrossPlatforms(t *testing.T) {
 	f.request("PUT", "/api/v1/admin/ai/tutor-prompts/"+aiModeExplain, parent, map[string]string{"prompt": customPrompt}, http.StatusOK)
 	writeJSONFrame(t, ctx, ws, aiClientInbound{Type: "chat.send", SessionID: explainSessionID, Mode: aiModeChat, Text: "same worker"})
 	first := readJSONFrame[aiWorkerOutbound](t, ctx, worker)
-	if first.Mode != aiModeExplain || first.Model != "magpie/text" || first.SystemPrompt != customPrompt+"\n"+aiSVGGuidance+"\n"+aiTutorContinuityGuidance+"\n"+aiModelIdentityGuidance {
+	if first.Mode != aiModeExplain || first.Model != "magpie/text" || first.SystemPrompt != aiSystemPrompt(aiModeExplain, customPrompt, "") {
 		t.Fatalf("follow-up did not use the stored mode and current routing: %+v", first)
 	}
 	writeJSONFrame(t, ctx, worker, aiWorkerInbound{Type: "task.error", TaskID: first.TaskID, Code: "ENGINE_ERROR"})

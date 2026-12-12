@@ -271,9 +271,13 @@ func (s *Server) buildDirectAIPayload(ctx context.Context, task *aiTaskState, pr
 		if task.internalResult != nil {
 			maxTokens = 512
 		}
-		return json.Marshal(map[string]any{
+		payload := map[string]any{
 			"model": provider.model, "messages": messages, "stream": true, "max_completion_tokens": maxTokens,
-		})
+		}
+		if task.summaryRetry {
+			payload["temperature"] = 0.2
+		}
+		return json.Marshal(payload)
 	}
 	text := task.current.Text
 	if text == "" {
