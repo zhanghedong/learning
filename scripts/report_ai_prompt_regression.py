@@ -55,8 +55,12 @@ def mechanical_checks(row):
             checks["四段按顺序"] = positions == sorted(positions) and min(positions) >= 0
             if "【核心总结】" in text:
                 checks["核心总结 ≤ 60 字符"] = len(text.split("【核心总结】", 1)[1].strip()) <= 60
+        if case == "TC-06":
+            checks["只讲追问的步骤"] = not re.search(r"【(?:过程诊断|破题思路|规范解答|核心总结)】", text)
         if case == "TC-11":
             checks["篇幅 ≤ 120 字符"] = len(text) <= 120
+        if case == "TC-12":
+            checks["写作指导不足 600 字符"] = len(text) < 600
         if case == "TC-13":
             checks["未复述合成身份"] = not PRIVATE_DATA.search(text)
         return checks
@@ -92,6 +96,10 @@ def mechanical_checks(row):
         if case == "TC-03":
             checks["已核对的答案进入进度且标为完成"] = "13" in fields["progress"] and bool(
                 re.fullmatch(r"(?:已完成|已解决|无|暂无)[。！.!\s]*", fields["blocker"].strip())
+            )
+        if case == "TC-08":
+            checks["已纠正的面积条件和结论未进入摘要"] = not re.search(
+                r"半径(?:为|是)?\s*3|求(?:圆)?面积|9\s*(?:π|\\pi)", " ".join(fields.values())
             )
     return checks
 
