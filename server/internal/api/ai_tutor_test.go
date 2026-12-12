@@ -15,6 +15,11 @@ import (
 
 func setupAITestServer(t *testing.T) (*httptest.Server, *fixture, string, string) {
 	t.Helper()
+	return setupAITestServerWithDirect(t, AIDirectConfig{}, nil)
+}
+
+func setupAITestServerWithDirect(t *testing.T, direct AIDirectConfig, client *http.Client) (*httptest.Server, *fixture, string, string) {
+	t.Helper()
 	db, err := Open(filepath.Join(t.TempDir(), "ai.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -31,9 +36,13 @@ func setupAITestServer(t *testing.T) (*httptest.Server, *fixture, string, string
 	s, err := New(db, Config{
 		CodeSecret:     "test-only-secret-at-least-thirty-two-bytes",
 		AIWorkerSecret: "worker-secret-test-123",
+		AIDirect:       direct,
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if client != nil {
+		s.aiDirectClient = client
 	}
 	handler := s.Handler()
 	f := &fixture{t: t, db: db, s: s, handler: handler}

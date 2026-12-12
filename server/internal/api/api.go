@@ -24,6 +24,7 @@ type Config struct {
 	CodeSecret     string
 	Alibaba        *AlibabaConfig
 	AIWorkerSecret string
+	AIDirect       AIDirectConfig
 	OSS            *OSSConfig
 }
 type Server struct {
@@ -34,6 +35,9 @@ type Server struct {
 	buckets         map[string]bucket
 	work            chan struct{}
 	aiHub           *aiHub
+	aiRoutingMu     sync.Mutex
+	aiDirectSlots   chan struct{}
+	aiDirectClient  *http.Client
 	avatarOSSClient *http.Client
 }
 type bucket struct {
@@ -78,14 +82,27 @@ func New(db *sql.DB, c Config) (*Server, error) {
 			return nil, err
 		}
 	}
-	return &Server{
+	if err := c.AIDirect.validate(); err != nil {
+		return nil, err
+	}
+	s := &Server{
 		db: db, config: c, dummy: hashPassword(randomToken()), buckets: map[string]bucket{},
 		work: make(chan struct{}, 4), aiHub: newAIHub(),
+		aiDirectSlots: make(chan struct{}, 8),
+		aiDirectClient: &http.Client{
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		avatarOSSClient: &http.Client{
 			Timeout:       10 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-	}, nil
+	}
+	routing, err := s.loadAIRouting(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	s.applyAIRouting(routing)
+	return s, nil
 }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()

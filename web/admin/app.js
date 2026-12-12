@@ -77,6 +77,7 @@
     $('tabRewards').classList.toggle('hidden', tab !== 'rewards');
     $('tabReport').classList.toggle('hidden', tab !== 'report');
     $('tabUsers').classList.toggle('hidden', tab !== 'users');
+    $('tabAI').classList.toggle('hidden', tab !== 'ai');
     document.querySelectorAll('.admin-tab').forEach((btn) => {
       btn.classList.toggle('btn-primary', btn.dataset.tab === tab);
       btn.classList.toggle('btn-soft', btn.dataset.tab !== tab);
@@ -86,7 +87,53 @@
     if (tab === 'rewards') await loadRewards();
     if (tab === 'report') await loadWeeklyReport();
     if (tab === 'users') await loadUsers();
+    if (tab === 'ai') await loadAIRouting();
   }
+
+  const aiRoutingPath = '/api/v1/admin/ai/routing';
+
+  function renderAIRouting(settings) {
+    const configured = settings.configured;
+    $('aiRoutingStatus').textContent = settings.macMiniOnline ? 'Mac mini 在线' : 'Mac mini 离线';
+    $('aiTutorRoute').value = settings.tutor;
+    $('aiChatRoute').value = settings.chat;
+    $('aiTutorRoute').options[1].disabled = !configured.tutor;
+    $('aiChatRoute').options[1].disabled = !configured.chat;
+    $('aiTutorRouteHint').textContent = !configured.tutor
+      ? '服务器尚未配置快跑接口。'
+      : (configured.tutorImages ? '快跑接口已配置文字和图片输入。' : '快跑接口仅处理文字，带图答题走 Mac mini。');
+    $('aiChatRouteHint').textContent = configured.chat
+      ? 'OpenRouter 处理文字，带图聊天走 Mac mini。'
+      : '服务器尚未配置 OpenRouter。带图聊天走 Mac mini。';
+  }
+
+  async function loadAIRouting() {
+    $('aiRoutingFields').disabled = true;
+    $('aiRoutingStatus').textContent = '正在读取线路设置…';
+    try {
+      renderAIRouting(await apiFetch(aiRoutingPath));
+      $('aiRoutingFields').disabled = false;
+    } catch (err) {
+      $('aiRoutingStatus').textContent = err.message;
+    }
+  }
+
+  $('aiRoutingForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fields = $('aiRoutingFields');
+    fields.disabled = true;
+    try {
+      renderAIRouting(await apiFetch(aiRoutingPath, {
+        method: 'PUT',
+        body: { tutor: $('aiTutorRoute').value, chat: $('aiChatRoute').value },
+      }));
+      showFlash('AI 服务线路已保存');
+    } catch (err) {
+      showFlash(err.message, true);
+    } finally {
+      fields.disabled = false;
+    }
+  });
 
   const SUBJECT_TABS = [
     { key: 'all', label: '全部' },
@@ -843,6 +890,7 @@
     $('tabRewards').classList.add('hidden');
     $('tabReport').classList.add('hidden');
     $('tabUsers').classList.add('hidden');
+    $('tabAI').classList.add('hidden');
     $('userBar').classList.add('hidden');
     $('loginView').classList.remove('hidden');
     $('password').value = '';

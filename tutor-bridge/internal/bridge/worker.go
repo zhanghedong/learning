@@ -352,7 +352,8 @@ func (w *Worker) executeTask(parentCtx context.Context, task ServerFrame, sendFr
 
 func (w *Worker) runnerForTask(task ServerFrame) EngineRunner {
 	runner := w.pickRunner(task.Engine)
-	if task.Mode == "chat" && runner.Name() == "magpie" && w.chat != nil {
+	hasImages := task.Current != nil && len(task.Current.Images) > 0
+	if task.Mode == "chat" && !task.PreferResponses && !hasImages && runner.Name() == "magpie" && w.chat != nil {
 		return w.chat
 	}
 	return runner
