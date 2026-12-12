@@ -396,6 +396,7 @@ export default function TodayScreen() {
   const [sessionCards, setSessionCards] = useState<LocalCard[]>([]);
   const [sessionIndex, setSessionIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [revealedPoemAuthor, setRevealedPoemAuthor] = useState(false);
   const [revealedPoemLines, setRevealedPoemLines] = useState<Record<number, boolean>>({});
   const [isSpeakingWord, setIsSpeakingWord] = useState(false);
   const speakPulse = useSharedValue(1);
@@ -715,6 +716,7 @@ export default function TodayScreen() {
     setSessionCards(list);
     setSessionIndex(0);
     setFlipped(false);
+    setRevealedPoemAuthor(false);
     setRevealedPoemLines({});
     setIsReinforce(reinforce);
     setPracticeLabel(label);
@@ -811,6 +813,7 @@ export default function TodayScreen() {
     if (sessionIndex + 1 < sessionCards.length) {
       setSessionIndex((i) => i + 1);
       setFlipped(false);
+      setRevealedPoemAuthor(false);
       setRevealedPoemLines({});
     } else {
       triggerHaptic('success');
@@ -874,6 +877,7 @@ export default function TodayScreen() {
     if (sessionIndex + 1 < sessionCards.length) {
       setSessionIndex((i) => i + 1);
       setFlipped(false);
+      setRevealedPoemAuthor(false);
       setRevealedPoemLines({});
     } else {
       setStudying(false);
@@ -1567,9 +1571,26 @@ export default function TodayScreen() {
                         {flipped ? String(card.prompt.title ?? '') : poemRecall.frontTitle}
                       </Text>
                       {Boolean(card.prompt.author) && (
-                        <Text style={[styles.poemAuthorText, { color: theme.textSecondary }]}>
-                          {String(card.prompt.author)}
-                        </Text>
+                        <TactilePressable
+                          accessibilityRole={flipped ? undefined : 'button'}
+                          accessibilityState={flipped ? undefined : { expanded: revealedPoemAuthor }}
+                          disabled={flipped}
+                          hitSlop={8}
+                          onPress={(event) => {
+                            event.stopPropagation();
+                            durationTrackerRef.current.recordInteraction();
+                            setRevealedPoemAuthor((visible) => !visible);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.poemAuthorText,
+                              { color: flipped || revealedPoemAuthor ? theme.textSecondary : theme.textMuted },
+                            ]}
+                          >
+                            {flipped || revealedPoemAuthor ? String(card.prompt.author) : '点击揭晓朝代与作者'}
+                          </Text>
+                        </TactilePressable>
                       )}
                     </>
                   )}
