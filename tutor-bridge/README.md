@@ -62,3 +62,13 @@ caffeinate -s ./bin/tutor-bridge
 | `AGY_DOCKER_IMAGE` | 空（直跑） | 非空时 AGY 也跑在 Docker 沙盒中 |
 | `ENGINE_TIMEOUT_SEC` | `300`（最小有效值） | 答疑连续无生成进展的超时秒数，有进展时重新计时 |
 | `OSS_ENDPOINT` / `OSS_BUCKET` / `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` | 空 | 可选；配置后会自动把 Agent 在 `./out/` 下生成的函数/几何配图上传 OSS 并回传 App |
+
+## 4. Admin 模型选择
+
+启用 `ENGINES=magpie` 后，Bridge 会向 API 上报默认 Responses 模型和文字聊天模型。可通过 `MAGPIE_MODELS` 补充已在 Magpie 验证的模型。额外模型使用 Magpie 的 Responses 接口，例如：
+
+```sh
+MAGPIE_MODELS='[{"id":"provider/model-id","images":false}]'
+```
+
+同一模型 ID 可在列表里标注它是否支持图片。更新环境变量并重启 Bridge 后，在 Admin 的「AI 服务」页重新读取线路即可看到新模型。

@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -102,25 +101,27 @@ type aiWorkerOutbound struct {
 	History         []aiHistoryItem `json:"history,omitempty"`
 	Current         *aiHistoryItem  `json:"current,omitempty"`
 	PreferResponses bool            `json:"prefer_responses,omitempty"`
+	Model           string          `json:"model,omitempty"`
 }
 
 // Inbound frame from Mac mini Bridge to Go Server.
 type aiWorkerInbound struct {
-	Type           string   `json:"type"`
-	WorkerID       string   `json:"worker_id,omitempty"`
-	Engines        []string `json:"engines,omitempty"`
-	MaxConcurrency int      `json:"max_concurrency,omitempty"`
-	TaskID         string   `json:"task_id,omitempty"`
-	Status         string   `json:"status,omitempty"`
-	Detail         string   `json:"detail,omitempty"`
-	Seq            int      `json:"seq,omitempty"`
-	Delta          string   `json:"delta,omitempty"`
-	Kind           string   `json:"kind,omitempty"`
-	URL            string   `json:"url,omitempty"`
-	EngineUsed     string   `json:"engine_used,omitempty"`
-	DurationMs     int64    `json:"duration_ms,omitempty"`
-	Code           string   `json:"code,omitempty"`
-	Message        string   `json:"message,omitempty"`
+	Type           string          `json:"type"`
+	WorkerID       string          `json:"worker_id,omitempty"`
+	Engines        []string        `json:"engines,omitempty"`
+	MaxConcurrency int             `json:"max_concurrency,omitempty"`
+	Models         []aiModelOption `json:"models,omitempty"`
+	TaskID         string          `json:"task_id,omitempty"`
+	Status         string          `json:"status,omitempty"`
+	Detail         string          `json:"detail,omitempty"`
+	Seq            int             `json:"seq,omitempty"`
+	Delta          string          `json:"delta,omitempty"`
+	Kind           string          `json:"kind,omitempty"`
+	URL            string          `json:"url,omitempty"`
+	EngineUsed     string          `json:"engine_used,omitempty"`
+	DurationMs     int64           `json:"duration_ms,omitempty"`
+	Code           string          `json:"code,omitempty"`
+	Message        string          `json:"message,omitempty"`
 }
 
 type aiClientConn struct {
@@ -146,6 +147,7 @@ func (c *aiClientConn) close() {
 type aiWorkerConn struct {
 	id             string
 	engines        []string
+	models         []aiModelOption
 	maxConcurrency int
 	inFlight       int
 	send           chan []byte
@@ -190,6 +192,10 @@ type aiTaskState struct {
 	history         []aiHistoryItem
 	current         aiHistoryItem
 	preferResponses bool
+	activeRoute     aiModelRoute
+	fallbackRoute   aiModelRoute
+	dispatchID      string
+	probeResult     chan string
 
 	worker       *aiWorkerConn
 	workerID     string
@@ -204,13 +210,15 @@ type aiTaskState struct {
 }
 
 type aiHub struct {
-	mu           sync.Mutex
-	clients      map[string]map[*aiClientConn]struct{}
-	workers      map[*aiWorkerConn]struct{}
-	tasks        map[string]*aiTaskState
-	queue        []*aiTaskState
-	direct       aiDirectAvailability
-	directWorker aiWorkerConn
+	mu               sync.Mutex
+	clients          map[string]map[*aiClientConn]struct{}
+	workers          map[*aiWorkerConn]struct{}
+	tasks            map[string]*aiTaskState
+	queue            []*aiTaskState
+	direct           aiDirectAvailability
+	openRouterImages bool
+	plans            aiModelPlans
+	directWorker     aiWorkerConn
 }
 
 func newAIHub() *aiHub {
@@ -237,15 +245,16 @@ type aiStatusSnapshot struct {
 }
 
 func (h *aiHub) availabilityLocked() aiStatusSnapshot {
-	hasWorker := len(h.workers) > 0
+	tutor, tutorImages := false, false
+	for _, mode := range []string{aiModeSocratic, aiModeExplain} {
+		tutor = tutor || h.planAvailableLocked(h.plans[mode], false)
+		tutorImages = tutorImages || h.planAvailableLocked(h.plans[mode], true)
+	}
+	chat := h.planAvailableLocked(h.plans[aiModeChat], false)
 	return aiStatusSnapshot{
-		Online:   hasWorker || h.direct.Tutor || h.direct.Chat,
-		Workers:  len(h.workers),
-		QueueLen: len(h.queue),
-		Availability: aiAvailability{
-			Tutor: hasWorker || h.direct.Tutor, TutorImages: hasWorker || h.direct.TutorImages,
-			Chat: hasWorker || h.direct.Chat, ChatImages: hasWorker,
-		},
+		Online: tutor || chat, Workers: len(h.workers), QueueLen: len(h.queue),
+		Availability: aiAvailability{Tutor: tutor, TutorImages: tutorImages,
+			Chat: chat, ChatImages: h.planAvailableLocked(h.plans[aiModeChat], true)},
 	}
 }
 
@@ -255,23 +264,63 @@ func (h *aiHub) statusSnapshot() aiStatusSnapshot {
 	return h.availabilityLocked()
 }
 
-func (h *aiHub) setDirectAvailability(direct aiDirectAvailability) {
+func (h *aiHub) setModelPlans(plans aiModelPlans) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.direct = direct
+	h.plans = plans
 	h.broadcastAvailabilityLocked()
 }
 
-func (h *aiHub) directEnabled(task *aiTaskState) bool {
+func (h *aiHub) modelPlans() aiModelPlans {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if task.mode == aiModeChat {
-		return h.direct.Chat && len(task.current.Images) == 0
+	return h.plans // Published plans are immutable.
+}
+
+func (h *aiHub) workerModelOptions() []aiModelOption {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	models := map[string]bool{}
+	for worker := range h.workers {
+		for _, model := range worker.models {
+			models[model.ID] = models[model.ID] || model.Images
+		}
 	}
-	if len(task.current.Images) > 0 {
-		return h.direct.TutorImages
+	options := []aiModelOption{{Images: true}} // Legacy automatic runner.
+	for model, images := range models {
+		options = append(options, aiModelOption{model, images})
 	}
-	return h.direct.Tutor
+	slices.SortFunc(options[1:], func(a, b aiModelOption) int { return strings.Compare(a.ID, b.ID) })
+	return options
+}
+
+func (w *aiWorkerConn) supportsModel(route aiModelRoute, images bool) bool {
+	return route.Model == "" || slices.ContainsFunc(w.models, func(model aiModelOption) bool {
+		return model.ID == route.Model && (!images || model.Images)
+	})
+}
+
+func (h *aiHub) routeAvailableLocked(route aiModelRoute, images bool) bool {
+	if images && !route.Images {
+		return false
+	}
+	switch route.Platform {
+	case aiPlatformOpenRouter:
+		return h.direct.Chat && (!images || h.openRouterImages)
+	case aiPlatformKuaipao:
+		return h.direct.Tutor && (!images || h.direct.TutorImages)
+	case aiRouteMacMini:
+		for worker := range h.workers {
+			if worker.supportsModel(route, images) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (h *aiHub) planAvailableLocked(plan aiModelPlan, images bool) bool {
+	return h.routeAvailableLocked(plan.Primary, images) || h.routeAvailableLocked(plan.Fallback, images)
 }
 
 func (h *aiHub) availabilityFrameLocked() aiClientOutbound {
@@ -309,31 +358,6 @@ func (h *aiHub) addWorker(w *aiWorkerConn) {
 	h.workers[w] = struct{}{}
 	h.broadcastAvailabilityLocked()
 	h.scheduleLocked()
-}
-
-func (h *aiHub) removeWorker(w *aiWorkerConn) []*aiTaskState {
-	w.close()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	delete(h.workers, w)
-
-	var orphaned []*aiTaskState
-	for id, t := range h.tasks {
-		if t.worker == w && !t.cancelled {
-			orphaned = append(orphaned, t)
-			delete(h.tasks, id)
-		}
-	}
-	if len(h.workers) == 0 {
-		for _, task := range h.queue {
-			orphaned = append(orphaned, task)
-			delete(h.tasks, task.taskID)
-		}
-		h.queue = nil
-	}
-	h.broadcastAvailabilityLocked()
-	h.scheduleLocked()
-	return orphaned
 }
 
 func (h *aiHub) broadcastAvailabilityLocked() {
@@ -376,26 +400,11 @@ func (h *aiHub) sendToUserLocked(userID string, msg aiClientOutbound) {
 	}
 }
 
-func (h *aiHub) submitTask(task *aiTaskState) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	if len(h.workers) == 0 {
-		return errors.New("worker_offline")
-	}
-	h.tasks[task.taskID] = task
-	h.queue = append(h.queue, task)
-	h.scheduleLocked()
-	return nil
-}
-
-func (h *aiHub) pickWorkerLocked(engine string) *aiWorkerConn {
+func (h *aiHub) pickWorkerLocked(task *aiTaskState) *aiWorkerConn {
 	var best *aiWorkerConn
 	for w := range h.workers {
-		if w.inFlight >= w.maxConcurrency {
-			continue
-		}
-		if !w.supportsEngine(engine) {
+		if w.inFlight >= w.maxConcurrency || !w.supportsEngine(task.requestedEngine) ||
+			!w.supportsModel(task.activeRoute, len(task.current.Images) > 0) {
 			continue
 		}
 		if best == nil || w.inFlight < best.inFlight {
@@ -414,14 +423,14 @@ func (h *aiHub) scheduleLocked() {
 		if task.cancelled {
 			continue
 		}
-		w := h.pickWorkerLocked(task.requestedEngine)
+		w := h.pickWorkerLocked(task)
 		if w == nil {
 			remaining = append(remaining, task)
 			continue
 		}
 		frame := aiWorkerOutbound{
 			Type:            "task.dispatch",
-			TaskID:          task.taskID,
+			TaskID:          task.dispatchID,
 			SessionID:       task.sessionID,
 			Mode:            task.mode,
 			Engine:          task.requestedEngine,
@@ -429,6 +438,7 @@ func (h *aiHub) scheduleLocked() {
 			History:         task.history,
 			Current:         &task.current,
 			PreferResponses: task.preferResponses,
+			Model:           task.activeRoute.Model,
 		}
 		payload, err := json.Marshal(frame)
 		if err != nil || !w.enqueue(payload) {
@@ -496,7 +506,7 @@ func (h *aiHub) cancelTask(userID, taskID string) (*aiTaskState, bool) {
 		task.cancelDirect()
 	} else {
 		w := task.worker
-		if payload, err := json.Marshal(aiWorkerOutbound{Type: "task.cancel", TaskID: taskID}); err == nil {
+		if payload, err := json.Marshal(aiWorkerOutbound{Type: "task.cancel", TaskID: task.dispatchID}); err == nil {
 			w.enqueue(payload)
 		}
 		if w.inFlight > 0 {
@@ -518,8 +528,8 @@ func (h *aiHub) cancelTask(userID, taskID string) (*aiTaskState, bool) {
 func (h *aiHub) handleWorkerStatus(w *aiWorkerConn, msg aiWorkerInbound) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	task, ok := h.tasks[msg.TaskID]
-	if !ok || task.cancelled || task.worker != w {
+	task := h.workerTaskLocked(w, msg.TaskID)
+	if task == nil || task.cancelled {
 		return
 	}
 	if msg.EngineUsed != "" {
@@ -551,8 +561,8 @@ func (h *aiHub) handleWorkerStatus(w *aiWorkerConn, msg aiWorkerInbound) {
 func (h *aiHub) handleWorkerDelta(w *aiWorkerConn, msg aiWorkerInbound) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	task, ok := h.tasks[msg.TaskID]
-	if !ok || task.cancelled || task.worker != w || msg.Delta == "" {
+	task := h.workerTaskLocked(w, msg.TaskID)
+	if task == nil || task.cancelled || msg.Delta == "" {
 		return
 	}
 	if task.firstDelta.IsZero() {
@@ -574,8 +584,8 @@ func (h *aiHub) handleWorkerDelta(w *aiWorkerConn, msg aiWorkerInbound) {
 func (h *aiHub) handleWorkerAttachment(w *aiWorkerConn, msg aiWorkerInbound) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	task, ok := h.tasks[msg.TaskID]
-	if !ok || task.cancelled || task.worker != w {
+	task := h.workerTaskLocked(w, msg.TaskID)
+	if task == nil || task.cancelled {
 		return
 	}
 	att := aiAttachment{Kind: msg.Kind, URL: msg.URL}
@@ -592,22 +602,12 @@ func (h *aiHub) handleWorkerAttachment(w *aiWorkerConn, msg aiWorkerInbound) {
 	})
 }
 
-func (h *aiHub) finishWorkerTask(w *aiWorkerConn, taskID, engineUsed string) (*aiTaskState, int64, int64) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	task, ok := h.tasks[taskID]
-	if !ok || task.worker != w {
-		return nil, 0, 0
+func (h *aiHub) workerTaskLocked(w *aiWorkerConn, dispatchID string) *aiTaskState {
+	task := h.tasks[strings.TrimSuffix(dispatchID, "_retry")]
+	if task == nil || task.worker != w || task.dispatchID != dispatchID {
+		return nil
 	}
-	if w.inFlight > 0 {
-		w.inFlight--
-	}
-	if engineUsed != "" {
-		task.engineUsed = engineUsed
-	}
-	ttftMs, durationMs := h.finishTaskLocked(task)
-	h.scheduleLocked()
-	return task, ttftMs, durationMs
+	return task
 }
 
 func (h *aiHub) finishTaskLocked(task *aiTaskState) (ttftMs, durationMs int64) {

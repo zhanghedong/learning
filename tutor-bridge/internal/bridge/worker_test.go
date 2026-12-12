@@ -188,13 +188,14 @@ func TestOSSUploaderGeneratedImages(t *testing.T) {
 }
 
 func TestResponsesHTTPRunnerStreaming(t *testing.T) {
-	var gotInstructions any
+	var gotInstructions, gotModel any
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatal(err)
 		}
 		gotInstructions = body["instructions"]
+		gotModel = body["model"]
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"勾股\"}\n\n"))
 		_, _ = w.Write([]byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"定理\"}\n\n"))
@@ -212,6 +213,7 @@ func TestResponsesHTTPRunnerStreaming(t *testing.T) {
 		context.Background(),
 		ServerFrame{
 			TaskID:       "t1",
+			Model:        "magpie/selected-model",
 			SystemPrompt: "", // free chat mode: no instructions sent
 			Current:      &HistoryItem{Role: "user", Text: "什么是勾股定理"},
 		},
@@ -224,6 +226,9 @@ func TestResponsesHTTPRunnerStreaming(t *testing.T) {
 	}
 	if gotInstructions != nil {
 		t.Fatalf("expected no instructions in free chat mode, got %v", gotInstructions)
+	}
+	if gotModel != "magpie/selected-model" {
+		t.Fatalf("unexpected model: %v", gotModel)
 	}
 	if out.String() != "勾股定理" {
 		t.Fatalf("unexpected streamed output: %q", out.String())

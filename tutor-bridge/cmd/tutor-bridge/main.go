@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -78,6 +79,13 @@ func buildRunners() []bridge.EngineRunner {
 
 func main() {
 	runners := buildRunners()
+	var models []bridge.ModelOption
+	if raw := os.Getenv("MAGPIE_MODELS"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &models); err != nil {
+			slog.Error("MAGPIE_MODELS must be a JSON array of model entries")
+			os.Exit(1)
+		}
+	}
 	w, err := bridge.NewWorker(bridge.WorkerConfig{
 		ServerWSURL:    env("TUTOR_SERVER_WS_URL", "ws://127.0.0.1:3108/api/v1/ai/worker/ws"),
 		Secret:         os.Getenv("AI_WORKER_SECRET"),
@@ -86,6 +94,7 @@ func main() {
 		WorkRoot:       env("WORK_ROOT", ""),
 		TemplateDir:    env("TEMPLATE_DIR", "./template"),
 		Runners:        runners,
+		MagpieModels:   models,
 		OSS: bridge.NewOSSUploader(
 			os.Getenv("OSS_ENDPOINT"),
 			os.Getenv("OSS_BUCKET"),

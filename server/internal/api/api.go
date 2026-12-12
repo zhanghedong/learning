@@ -37,6 +37,7 @@ type Server struct {
 	aiHub           *aiHub
 	aiRoutingMu     sync.Mutex
 	aiDirectSlots   chan struct{}
+	aiProbeSlot     chan struct{}
 	aiDirectClient  *http.Client
 	avatarOSSClient *http.Client
 }
@@ -88,7 +89,7 @@ func New(db *sql.DB, c Config) (*Server, error) {
 	s := &Server{
 		db: db, config: c, dummy: hashPassword(randomToken()), buckets: map[string]bucket{},
 		work: make(chan struct{}, 4), aiHub: newAIHub(),
-		aiDirectSlots: make(chan struct{}, 8),
+		aiDirectSlots: make(chan struct{}, 8), aiProbeSlot: make(chan struct{}, 1),
 		aiDirectClient: &http.Client{
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
@@ -97,11 +98,15 @@ func New(db *sql.DB, c Config) (*Server, error) {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
+	s.aiHub.direct = s.configuredAIDirect()
+	s.aiHub.openRouterImages = s.config.OSS != nil
 	routing, err := s.loadAIRouting(context.Background())
 	if err != nil {
 		return nil, err
 	}
-	s.applyAIRouting(routing)
+	if err := s.loadAIModelPlans(context.Background(), routing); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 func (s *Server) Handler() http.Handler {
