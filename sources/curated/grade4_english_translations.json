@@ -1,0 +1,107 @@
+{
+  "Unit 1": {
+    "phrases": {
+      "a new student": "一名新同学",
+      "go to school together": "一起上学",
+      "sports ground": "运动场",
+      "play sports": "做运动",
+      "in the same class": "在同一个班",
+      "Class One, Grade Four": "四年级一班",
+      "Class Three, Grade One": "一年级三班",
+      "clean and bright": "干净又明亮",
+      "read books": "读书",
+      "in the library": "在图书馆里",
+      "sing and dance": "唱歌跳舞"
+    },
+    "sentences": {
+      "That’s our sports ground. We can play sports there.": "那是我们的运动场。我们可以在那里做运动。",
+      "Which class are you in?": "你在哪个班？",
+      "I’m in Class One, Grade Four.": "我在四年级一班。",
+      "Wang Tao and I are in the same class.": "王涛和我在同一个班。",
+      "Look at the windows. They are clean and bright.": "看看这些窗户。它们干净又明亮。",
+      "Look at the blackboard.": "看看黑板。",
+      "What’s your name, please?": "请问你叫什么名字？",
+      "Where is my desk?": "我的书桌在哪里？",
+      "I love my school. I can read books in the library.": "我喜欢我的学校。我可以在图书馆里读书。",
+      "I can run and jump on the sports ground.": "我可以在运动场上跑步和跳跃。",
+      "I can sing and dance with my classmates.": "我可以和同学们一起唱歌跳舞。"
+    }
+  },
+  "Unit 2": {
+    "phrases": {
+      "daily life": "日常生活",
+      "at the bus stop": "在公交车站",
+      "get into the car": "上小汽车",
+      "get up": "起床",
+      "have breakfast": "吃早饭",
+      "go to school": "去上学",
+      "have lunch": "吃午饭",
+      "go home": "回家",
+      "have dinner": "吃晚饭",
+      "go to bed": "上床睡觉",
+      "do some chores": "做些家务",
+      "sweep the floor": "扫地",
+      "pick up the toys": "捡起玩具",
+      "on the sports ground": "在运动场上"
+    },
+    "sentences": {
+      "Oh, no! The bus is full.": "哦，糟了！公交车满员了。",
+      "Get into the car.": "上车吧。",
+      "When do you get up?": "你什么时候起床？",
+      "I get up at 7:30 a.m.": "我早上七点半起床。",
+      "Li Li gets up at 7:20 a.m.": "李丽早上七点二十起床。",
+      "She has breakfast at 7:40 a.m.": "她早上七点四十吃早饭。",
+      "Let’s do some chores together.": "我们一起做些家务吧。",
+      "I can sweep the floor.": "我可以扫地。",
+      "I can pick up the toys.": "我可以捡起玩具。",
+      "I often run on the sports ground.": "我经常在运动场上跑步。"
+    }
+  },
+  "Unit 3": {
+    "phrases": {
+      "do kung fu": "练功夫",
+      "sing Peking opera": "唱京剧",
+      "play ping-pong": "打乒乓球",
+      "under the tree": "在树下",
+      "watch birds": "观鸟",
+      "learn a lot from": "从……学到很多",
+      "listening to music": "听音乐",
+      "playing basketball": "打篮球",
+      "collecting things": "收集东西"
+    },
+    "sentences": {
+      "What’s your hobby?": "你的爱好是什么？",
+      "My hobby is drawing.": "我的爱好是画画。",
+      "We have new hobbies in China.": "我们在中国有了新的爱好。",
+      "Kung fu is my hobby now.": "现在功夫是我的爱好。",
+      "What do you like doing?": "你喜欢做什么？",
+      "I like watching birds.": "我喜欢观鸟。",
+      "What’s Wang Bo doing? He’s under the tree. He’s watching birds.": "王波在做什么？他在树下。他正在观鸟。",
+      "Do you like singing, Tiantian? Yes. And I like reading, too.": "天天，你喜欢唱歌吗？是的，我也喜欢阅读。",
+      "I can learn a lot from the books.": "我可以从这些书里学到很多。"
+    }
+  },
+  "Unit 4": {
+    "phrases": {
+      "Chinese New Year": "中国新年",
+      "before the Spring Festival": "春节前",
+      "on the Eve of the Spring Festival": "在除夕",
+      "have a big family dinner": "吃一顿丰盛的团圆饭",
+      "get some lucky money": "收到一些压岁钱",
+      "guess lantern riddles": "猜灯谜",
+      "dragon boat races": "赛龙舟",
+      "eat mooncakes": "吃月饼",
+      "watch the moon": "赏月",
+      "Best wishes": "致以最美好的祝愿"
+    },
+    "sentences": {
+      "The Spring Festival is coming.": "春节快到了。",
+      "What’s the Spring Festival? It’s Chinese New Year.": "春节是什么？它是中国新年。",
+      "We have a big family dinner together.": "我们一起吃一顿丰盛的团圆饭。",
+      "What do you do on the Lantern Festival? We guess lantern riddles.": "你们元宵节做什么？我们猜灯谜。",
+      "My favorite festival is the Mid-Autumn Festival.": "我最喜欢的节日是中秋节。",
+      "What do you do on the Mid-Autumn Festival? I have a big family dinner ...": "你中秋节做什么？我会吃一顿丰盛的团圆饭……",
+      "On the Mid-Autumn Festival, we can eat mooncakes and watch the moon.": "中秋节，我们可以吃月饼、赏月。"
+    }
+  }
+}

@@ -1,0 +1,943 @@
+{
+  "title": "义务教育教科书 英语 四年级上册（闽教版，2022年版课程标准修订）",
+  "units": [
+    {
+      "unit": "Unit 1",
+      "topic": "Our School",
+      "words": [
+        {
+          "word": "there",
+          "ipa": "/ðeə(r)/",
+          "meaning": "在那里"
+        },
+        {
+          "word": "new",
+          "ipa": "/njuː/",
+          "meaning": "新的"
+        },
+        {
+          "word": "student",
+          "ipa": "/ˈstjuːdnt/",
+          "meaning": "学生"
+        },
+        {
+          "word": "cousin",
+          "ipa": "/ˈkʌzn/",
+          "meaning": "表（堂）兄弟姐妹"
+        },
+        {
+          "word": "computer",
+          "ipa": "/kəmˈpjuːtə(r)/",
+          "meaning": "电脑"
+        },
+        {
+          "word": "IT (= Information Technology)",
+          "ipa": "/ˌaɪ ˈtiː/",
+          "meaning": "信息技术"
+        },
+        {
+          "word": "library",
+          "ipa": "/ˈlaɪbrəri/",
+          "meaning": "图书馆"
+        },
+        {
+          "word": "which",
+          "ipa": "/wɪtʃ/",
+          "meaning": "哪一个；哪一些"
+        },
+        {
+          "word": "grade",
+          "ipa": "/ɡreɪd/",
+          "meaning": "年级"
+        },
+        {
+          "word": "same",
+          "ipa": "/seɪm/",
+          "meaning": "同一的；相同的"
+        },
+        {
+          "word": "cow",
+          "ipa": "/kaʊ/",
+          "meaning": "奶牛"
+        },
+        {
+          "word": "card",
+          "ipa": "/kɑːd/",
+          "meaning": "卡片"
+        },
+        {
+          "word": "cold",
+          "ipa": "/kəʊld/",
+          "meaning": "寒冷的；冷的"
+        },
+        {
+          "word": "blackboard",
+          "ipa": "/ˈblækbɔːd/",
+          "meaning": "黑板"
+        },
+        {
+          "word": "clean",
+          "ipa": "/kliːn/",
+          "meaning": "干净的；打扫"
+        },
+        {
+          "word": "bright",
+          "ipa": "/braɪt/",
+          "meaning": "明亮的"
+        },
+        {
+          "word": "come",
+          "ipa": "/kʌm/",
+          "meaning": "来；到"
+        },
+        {
+          "word": "desk",
+          "ipa": "/desk/",
+          "meaning": "书桌"
+        },
+        {
+          "word": "Ms.",
+          "ipa": "/mɪz/",
+          "meaning": "（用于已婚或未婚女子姓氏前）女士"
+        },
+        {
+          "word": "city",
+          "ipa": "/ˈsɪti/",
+          "meaning": "城市"
+        },
+        {
+          "word": "cinema",
+          "ipa": "/ˈsɪnəmə/",
+          "meaning": "电影院"
+        },
+        {
+          "word": "ice",
+          "ipa": "/aɪs/",
+          "meaning": "冰"
+        },
+        {
+          "word": "sing",
+          "ipa": "/sɪŋ/",
+          "meaning": "唱歌"
+        },
+        {
+          "word": "dance",
+          "ipa": "/dɑːns/",
+          "meaning": "跳舞"
+        },
+        {
+          "word": "classmate",
+          "ipa": "/ˈklɑːsmeɪt/",
+          "meaning": "同班同学"
+        }
+      ],
+      "phrases": [
+        "a new student",
+        "go to school together",
+        "sports ground",
+        "play sports",
+        "in the same class",
+        "Class One, Grade Four",
+        "Class Three, Grade One",
+        "clean and bright",
+        "read books",
+        "in the library",
+        "sing and dance"
+      ],
+      "sentences": [
+        "That’s our sports ground. We can play sports there.",
+        "Which class are you in?",
+        "I’m in Class One, Grade Four.",
+        "Wang Tao and I are in the same class.",
+        "Look at the windows. They are clean and bright.",
+        "Look at the blackboard.",
+        "What’s your name, please?",
+        "Where is my desk?",
+        "I love my school. I can read books in the library.",
+        "I can run and jump on the sports ground.",
+        "I can sing and dance with my classmates."
+      ]
+    },
+    {
+      "unit": "Unit 2",
+      "topic": "Daily Life",
+      "words": [
+        {
+          "word": "daily",
+          "ipa": "/ˈdeɪli/",
+          "meaning": "每日的"
+        },
+        {
+          "word": "life",
+          "ipa": "/laɪf/",
+          "meaning": "生活；生命"
+        },
+        {
+          "word": "get",
+          "ipa": "/ɡet/",
+          "meaning": "拿；得到"
+        },
+        {
+          "word": "get up",
+          "ipa": "/ɡet ʌp/",
+          "meaning": "起床"
+        },
+        {
+          "word": "bus",
+          "ipa": "/bʌs/",
+          "meaning": "公共汽车"
+        },
+        {
+          "word": "full",
+          "ipa": "/fʊl/",
+          "meaning": "满的；饱的"
+        },
+        {
+          "word": "into",
+          "ipa": "/ˈɪntuː/",
+          "meaning": "到……里面"
+        },
+        {
+          "word": "car",
+          "ipa": "/kɑː(r)/",
+          "meaning": "小汽车；轿车"
+        },
+        {
+          "word": "when",
+          "ipa": "/wen/",
+          "meaning": "什么时候"
+        },
+        {
+          "word": "football",
+          "ipa": "/ˈfʊtbɔːl/",
+          "meaning": "足球"
+        },
+        {
+          "word": "has",
+          "ipa": "/hæz/",
+          "meaning": "（have的第三人称单数形式）有；吃"
+        },
+        {
+          "word": "garden",
+          "ipa": "/ˈɡɑːdn/",
+          "meaning": "花园"
+        },
+        {
+          "word": "sweep",
+          "ipa": "/swiːp/",
+          "meaning": "扫"
+        },
+        {
+          "word": "floor",
+          "ipa": "/flɔː(r)/",
+          "meaning": "地板；层"
+        },
+        {
+          "word": "chore",
+          "ipa": "/tʃɔː(r)/",
+          "meaning": "家务"
+        },
+        {
+          "word": "pick up",
+          "ipa": "/pɪk ʌp/",
+          "meaning": "收拾；拾起"
+        },
+        {
+          "word": "wash",
+          "ipa": "/wɒʃ/",
+          "meaning": "洗"
+        },
+        {
+          "word": "toilet",
+          "ipa": "/ˈtɔɪlət/",
+          "meaning": "卫生间；厕所；坐便器"
+        },
+        {
+          "word": "gym",
+          "ipa": "/dʒɪm/",
+          "meaning": "健身房；体育馆"
+        },
+        {
+          "word": "age",
+          "ipa": "/eɪdʒ/",
+          "meaning": "年龄"
+        },
+        {
+          "word": "often",
+          "ipa": "/ˈɒfn/",
+          "meaning": "经常"
+        },
+        {
+          "word": "talk",
+          "ipa": "/tɔːk/",
+          "meaning": "说话；谈论"
+        },
+        {
+          "word": "her",
+          "ipa": "/hɜː(r)/",
+          "meaning": "她的"
+        },
+        {
+          "word": "sometimes",
+          "ipa": "/ˈsʌmtaɪmz/",
+          "meaning": "有时"
+        },
+        {
+          "word": "ball",
+          "ipa": "/bɔːl/",
+          "meaning": "球"
+        },
+        {
+          "word": "hand",
+          "ipa": "/hænd/",
+          "meaning": "手"
+        },
+        {
+          "word": "house",
+          "ipa": "/haʊs/",
+          "meaning": "房子"
+        }
+      ],
+      "phrases": [
+        "daily life",
+        "at the bus stop",
+        "get into the car",
+        "get up",
+        "have breakfast",
+        "go to school",
+        "have lunch",
+        "go home",
+        "have dinner",
+        "go to bed",
+        "do some chores",
+        "sweep the floor",
+        "pick up the toys",
+        "on the sports ground"
+      ],
+      "sentences": [
+        "Oh, no! The bus is full.",
+        "Get into the car.",
+        "When do you get up?",
+        "I get up at 7:30 a.m.",
+        "Li Li gets up at 7:20 a.m.",
+        "She has breakfast at 7:40 a.m.",
+        "Let’s do some chores together.",
+        "I can sweep the floor.",
+        "I can pick up the toys.",
+        "I often run on the sports ground."
+      ]
+    },
+    {
+      "unit": "Unit 3",
+      "topic": "Our Hobbies",
+      "words": [
+        {
+          "word": "hobby",
+          "ipa": "/ˈhɒbi/",
+          "meaning": "爱好"
+        },
+        {
+          "word": "their",
+          "ipa": "/ðeə(r)/",
+          "meaning": "他们的；她们的；它们的"
+        },
+        {
+          "word": "interesting",
+          "ipa": "/ˈɪntrəstɪŋ/",
+          "meaning": "有意思的；令人感兴趣的"
+        },
+        {
+          "word": "wonderful",
+          "ipa": "/ˈwʌndəfl/",
+          "meaning": "极好的"
+        },
+        {
+          "word": "basketball",
+          "ipa": "/ˈbɑːskɪtbɔːl/",
+          "meaning": "篮球"
+        },
+        {
+          "word": "China",
+          "ipa": "/ˈtʃaɪnə/",
+          "meaning": "中国"
+        },
+        {
+          "word": "they're (= they are)",
+          "ipa": "/ðeə(r)/",
+          "meaning": "他们是；她们是；它们是"
+        },
+        {
+          "word": "kung fu",
+          "ipa": "/ˌkʌŋ ˈfuː/",
+          "meaning": "功夫"
+        },
+        {
+          "word": "Peking opera",
+          "ipa": "/ˌpiːkɪŋ ˈɒprə/",
+          "meaning": "中国京剧"
+        },
+        {
+          "word": "ping-pong",
+          "ipa": "/ˈpɪŋ pɒŋ/",
+          "meaning": "乒乓球"
+        },
+        {
+          "word": "he's (= he is)",
+          "ipa": "/hiːz/",
+          "meaning": "他是"
+        },
+        {
+          "word": "tree",
+          "ipa": "/triː/",
+          "meaning": "树"
+        },
+        {
+          "word": "lake",
+          "ipa": "/leɪk/",
+          "meaning": "湖"
+        },
+        {
+          "word": "learn",
+          "ipa": "/lɜːn/",
+          "meaning": "学习"
+        },
+        {
+          "word": "a lot",
+          "ipa": "/ə lɒt/",
+          "meaning": "许多"
+        },
+        {
+          "word": "from",
+          "ipa": "/frɒm/",
+          "meaning": "来自"
+        },
+        {
+          "word": "also",
+          "ipa": "/ˈɔːlsəʊ/",
+          "meaning": "也"
+        },
+        {
+          "word": "collect",
+          "ipa": "/kəˈlekt/",
+          "meaning": "收集"
+        },
+        {
+          "word": "stamp",
+          "ipa": "/stæmp/",
+          "meaning": "邮票"
+        },
+        {
+          "word": "thing",
+          "ipa": "/θɪŋ/",
+          "meaning": "东西；事物"
+        },
+        {
+          "word": "listen",
+          "ipa": "/ˈlɪsn/",
+          "meaning": "听"
+        },
+        {
+          "word": "music",
+          "ipa": "/ˈmjuːzɪk/",
+          "meaning": "音乐"
+        },
+        {
+          "word": "song",
+          "ipa": "/sɒŋ/",
+          "meaning": "歌；歌曲"
+        },
+        {
+          "word": "tail",
+          "ipa": "/teɪl/",
+          "meaning": "尾巴"
+        }
+      ],
+      "phrases": [
+        "do kung fu",
+        "sing Peking opera",
+        "play ping-pong",
+        "under the tree",
+        "watch birds",
+        "learn a lot from",
+        "listening to music",
+        "playing basketball",
+        "collecting things"
+      ],
+      "sentences": [
+        "What’s your hobby?",
+        "My hobby is drawing.",
+        "We have new hobbies in China.",
+        "Kung fu is my hobby now.",
+        "What do you like doing?",
+        "I like watching birds.",
+        "What’s Wang Bo doing? He’s under the tree. He’s watching birds.",
+        "Do you like singing, Tiantian? Yes. And I like reading, too.",
+        "I can learn a lot from the books."
+      ]
+    },
+    {
+      "unit": "Unit 4",
+      "topic": "Chinese Festivals",
+      "words": [
+        {
+          "word": "festival",
+          "ipa": "/ˈfestɪvl/",
+          "meaning": "节日"
+        },
+        {
+          "word": "Spring Festival",
+          "ipa": "/ˌsprɪŋ ˈfestɪvl/",
+          "meaning": "春节"
+        },
+        {
+          "word": "before",
+          "ipa": "/bɪˈfɔː(r)/",
+          "meaning": "在……之前"
+        },
+        {
+          "word": "put up",
+          "ipa": "/pʊt ʌp/",
+          "meaning": "张贴"
+        },
+        {
+          "word": "luck",
+          "ipa": "/lʌk/",
+          "meaning": "运气"
+        },
+        {
+          "word": "else",
+          "ipa": "/els/",
+          "meaning": "其他的；此外"
+        },
+        {
+          "word": "buy",
+          "ipa": "/baɪ/",
+          "meaning": "买"
+        },
+        {
+          "word": "dumpling",
+          "ipa": "/ˈdʌmplɪŋ/",
+          "meaning": "饺子"
+        },
+        {
+          "word": "gala",
+          "ipa": "/ˈɡɑːlə/",
+          "meaning": "盛会；庆典"
+        },
+        {
+          "word": "dragon",
+          "ipa": "/ˈdræɡən/",
+          "meaning": "龙"
+        },
+        {
+          "word": "say",
+          "ipa": "/seɪ/",
+          "meaning": "说"
+        },
+        {
+          "word": "them",
+          "ipa": "/ðem/",
+          "meaning": "他们；她们；它们（宾格）"
+        },
+        {
+          "word": "any",
+          "ipa": "/ˈeni/",
+          "meaning": "任何的；任一的"
+        },
+        {
+          "word": "lucky",
+          "ipa": "/ˈlʌki/",
+          "meaning": "幸运的"
+        },
+        {
+          "word": "money",
+          "ipa": "/ˈmʌni/",
+          "meaning": "钱"
+        },
+        {
+          "word": "lantern",
+          "ipa": "/ˈlæntən/",
+          "meaning": "灯笼"
+        },
+        {
+          "word": "riddle",
+          "ipa": "/ˈrɪdl/",
+          "meaning": "谜语"
+        },
+        {
+          "word": "Lantern Festival",
+          "ipa": "/ˈlæntən ˈfestɪvl/",
+          "meaning": "元宵节"
+        },
+        {
+          "word": "Dragon Boat Festival",
+          "ipa": "/ˈdræɡən bəʊt ˈfestɪvl/",
+          "meaning": "端午节"
+        },
+        {
+          "word": "Mid-Autumn Festival",
+          "ipa": "/ˌmɪd ˈɔːtəm ˈfestɪvl/",
+          "meaning": "中秋节"
+        },
+        {
+          "word": "fair",
+          "ipa": "/feə(r)/",
+          "meaning": "庙会"
+        },
+        {
+          "word": "boat",
+          "ipa": "/bəʊt/",
+          "meaning": "小船；划船"
+        },
+        {
+          "word": "race",
+          "ipa": "/reɪs/",
+          "meaning": "赛跑；速度竞赛"
+        },
+        {
+          "word": "try",
+          "ipa": "/traɪ/",
+          "meaning": "尝试"
+        },
+        {
+          "word": "map",
+          "ipa": "/mæp/",
+          "meaning": "地图"
+        },
+        {
+          "word": "sleep",
+          "ipa": "/sliːp/",
+          "meaning": "睡觉"
+        },
+        {
+          "word": "merry",
+          "ipa": "/ˈmeri/",
+          "meaning": "快乐的"
+        },
+        {
+          "word": "Christmas",
+          "ipa": "/ˈkrɪsməs/",
+          "meaning": "圣诞节"
+        },
+        {
+          "word": "moon",
+          "ipa": "/muːn/",
+          "meaning": "月亮"
+        },
+        {
+          "word": "mooncake",
+          "ipa": "/ˈmuːnkeɪk/",
+          "meaning": "月饼"
+        },
+        {
+          "word": "hope",
+          "ipa": "/həʊp/",
+          "meaning": "希望"
+        },
+        {
+          "word": "join",
+          "ipa": "/dʒɔɪn/",
+          "meaning": "参加"
+        },
+        {
+          "word": "best",
+          "ipa": "/best/",
+          "meaning": "最好的"
+        },
+        {
+          "word": "yours",
+          "ipa": "/jɔːz/",
+          "meaning": "你（们）的（东西）；（用于书信结尾）……谨上"
+        },
+        {
+          "word": "quiet",
+          "ipa": "/ˈkwaɪət/",
+          "meaning": "安静的"
+        }
+      ],
+      "phrases": [
+        "Chinese New Year",
+        "before the Spring Festival",
+        "on the Eve of the Spring Festival",
+        "have a big family dinner",
+        "get some lucky money",
+        "guess lantern riddles",
+        "dragon boat races",
+        "eat mooncakes",
+        "watch the moon",
+        "Best wishes"
+      ],
+      "sentences": [
+        "The Spring Festival is coming.",
+        "What’s the Spring Festival? It’s Chinese New Year.",
+        "We have a big family dinner together.",
+        "What do you do on the Lantern Festival? We guess lantern riddles.",
+        "My favorite festival is the Mid-Autumn Festival.",
+        "What do you do on the Mid-Autumn Festival? I have a big family dinner ...",
+        "On the Mid-Autumn Festival, we can eat mooncakes and watch the moon."
+      ]
+    }
+  ],
+  "story_time": {
+    "title": "The Tiger and the Monkey",
+    "words": [
+      {
+        "word": "bring",
+        "ipa": "/brɪŋ/",
+        "meaning": "拿来"
+      },
+      {
+        "word": "king",
+        "ipa": "/kɪŋ/",
+        "meaning": "国王"
+      },
+      {
+        "word": "must",
+        "ipa": "/mʌst/",
+        "meaning": "必须"
+      },
+      {
+        "word": "I'll (= I will)",
+        "ipa": "/aɪl/",
+        "meaning": "我将会"
+      },
+      {
+        "word": "kill",
+        "ipa": "/kɪl/",
+        "meaning": "杀"
+      },
+      {
+        "word": "another",
+        "ipa": "/əˈnʌðə(r)/",
+        "meaning": "另一（只）"
+      },
+      {
+        "word": "obey",
+        "ipa": "/əˈbeɪ/",
+        "meaning": "服从"
+      },
+      {
+        "word": "forest",
+        "ipa": "/ˈfɒrɪst/",
+        "meaning": "森林"
+      },
+      {
+        "word": "or",
+        "ipa": "/ɔː(r)/",
+        "meaning": "否则"
+      },
+      {
+        "word": "won't",
+        "ipa": "/wəʊnt/",
+        "meaning": "不愿"
+      },
+      {
+        "word": "follow",
+        "ipa": "/ˈfɒləʊ/",
+        "meaning": "跟随"
+      },
+      {
+        "word": "river",
+        "ipa": "/ˈrɪvə(r)/",
+        "meaning": "河"
+      },
+      {
+        "word": "teeth",
+        "ipa": "/tiːθ/",
+        "meaning": "牙齿（复数）"
+      },
+      {
+        "word": "help",
+        "ipa": "/help/",
+        "meaning": "救命"
+      }
+    ]
+  },
+  "additional_words": [
+    {
+      "word": "back",
+      "ipa": "/bæk/",
+      "meaning": "回到；返回"
+    },
+    {
+      "word": "better",
+      "ipa": "/ˈbetə(r)/",
+      "meaning": "较好的"
+    },
+    {
+      "word": "Children's Day",
+      "ipa": "/ˈtʃɪldrənz deɪ/",
+      "meaning": "儿童节"
+    },
+    {
+      "word": "clean up",
+      "ipa": "/kliːn ʌp/",
+      "meaning": "打扫干净"
+    },
+    {
+      "word": "dirty",
+      "ipa": "/ˈdɜːti/",
+      "meaning": "脏的"
+    },
+    {
+      "word": "down",
+      "ipa": "/daʊn/",
+      "meaning": "在……下方；往下"
+    },
+    {
+      "word": "eve",
+      "ipa": "/iːv/",
+      "meaning": "前夕"
+    },
+    {
+      "word": "everyone",
+      "ipa": "/ˈevriwʌn/",
+      "meaning": "每个人"
+    },
+    {
+      "word": "fold",
+      "ipa": "/fəʊld/",
+      "meaning": "折叠"
+    },
+    {
+      "word": "goat",
+      "ipa": "/ɡəʊt/",
+      "meaning": "山羊"
+    },
+    {
+      "word": "grape",
+      "ipa": "/ɡreɪp/",
+      "meaning": "葡萄"
+    },
+    {
+      "word": "helpful",
+      "ipa": "/ˈhelpfl/",
+      "meaning": "有帮助的"
+    },
+    {
+      "word": "here's (= here is)",
+      "ipa": "/hɪəz/",
+      "meaning": "这里是"
+    },
+    {
+      "word": "him",
+      "ipa": "/hɪm/",
+      "meaning": "他（宾格）"
+    },
+    {
+      "word": "hop",
+      "ipa": "/hɒp/",
+      "meaning": "单足跳；齐足跳"
+    },
+    {
+      "word": "hurry",
+      "ipa": "/ˈhʌri/",
+      "meaning": "匆忙；急忙"
+    },
+    {
+      "word": "lots of",
+      "ipa": "/lɒts əv/",
+      "meaning": "许多"
+    },
+    {
+      "word": "messy",
+      "ipa": "/ˈmesi/",
+      "meaning": "散乱的"
+    },
+    {
+      "word": "nod",
+      "ipa": "/nɒd/",
+      "meaning": "点头"
+    },
+    {
+      "word": "ox",
+      "ipa": "/ɒks/",
+      "meaning": "公牛"
+    },
+    {
+      "word": "place",
+      "ipa": "/pleɪs/",
+      "meaning": "地方"
+    },
+    {
+      "word": "poem",
+      "ipa": "/ˈpəʊɪm/",
+      "meaning": "诗"
+    },
+    {
+      "word": "point",
+      "ipa": "/pɔɪnt/",
+      "meaning": "指向"
+    },
+    {
+      "word": "rat",
+      "ipa": "/ræt/",
+      "meaning": "老鼠"
+    },
+    {
+      "word": "rooster",
+      "ipa": "/ˈruːstə(r)/",
+      "meaning": "公鸡"
+    },
+    {
+      "word": "round",
+      "ipa": "/raʊnd/",
+      "meaning": "圆形的"
+    },
+    {
+      "word": "sentence",
+      "ipa": "/ˈsentəns/",
+      "meaning": "句子"
+    },
+    {
+      "word": "shake",
+      "ipa": "/ʃeɪk/",
+      "meaning": "摇摆"
+    },
+    {
+      "word": "share",
+      "ipa": "/ʃeə(r)/",
+      "meaning": "共享"
+    },
+    {
+      "word": "short",
+      "ipa": "/ʃɔːt/",
+      "meaning": "短的；矮的"
+    },
+    {
+      "word": "sky",
+      "ipa": "/skaɪ/",
+      "meaning": "天空"
+    },
+    {
+      "word": "snake",
+      "ipa": "/sneɪk/",
+      "meaning": "蛇"
+    },
+    {
+      "word": "start",
+      "ipa": "/stɑːt/",
+      "meaning": "开始"
+    },
+    {
+      "word": "turn",
+      "ipa": "/tɜːn/",
+      "meaning": "朝向；翻转"
+    },
+    {
+      "word": "wall",
+      "ipa": "/wɔːl/",
+      "meaning": "墙"
+    },
+    {
+      "word": "world",
+      "ipa": "/wɜːld/",
+      "meaning": "世界"
+    },
+    {
+      "word": "zodiac sign",
+      "ipa": "/ˈzəʊdiæk saɪn/",
+      "meaning": "生肖"
+    }
+  ]
+}
