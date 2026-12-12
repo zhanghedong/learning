@@ -275,6 +275,44 @@ func TestAITutorStreamsWithoutExposingEngine(t *testing.T) {
 	}
 }
 
+func TestAITutorFirstMessageMustBeSavedBeforeSessionIsEstablished(t *testing.T) {
+	ts, f, studentToken, _ := setupAITestServer(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	if _, err := f.db.ExecContext(ctx, `CREATE TRIGGER reject_ai_message
+		BEFORE INSERT ON ai_messages WHEN NEW.content = '保存失败'
+		BEGIN SELECT RAISE(ABORT, 'test message insert failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+
+	client := connectDirectAITestClient(t, ctx, ts, studentToken)
+	readPublicAIFrame(t, ctx, client) // initial availability
+	writeJSONFrame(t, ctx, client, aiClientInbound{
+		Type: "chat.send", ClientMsgID: "failed-first", Mode: aiModeChat, Text: "保存失败",
+	})
+	failed := readPublicAIFrame(t, ctx, client)
+	if failed.Type != "task.error" || failed.Code != "DB_ERROR" || failed.SessionID != "" || failed.TaskID != "" {
+		t.Fatalf("a rejected message appeared accepted: %+v", failed)
+	}
+	sessions := f.request("GET", "/api/v1/ai/sessions", studentToken, nil, http.StatusOK)
+	if len(sessions["sessions"].([]any)) != 0 {
+		t.Fatalf("a rejected first message left a session behind: %v", sessions)
+	}
+
+	writeJSONFrame(t, ctx, client, aiClientInbound{
+		Type: "chat.send", ClientMsgID: "accepted-first", Mode: aiModeExplain, Text: "解释一道题",
+	})
+	accepted := readPublicAIFrame(t, ctx, client)
+	if accepted.Type != "task.error" || accepted.Code != "WORKER_OFFLINE" || accepted.SessionID == "" || accepted.TaskID == "" {
+		t.Fatalf("a saved turn with an upstream error did not establish its session: %+v", accepted)
+	}
+	history := f.request("GET", "/api/v1/ai/sessions/"+accepted.SessionID+"/messages", studentToken, nil, http.StatusOK)
+	if history["mode"] != aiModeExplain || len(history["messages"].([]any)) != 1 {
+		t.Fatalf("unexpected history after retry with another mode: %v", history)
+	}
+}
+
 func TestAITutorQueueAndCancel(t *testing.T) {
 	ts, _, studentToken, _ := setupAITestServer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

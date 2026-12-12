@@ -104,14 +104,14 @@ export async function fetchTutorMessages(
   base: string,
   token: string,
   sessionId: string,
-): Promise<TutorMessageItem[]> {
-  const res = await request<{ messages: TutorMessageItem[] }>(
+): Promise<{ messages: TutorMessageItem[]; mode?: TutorMode }> {
+  const res = await request<{ messages: TutorMessageItem[]; mode?: TutorMode }>(
     base,
     `/ai/sessions/${encodeURIComponent(sessionId)}/messages`,
     undefined,
     token,
   );
-  return res.messages ?? [];
+  return { messages: res.messages ?? [], mode: res.mode };
 }
 
 export async function updateTutorSession(
