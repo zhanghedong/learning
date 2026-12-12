@@ -1621,8 +1621,8 @@ export default function TodayScreen() {
                       <View style={{ width: '100%', maxWidth: 580, gap: 8 }}>
                         {lines.map((line, idx) => {
                           const visible = flipped || Boolean(revealedPoemLines[idx]);
-                          const maskedLabel = idx === 0
-                            ? (poemRecall.segmentHint ? `${poemRecall.segmentHint} · 提示段首` : poemRecall.firstLineHint || '点击揭晓')
+                          const maskedLabel = idx === 0 && poemRecall.segmentHint
+                            ? `${poemRecall.segmentHint} · 提示段首`
                             : `第 ${idx + 1} 句 · 点击揭晓`;
                           return (
                             <TactilePressable
