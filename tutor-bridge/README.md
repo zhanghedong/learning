@@ -65,7 +65,7 @@ caffeinate -s ./bin/tutor-bridge
 
 ## 4. Admin 模型选择
 
-启用 `ENGINES=magpie` 后，Bridge 会向 API 上报默认 Responses 模型和文字聊天模型。可通过 `MAGPIE_MODELS` 补充已在 Magpie 验证的模型。额外模型使用 Magpie 的 Responses 接口，例如：
+启用 `ENGINES=magpie` 后，Bridge 会向 API 上报默认 Responses 模型和支持图片输入的 Muse Ember 聊天模型。可通过 `MAGPIE_MODELS` 补充已在 Magpie 验证的模型。额外模型使用 Magpie 的 Responses 接口，例如：
 
 ```sh
 MAGPIE_MODELS='[{"id":"provider/model-id","images":false}]'

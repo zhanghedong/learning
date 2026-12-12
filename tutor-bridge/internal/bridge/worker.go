@@ -366,12 +366,12 @@ func (w *Worker) executeTask(taskCtx context.Context, task ServerFrame, sendFram
 var magpieModelID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]{0,199}$`)
 
 func magpieModelOptions(defaultModel string, additional []ModelOption) ([]ModelOption, error) {
-	models := []ModelOption{{ID: defaultModel, Images: true}, {ID: magpieChatModel}}
-	if defaultModel == magpieChatModel {
-		models = models[1:]
+	models := []ModelOption{{ID: defaultModel, Images: true}}
+	if defaultModel != magpieChatModel {
+		models = append(models, ModelOption{ID: magpieChatModel, Images: true})
 	}
 	for _, model := range additional {
-		if !magpieModelID.MatchString(model.ID) || (model.ID == magpieChatModel && model.Images) {
+		if !magpieModelID.MatchString(model.ID) {
 			return nil, errors.New("invalid MAGPIE_MODELS entry")
 		}
 		index := slices.IndexFunc(models, func(known ModelOption) bool { return known.ID == model.ID })
