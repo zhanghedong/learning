@@ -185,7 +185,8 @@ type aiTaskState struct {
 	activeRoute     aiModelRoute
 	fallbackRoute   aiModelRoute
 	dispatchID      string
-	probeResult     chan string
+	internalResult  chan string
+	background      bool
 
 	worker       *aiWorkerConn
 	workerID     string
@@ -397,6 +398,9 @@ func (h *aiHub) pickWorkerLocked(task *aiTaskState) *aiWorkerConn {
 			!w.supportsModel(task.activeRoute, len(task.current.Images) > 0) {
 			continue
 		}
+		if task.background && task.activeRoute.Model == "" && !slices.Contains(w.engines, task.requestedEngine) {
+			continue
+		}
 		if best == nil || w.inFlight < best.inFlight {
 			best = w
 		}
@@ -561,7 +565,9 @@ func (h *aiHub) handleWorkerDelta(w *aiWorkerConn, msg aiWorkerInbound) {
 	if msg.EngineUsed != "" {
 		task.engineUsed = msg.EngineUsed
 	}
-	task.content.WriteString(msg.Delta)
+	if !task.background || task.content.Len() <= aiChatSummaryMaxBytes {
+		task.content.WriteString(msg.Delta)
+	}
 	h.sendToUserLocked(task.userID, aiClientOutbound{
 		Type:      "task.delta",
 		TaskID:    task.taskID,

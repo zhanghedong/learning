@@ -243,9 +243,10 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 
 	var history []aiHistoryItem
 	fixedReply := asksAIModelIdentity(text)
-	var tutorPrompt string
-	if !fixedReply && mode != aiModeChat {
-		settings, err := s.getAITutorPrompt(ctx, mode)
+	var systemPrompt string
+	if !fixedReply {
+		var err error
+		systemPrompt, err = s.aiReplySystemPrompt(ctx, mode)
 		if err != nil {
 			slog.Error("load ai tutor prompt failed", "error", err)
 			s.aiHub.sendToClientConn(client, aiClientOutbound{
@@ -253,11 +254,14 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 			})
 			return
 		}
-		tutorPrompt = settings.Prompt
 	}
 	if !newSession && !fixedReply {
 		var err error
-		history, err = s.loadRecentHistory(ctx, sessionID, 6)
+		history, err = s.loadAISessionHistory(ctx, sessionID, userID, mode)
+		if err != nil {
+			slog.Warn("load ai session memory failed", "error", err)
+			history, err = s.loadRecentHistory(ctx, sessionID, 6)
+		}
 		if err != nil {
 			slog.Warn("load ai history failed", "error", err)
 		}
@@ -348,7 +352,7 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		clientMsgID:     msg.ClientMsgID,
 		mode:            mode,
 		requestedEngine: aiEngineAuto,
-		systemPrompt:    aiSystemPrompt(mode, tutorPrompt),
+		systemPrompt:    systemPrompt,
 		history:         history,
 		current: aiHistoryItem{
 			Role:   "user",
@@ -372,11 +376,12 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 	}
 	content := task.content.String()
 
-	if _, err := s.db.ExecContext(ctx,
+	_, messageErr := s.db.ExecContext(ctx,
 		`INSERT INTO ai_messages(id, session_id, user_id, role, content, attachments_json, mode, engine_used, status, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
 		assistantMsgID, task.sessionID, task.userID, "assistant", content, string(attJSON), task.mode, task.engineUsed, "completed", now,
-	); err != nil {
-		slog.Error("persist ai assistant message failed", "error", err)
+	)
+	if messageErr != nil {
+		slog.Error("persist ai assistant message failed", "error", messageErr)
 	}
 	_, _ = s.db.ExecContext(ctx,
 		`UPDATE ai_task_runs SET assistant_message_id=?, engine_used=?, worker_id=?, status='completed', ttft_ms=?, duration_ms=?, finished_at=? WHERE id=?`,
@@ -396,6 +401,9 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 		DurationMs:  durationMs,
 		Attachments: task.attachments,
 	})
+	if messageErr == nil {
+		s.scheduleAISessionSummary(task)
+	}
 }
 
 func (s *Server) persistTaskFailure(ctx context.Context, task *aiTaskState, code string) {

@@ -104,7 +104,7 @@ func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider
 		if !ok || strings.TrimSpace(data) == "" {
 			continue
 		}
-		delta, done, failure := readDirectAIEvent(strings.TrimSpace(data), provider.chat)
+		delta, done, failure := readDirectAIEvent(strings.TrimSpace(data), provider.chat, task.background)
 		if requestCtx.Err() != nil {
 			return directContextFailure(ctx)
 		}
@@ -152,7 +152,7 @@ func directUpstreamFailure(status int) aiDirectFailure {
 	return aiDirectFailure{"DIRECT_UPSTREAM_" + strconv.Itoa(status)}
 }
 
-func readDirectAIEvent(data string, chat bool) (delta string, done bool, failure aiDirectFailure) {
+func readDirectAIEvent(data string, chat, requireComplete bool) (delta string, done bool, failure aiDirectFailure) {
 	if data == "[DONE]" {
 		return "", chat, aiDirectFailure{}
 	}
@@ -190,6 +190,9 @@ func readDirectAIEvent(data string, chat bool) (delta string, done bool, failure
 		choice := event.Choices[0]
 		if choice.FinishReason == "error" {
 			return "", false, directStreamFailure(nil)
+		}
+		if requireComplete && choice.FinishReason != "" && choice.FinishReason != "stop" {
+			return "", false, aiDirectFailure{"DIRECT_STREAM_INTERRUPTED"}
 		}
 		return choice.Delta.Content, false, aiDirectFailure{}
 	}
@@ -265,7 +268,7 @@ func (s *Server) buildDirectAIPayload(ctx context.Context, task *aiTaskState, pr
 		}
 		messages = append(messages, aiDirectMessage{"user", current})
 		maxTokens := 4096
-		if task.probeResult != nil {
+		if task.internalResult != nil {
 			maxTokens = 512
 		}
 		return json.Marshal(map[string]any{
@@ -288,7 +291,7 @@ func (s *Server) buildDirectAIPayload(ctx context.Context, task *aiTaskState, pr
 	}
 	messages = append(messages, aiDirectMessage{"user", parts})
 	maxTokens := 8192
-	if task.probeResult != nil {
+	if task.internalResult != nil {
 		maxTokens = 512
 	}
 	return json.Marshal(map[string]any{

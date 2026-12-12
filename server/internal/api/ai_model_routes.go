@@ -196,7 +196,7 @@ func (s *Server) adminProbeAIModelRoute(w http.ResponseWriter, r *http.Request) 
 		mode:            req.Mode,
 		requestedEngine: aiEngineAuto,
 		current:         aiHistoryItem{Role: "user", Text: "Reply with OK."},
-		probeResult:     result,
+		internalResult:  result,
 	}
 	code := s.dispatchAI(task, &req.Route)
 	if code == "" {

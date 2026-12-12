@@ -296,7 +296,8 @@
   });
 
   const aiTutorPromptEditors = Array.from(document.querySelectorAll('[data-ai-tutor-prompt]'), (form) => {
-    const path = `/api/v1/admin/ai/tutor-prompts/${form.dataset.aiTutorPrompt}`;
+    const key = form.dataset.aiTutorPrompt;
+    const path = `/api/v1/admin/ai/tutor-prompts/${key}`;
     const fields = form.querySelector('fieldset');
     const input = form.querySelector('textarea');
     const status = form.querySelector('[role="status"]');
@@ -334,7 +335,7 @@
         const saved = await apiFetch(path, { method: 'PUT', body: { prompt } });
         if (requestID !== loadID) return;
         render(saved);
-        status.textContent = '已保存，对下一条提问生效。';
+        status.textContent = key.endsWith('-summary') ? '已保存，对下一次后台摘要生效。' : '已保存，对下一条提问生效。';
       } catch (err) {
         if (requestID === loadID) status.textContent = err.message;
       } finally {

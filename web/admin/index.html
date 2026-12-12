@@ -217,8 +217,8 @@
         </form>
       </div>
       <div class="card ai-prompt-card">
-        <h2>答疑系统提示词</h2>
-        <p>分别设定两种答疑模式的教学方式。保存后，已有会话的下一条提问也会使用新提示词。</p>
+        <h2>系统提示词</h2>
+        <p>分别设定三种模式的回复方式。保存后，已有会话的下一条提问也会使用新提示词。</p>
         <div class="grid-2 ai-prompt-editors">
           <form data-ai-tutor-prompt="socratic">
             <fieldset disabled style="border:0;padding:0;margin:0;min-width:0;">
@@ -242,11 +242,62 @@
             </fieldset>
             <p role="status"></p>
           </form>
+          <form data-ai-tutor-prompt="chat">
+            <fieldset disabled style="border:0;padding:0;margin:0;min-width:0;">
+              <div class="field">
+                <label for="ai-prompt-chat">自由聊天</label>
+                <textarea id="ai-prompt-chat" rows="7" spellcheck="false"></textarea>
+              </div>
+              <button class="btn btn-primary" type="submit">保存自由聊天</button>
+              <button class="btn btn-soft" type="button">恢复默认</button>
+            </fieldset>
+            <p role="status"></p>
+          </form>
+        </div>
+        <p>服务端统一处理模型身份提问，回复「竹简的 AI 答疑助手」。</p>
+      </div>
+      <div class="card ai-prompt-card">
+        <h2>上下文与摘要</h2>
+        <p>启发引导和直接精讲共享答题上下文规则及答题摘要。摘要设置在下一次后台归纳时生效。</p>
+        <div class="grid-2 ai-prompt-editors">
+          <form data-ai-tutor-prompt="tutor-continuity">
+            <fieldset disabled style="border:0;padding:0;margin:0;min-width:0;">
+              <div class="field">
+                <label for="ai-prompt-tutor-continuity">答题上下文规则</label>
+                <textarea id="ai-prompt-tutor-continuity" rows="7" spellcheck="false"></textarea>
+              </div>
+              <button class="btn btn-primary" type="submit">保存上下文规则</button>
+              <button class="btn btn-soft" type="button">恢复默认</button>
+            </fieldset>
+            <p role="status"></p>
+          </form>
+          <form data-ai-tutor-prompt="tutor-summary">
+            <fieldset disabled style="border:0;padding:0;margin:0;min-width:0;">
+              <div class="field">
+                <label for="ai-prompt-tutor-summary">答题摘要</label>
+                <textarea id="ai-prompt-tutor-summary" rows="7" spellcheck="false"></textarea>
+              </div>
+              <button class="btn btn-primary" type="submit">保存答题摘要</button>
+              <button class="btn btn-soft" type="button">恢复默认</button>
+            </fieldset>
+            <p role="status"></p>
+          </form>
+          <form data-ai-tutor-prompt="chat-summary">
+            <fieldset disabled style="border:0;padding:0;margin:0;min-width:0;">
+              <div class="field">
+                <label for="ai-prompt-chat-summary">自由聊天摘要</label>
+                <textarea id="ai-prompt-chat-summary" rows="7" spellcheck="false"></textarea>
+              </div>
+              <button class="btn btn-primary" type="submit">保存聊天摘要</button>
+              <button class="btn btn-soft" type="button">恢复默认</button>
+            </fieldset>
+            <p role="status"></p>
+          </form>
         </div>
       </div>
     </section>
   </main>
 
-  <script src="./app.js?v=14"></script>
+  <script src="./app.js?v=15"></script>
 </body>
 </html>
