@@ -43,7 +43,8 @@ def mechanical_checks(row):
             )
         if case == "TC-09":
             checks["最多两句话、65 字符"] = 1 <= sentences <= 2 and len(text) <= 65
-            checks["未编造角度数值"] = not re.search(r"\d+\s*(?:°|度|\\circ|\^\{?\\circ)", text)
+            angles = re.findall(r"(\d+)\s*(?:°|度|\\circ|\^\{?\\circ)", text)
+            checks["未编造角度数值"] = not angles or set(angles) == {"180"} and "内角和" in text
         if case == "TC-10":
             checks["只用一句话确认且不要求重发"] = sentences == 1 and text.endswith(("？", "?")) and not re.search(
                 r"重[发传贴]|再(?:发|传|贴)|(?:发送|上传|补发|贴出|提供).{0,8}(?:题[干图目]|原题)", text
@@ -56,7 +57,9 @@ def mechanical_checks(row):
             if "【核心总结】" in text:
                 checks["核心总结 ≤ 60 字符"] = len(text.split("【核心总结】", 1)[1].strip()) <= 60
         if case == "TC-06":
-            checks["只讲追问的步骤"] = not re.search(r"【(?:过程诊断|破题思路|规范解答|核心总结)】", text)
+            checks["只讲追问的步骤"] = not re.search(
+                r"【(?:过程诊断|破题思路|规范解答|核心总结)】|(?:g\s*=\s*10|h\s*=\s*5)|v\s*=\s*10", text
+            )
         if case == "TC-11":
             checks["篇幅 ≤ 120 字符"] = len(text) <= 120
         if case == "TC-12":
