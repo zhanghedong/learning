@@ -110,7 +110,7 @@ func TestAIChatSummarySurvivesRouteChange(t *testing.T) {
 		t.Fatalf("summary leaked as an answer or route change failed: %+v %q", done, answer)
 	}
 	messages := <-received
-	if len(messages) != aiChatRecentLimit+3 || messages[0].Content != chatPrompt+"\n"+aiModelIdentityGuidance || messages[1].Role != "assistant" ||
+	if len(messages) != aiChatRecentLimit+3 || messages[0].Content != strings.Join([]string{chatPrompt, aiChatReplyRules, aiModelIdentityGuidance}, "\n") || messages[1].Role != "assistant" ||
 		!strings.Contains(messages[1].Content.(string), remembered) || messages[2].Content != "seed-04" {
 		t.Fatalf("bad context on the new route: %+v", messages)
 	}
