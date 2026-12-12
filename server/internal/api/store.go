@@ -70,14 +70,14 @@ func Open(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	if version > 11 {
+	if version > 12 {
 		db.Close()
 		return nil, errors.New("database schema newer than application")
 	}
 	for _, migration := range []struct {
 		version int
 		name    string
-	}{{1, "001_accounts.sql"}, {2, "002_progress.sql"}, {3, "003_alibaba_oauth.sql"}, {4, "004_learning.sql"}, {5, "005_phase2.sql"}, {6, "006_review_duration.sql"}, {7, "007_study_scope_controls.sql"}, {8, "008_wish_goal.sql"}, {9, "009_ai_tutor.sql"}, {10, "010_ai_sessions_pin_soft_delete.sql"}, {11, "011_ai_routing.sql"}} {
+	}{{1, "001_accounts.sql"}, {2, "002_progress.sql"}, {3, "003_alibaba_oauth.sql"}, {4, "004_learning.sql"}, {5, "005_phase2.sql"}, {6, "006_review_duration.sql"}, {7, "007_study_scope_controls.sql"}, {8, "008_wish_goal.sql"}, {9, "009_ai_tutor.sql"}, {10, "010_ai_sessions_pin_soft_delete.sql"}, {11, "011_ai_routing.sql"}, {12, "012_ai_model_routes.sql"}} {
 		if version >= migration.version {
 			continue
 		}

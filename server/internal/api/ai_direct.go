@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -49,97 +48,16 @@ type aiDirectProvider struct {
 	chat                         bool
 }
 
-func (s *Server) aiDirectProvider(mode string) aiDirectProvider {
+func (s *Server) aiDirectProvider(route aiModelRoute) aiDirectProvider {
 	cfg := s.config.AIDirect
-	if mode == aiModeChat {
-		return aiDirectProvider{"openrouter-direct", openRouterChatURL, cfg.OpenRouterKey, cfg.OpenRouterModel, true}
+	if route.Platform == aiPlatformOpenRouter {
+		return aiDirectProvider{"openrouter-direct", openRouterChatURL, cfg.OpenRouterKey, route.Model, true}
 	}
-	return aiDirectProvider{"kuaipao-direct", cfg.KuaipaoURL, cfg.KuaipaoKey, cfg.KuaipaoModel, false}
+	return aiDirectProvider{"kuaipao-direct", cfg.KuaipaoURL, cfg.KuaipaoKey, route.Model, false}
 }
 
 type aiDirectFailure struct {
-	code     string
-	fallback bool
-}
-
-func (s *Server) tryDirectAITask(task *aiTaskState) bool {
-	if !s.aiHub.directEnabled(task) {
-		return false
-	}
-	provider := s.aiDirectProvider(task.mode)
-	select {
-	case s.aiDirectSlots <- struct{}{}:
-	default:
-		task.preferResponses = task.mode == aiModeChat
-		if err := s.aiHub.submitTask(task); err != nil {
-			s.persistTaskFailure(context.Background(), task, "DIRECT_BUSY")
-		} else {
-			slog.Info("ai task fell back to bridge", "task_id", task.taskID, "engine", provider.engine, "code", "DIRECT_BUSY")
-		}
-		return true
-	}
-
-	// Keep generating across App WebSocket reconnects, like a Mac mini task.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	s.aiHub.startDirectTask(task, provider.engine, cancel)
-	go func() {
-		defer cancel()
-		failure := s.streamDirectAI(ctx, task, provider)
-		<-s.aiDirectSlots
-		if failure.code != "" && failure.code != "DIRECT_CANCELLED" {
-			slog.Warn("ai direct attempt failed", "task_id", task.taskID, "mode", task.mode, "engine", provider.engine, "code", failure.code)
-		}
-		finished, ttft, duration, fellBack := s.aiHub.finishDirectTask(task.taskID, failure.fallback)
-		if fellBack {
-			slog.Info("ai task fell back to bridge", "task_id", task.taskID, "engine", provider.engine, "code", failure.code, "duration_ms", duration)
-		}
-		if finished == nil {
-			return
-		}
-		if failure.code != "" {
-			s.persistTaskFailureWithDuration(context.Background(), finished, failure.code, duration)
-		} else {
-			s.persistTaskSuccess(context.Background(), finished, ttft, duration)
-		}
-	}()
-	return true
-}
-
-func (h *aiHub) startDirectTask(task *aiTaskState, engine string, cancel context.CancelFunc) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	task.worker = &h.directWorker
-	task.workerID = h.directWorker.id
-	task.engineUsed = engine
-	task.cancelDirect = cancel
-	task.startedAt = time.Now()
-	h.tasks[task.taskID] = task
-	h.sendToUserLocked(task.userID, aiClientOutbound{
-		Type: "task.status", ClientMsgID: task.clientMsgID, TaskID: task.taskID,
-		SessionID: task.sessionID, Status: "dispatched",
-	})
-}
-
-func (h *aiHub) finishDirectTask(taskID string, fallback bool) (*aiTaskState, int64, int64, bool) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	task := h.tasks[taskID]
-	if task == nil || task.worker != &h.directWorker {
-		return nil, 0, 0, false
-	}
-	ttft, duration := h.finishTaskLocked(task)
-	if fallback && task.firstDelta.IsZero() && len(h.workers) > 0 {
-		task.worker = nil
-		task.workerID = ""
-		task.engineUsed = ""
-		task.startedAt = time.Time{}
-		task.preferResponses = task.mode == aiModeChat
-		h.tasks[taskID] = task
-		h.queue = append(h.queue, task)
-		h.scheduleLocked()
-		return nil, 0, duration, true
-	}
-	return task, ttft, duration, false
+	code string
 }
 
 func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider aiDirectProvider) aiDirectFailure {
@@ -150,17 +68,17 @@ func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider
 	defer firstTextTimer.Stop()
 
 	worker := &s.aiHub.directWorker
-	s.aiHub.handleWorkerStatus(worker, aiWorkerInbound{TaskID: task.taskID, Status: "thinking"})
+	s.aiHub.handleWorkerStatus(worker, aiWorkerInbound{TaskID: task.dispatchID, Status: "thinking"})
 	payload, err := s.buildDirectAIPayload(requestCtx, task, provider)
 	if err != nil {
 		if requestCtx.Err() != nil {
 			return directContextFailure(ctx)
 		}
-		return aiDirectFailure{"DIRECT_IMAGE_UNAVAILABLE", true}
+		return aiDirectFailure{"DIRECT_IMAGE_UNAVAILABLE"}
 	}
 	req, err := http.NewRequestWithContext(requestCtx, http.MethodPost, provider.endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return aiDirectFailure{"DIRECT_CONFIG_ERROR", false}
+		return aiDirectFailure{"DIRECT_CONFIG_ERROR"}
 	}
 	req.Header.Set("Authorization", "Bearer "+provider.key)
 	req.Header.Set("Content-Type", "application/json")
@@ -170,7 +88,7 @@ func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider
 		if requestCtx.Err() != nil {
 			return directContextFailure(ctx)
 		}
-		return aiDirectFailure{"DIRECT_CONNECTION_ERROR", true}
+		return aiDirectFailure{"DIRECT_CONNECTION_ERROR"}
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
@@ -205,14 +123,14 @@ func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider
 					return directContextFailure(ctx)
 				}
 				delta = leadingWhitespace.String() + delta
-				s.aiHub.handleWorkerStatus(worker, aiWorkerInbound{TaskID: task.taskID, Status: "streaming"})
+				s.aiHub.handleWorkerStatus(worker, aiWorkerInbound{TaskID: task.dispatchID, Status: "streaming"})
 			}
 			seq++
-			s.aiHub.handleWorkerDelta(worker, aiWorkerInbound{TaskID: task.taskID, Seq: seq, Delta: delta})
+			s.aiHub.handleWorkerDelta(worker, aiWorkerInbound{TaskID: task.dispatchID, Seq: seq, Delta: delta})
 		}
 		if done {
 			if seq == 0 {
-				return aiDirectFailure{"DIRECT_EMPTY", true}
+				return aiDirectFailure{"DIRECT_EMPTY"}
 			}
 			return aiDirectFailure{}
 		}
@@ -220,21 +138,18 @@ func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider
 	if requestCtx.Err() != nil {
 		return directContextFailure(ctx)
 	}
-	return aiDirectFailure{"DIRECT_STREAM_INTERRUPTED", true}
+	return aiDirectFailure{"DIRECT_STREAM_INTERRUPTED"}
 }
 
 func directContextFailure(ctx context.Context) aiDirectFailure {
 	if ctx.Err() == context.Canceled {
-		return aiDirectFailure{"DIRECT_CANCELLED", false}
+		return aiDirectFailure{"DIRECT_CANCELLED"}
 	}
-	return aiDirectFailure{"ENGINE_TIMEOUT", true}
+	return aiDirectFailure{"ENGINE_TIMEOUT"}
 }
 
 func directUpstreamFailure(status int) aiDirectFailure {
-	return aiDirectFailure{
-		code:     "DIRECT_UPSTREAM_" + strconv.Itoa(status),
-		fallback: status == 402 || status == 408 || status == 429 || status >= 500,
-	}
+	return aiDirectFailure{"DIRECT_UPSTREAM_" + strconv.Itoa(status)}
 }
 
 func readDirectAIEvent(data string, chat bool) (delta string, done bool, failure aiDirectFailure) {
@@ -257,7 +172,7 @@ func readDirectAIEvent(data string, chat bool) (delta string, done bool, failure
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal([]byte(data), &event); err != nil {
-		return "", false, aiDirectFailure{"DIRECT_INVALID_EVENT", true}
+		return "", false, aiDirectFailure{"DIRECT_INVALID_EVENT"}
 	}
 	for _, raw := range []json.RawMessage{event.Error, event.Response.Error} {
 		if len(raw) > 0 && string(raw) != "null" {
@@ -300,7 +215,7 @@ func directStreamFailure(rawCode json.RawMessage) aiDirectFailure {
 	if err == nil && status >= 400 && status <= 599 {
 		return directUpstreamFailure(status)
 	}
-	return aiDirectFailure{"DIRECT_STREAM_ERROR", true}
+	return aiDirectFailure{"DIRECT_STREAM_ERROR"}
 }
 
 type aiDirectMessage struct {
@@ -334,9 +249,27 @@ func (s *Server) buildDirectAIPayload(ctx context.Context, task *aiTaskState, pr
 		}
 	}
 	if provider.chat {
-		messages = append(messages, aiDirectMessage{"user", task.current.Text})
+		var current any = task.current.Text
+		if len(task.current.Images) > 0 {
+			parts := []map[string]any{{"type": "text", "text": task.current.Text}}
+			remaining := 20 * 1024 * 1024
+			for _, img := range task.current.Images {
+				image, size, err := s.directAITutorImage(ctx, task.userID, img, min(remaining, 10*1024*1024))
+				if err != nil {
+					return nil, err
+				}
+				remaining -= size
+				parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": image}})
+			}
+			current = parts
+		}
+		messages = append(messages, aiDirectMessage{"user", current})
+		maxTokens := 4096
+		if task.probeResult != nil {
+			maxTokens = 512
+		}
 		return json.Marshal(map[string]any{
-			"model": provider.model, "messages": messages, "stream": true, "max_completion_tokens": 4096,
+			"model": provider.model, "messages": messages, "stream": true, "max_completion_tokens": maxTokens,
 		})
 	}
 	text := task.current.Text
@@ -354,8 +287,12 @@ func (s *Server) buildDirectAIPayload(ctx context.Context, task *aiTaskState, pr
 		parts = append(parts, aiResponseInput{Type: "input_image", ImageURL: image})
 	}
 	messages = append(messages, aiDirectMessage{"user", parts})
+	maxTokens := 8192
+	if task.probeResult != nil {
+		maxTokens = 512
+	}
 	return json.Marshal(map[string]any{
-		"model": provider.model, "instructions": task.systemPrompt, "input": messages, "stream": true, "max_output_tokens": 8192,
+		"model": provider.model, "instructions": task.systemPrompt, "input": messages, "stream": true, "max_output_tokens": maxTokens,
 	})
 }
 

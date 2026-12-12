@@ -36,20 +36,12 @@ func (s *Server) loadAIRouting(ctx context.Context) (aiRoutingSettings, error) {
 
 func (s *Server) configuredAIDirect() aiDirectAvailability {
 	cfg := s.config.AIDirect
-	tutor := cfg.KuaipaoURL != "" && cfg.KuaipaoKey != "" && cfg.KuaipaoModel != ""
+	tutor := cfg.KuaipaoURL != "" && cfg.KuaipaoKey != ""
 	return aiDirectAvailability{
 		Tutor:       tutor,
 		TutorImages: tutor && cfg.KuaipaoImages && s.config.OSS != nil,
 		Chat:        cfg.OpenRouterKey != "",
 	}
-}
-
-func (s *Server) applyAIRouting(settings aiRoutingSettings) {
-	available := s.configuredAIDirect()
-	available.Tutor = available.Tutor && settings.Tutor == aiRouteServerFirst
-	available.TutorImages = available.TutorImages && available.Tutor
-	available.Chat = available.Chat && settings.Chat == aiRouteServerFirst
-	s.aiHub.setDirectAvailability(available)
 }
 
 func (s *Server) aiRoutingResponse(settings aiRoutingSettings) aiRoutingResponse {
@@ -83,7 +75,7 @@ func (s *Server) adminPutAIRouting(w http.ResponseWriter, r *http.Request) error
 		}
 	}
 	configured := s.configuredAIDirect()
-	if settings.Tutor == aiRouteServerFirst && !configured.Tutor {
+	if settings.Tutor == aiRouteServerFirst && (!configured.Tutor || s.config.AIDirect.KuaipaoModel == "") {
 		return bad("服务器尚未配置快跑答题接口")
 	}
 	if settings.Chat == aiRouteServerFirst && !configured.Chat {
@@ -92,11 +84,26 @@ func (s *Server) adminPutAIRouting(w http.ResponseWriter, r *http.Request) error
 
 	s.aiRoutingMu.Lock()
 	defer s.aiRoutingMu.Unlock()
-	if _, err := s.db.ExecContext(r.Context(), `
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var savedPlans string
+	if err := tx.QueryRowContext(r.Context(), "SELECT plans FROM ai_model_routes WHERE id = 1").Scan(&savedPlans); err != nil {
+		return err
+	}
+	if savedPlans != "{}" {
+		return &apiError{http.StatusConflict, "model_routing_active", "请刷新后台后再修改模型线路"}
+	}
+	if _, err := tx.ExecContext(r.Context(), `
 		UPDATE ai_routing SET tutor = ?, chat = ?, updated_by = ?, updated_at = ? WHERE id = 1`,
 		settings.Tutor, settings.Chat, parent.user.ID, time.Now().Unix()); err != nil {
 		return err
 	}
-	s.applyAIRouting(settings)
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.aiHub.setModelPlans(s.legacyModelPlans(settings))
 	return send(w, http.StatusOK, s.aiRoutingResponse(settings))
 }

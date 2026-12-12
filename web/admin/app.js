@@ -90,21 +90,139 @@
     if (tab === 'ai') await loadAIRouting();
   }
 
-  const aiRoutingPath = '/api/v1/admin/ai/routing';
+  const aiRoutingPath = '/api/v1/admin/ai/model-routing';
+  const aiModes = { socratic: '启发引导', explain: '直接精讲', chat: '自由聊天' };
+  const aiPlatforms = { openrouter: 'OpenRouter', kuaipao: '快跑', mac_mini: 'Mac mini' };
+  let aiPlanControls = {};
+
+  function routeEditor(mode, slot, saved, options) {
+    const prefix = `ai-${mode}-${slot}`;
+    const label = slot === 'primary' ? '主线路' : '备用线路';
+    const field = document.createElement('div');
+    field.className = 'field';
+    field.innerHTML = `
+      <label for="${prefix}-platform">${label}平台</label>
+      <select id="${prefix}-platform"></select>
+      <label for="${prefix}-model">${label}模型</label>
+      <input id="${prefix}-model" list="${prefix}-models" autocomplete="off" maxlength="200" placeholder="输入或选择模型 ID">
+      <datalist id="${prefix}-models"></datalist>
+      <select id="${prefix}-bridge-model" aria-label="${label} Mac mini 模型"></select>
+      <label><input type="checkbox" style="width:auto;" /> 允许此模型接收图片</label>
+      <div><button type="button" class="btn btn-soft">测试线路</button> <small role="status"></small></div>`;
+    const [platform, bridgeModel] = field.querySelectorAll('select');
+    const model = field.querySelector('input[list]');
+    const modelLabel = field.querySelector(`label[for="${prefix}-model"]`);
+    const suggestions = field.querySelector('datalist');
+    const images = field.querySelector('input[type=checkbox]');
+    const test = field.querySelector('button');
+    const status = field.querySelector('small');
+    if (slot === 'fallback') platform.add(new Option('不设置备用线路', ''));
+    for (const [id, name] of Object.entries(aiPlatforms)) {
+      const option = new Option(options[id].configured ? name : `${name}（未配置）`, id);
+      option.disabled = !options[id].configured && id !== saved.platform;
+      platform.add(option);
+    }
+
+    function updateImages() {
+      const config = options[platform.value];
+      const bridge = platform.value === 'mac_mini';
+      const meta = config?.models.find((item) => item.id === bridgeModel.value);
+      images.disabled = !config?.images || (bridge && !(meta?.images ||
+        (platform.value === saved.platform && bridgeModel.value === saved.model && saved.images)));
+      if (images.disabled) {
+        const modelID = bridge ? bridgeModel.value : model.value.trim();
+        images.checked = platform.value === saved.platform && modelID === saved.model && saved.images;
+      }
+      test.disabled = !config?.configured;
+      status.textContent = '';
+    }
+
+    function setModel(value) {
+      const config = options[platform.value];
+      const bridge = platform.value === 'mac_mini';
+      const visible = Boolean(config);
+      model.hidden = !visible || bridge;
+      model.disabled = !visible || bridge;
+      model.required = visible && !bridge;
+      bridgeModel.hidden = !bridge;
+      bridgeModel.disabled = !bridge;
+      modelLabel.htmlFor = bridge ? bridgeModel.id : model.id;
+      modelLabel.hidden = !visible;
+      images.parentElement.hidden = !visible;
+      test.parentElement.hidden = !visible;
+      suggestions.replaceChildren();
+      bridgeModel.replaceChildren();
+      if (bridge) {
+        for (const item of config.models) {
+          bridgeModel.add(new Option(item.id || '按 Mac mini 默认设置', item.id));
+        }
+        if (value && !config.models.some((item) => item.id === value)) {
+          bridgeModel.add(new Option(`${value}（当前未上报）`, value));
+        }
+        bridgeModel.value = value ?? '';
+      } else {
+        for (const item of config?.models ?? []) {
+          if (item.id) suggestions.append(new Option(item.id, item.id));
+        }
+        model.value = value ?? config?.models[0]?.id ?? '';
+      }
+      updateImages();
+    }
+
+    const read = () => ({
+      platform: platform.value,
+      model: platform.value === 'mac_mini' ? bridgeModel.value : model.value.trim(),
+      images: images.checked,
+    });
+    platform.value = saved.platform;
+    setModel(saved.model);
+    images.checked = saved.images;
+    platform.addEventListener('change', () => {
+      images.checked = platform.value === 'mac_mini';
+      setModel();
+    });
+    bridgeModel.addEventListener('change', updateImages);
+    model.addEventListener('input', updateImages);
+    images.addEventListener('change', () => { status.textContent = ''; });
+    test.addEventListener('click', async () => {
+      if (!model.checkValidity()) {
+        model.reportValidity();
+        return;
+      }
+      test.disabled = true;
+      status.textContent = '正在测试…';
+      const route = read();
+      try {
+        const result = await apiFetch(`${aiRoutingPath}/test`, { method: 'POST', body: { mode, route } });
+        if (JSON.stringify(route) === JSON.stringify(read())) {
+          status.textContent = result.ok ? '纯文本测试通过' : `测试失败（${result.code}）`;
+        }
+      } catch (err) {
+        status.textContent = err.message;
+      } finally {
+        test.disabled = !options[platform.value]?.configured;
+      }
+    });
+    return { field, read };
+  }
 
   function renderAIRouting(settings) {
-    const configured = settings.configured;
     $('aiRoutingStatus').textContent = settings.macMiniOnline ? 'Mac mini 在线' : 'Mac mini 离线';
-    $('aiTutorRoute').value = settings.tutor;
-    $('aiChatRoute').value = settings.chat;
-    $('aiTutorRoute').options[1].disabled = !configured.tutor;
-    $('aiChatRoute').options[1].disabled = !configured.chat;
-    $('aiTutorRouteHint').textContent = !configured.tutor
-      ? '服务器尚未配置快跑接口。'
-      : (configured.tutorImages ? '快跑接口已配置文字和图片输入。' : '快跑接口仅处理文字，带图答题走 Mac mini。');
-    $('aiChatRouteHint').textContent = configured.chat
-      ? 'OpenRouter 处理文字，带图聊天走 Mac mini。'
-      : '服务器尚未配置 OpenRouter。带图聊天走 Mac mini。';
+    const container = $('aiModelPlans');
+    container.replaceChildren();
+    aiPlanControls = {};
+    for (const [mode, label] of Object.entries(aiModes)) {
+      const heading = document.createElement('h3');
+      heading.textContent = label;
+      const row = document.createElement('div');
+      row.className = 'grid-2';
+      const plan = settings.plans[mode];
+      const primary = routeEditor(mode, 'primary', plan.primary, settings.platforms);
+      const fallback = routeEditor(mode, 'fallback', plan.fallback, settings.platforms);
+      aiPlanControls[mode] = { primary, fallback };
+      row.append(primary.field, fallback.field);
+      container.append(heading, row);
+    }
   }
 
   async function loadAIRouting() {
@@ -123,10 +241,10 @@
     const fields = $('aiRoutingFields');
     fields.disabled = true;
     try {
-      renderAIRouting(await apiFetch(aiRoutingPath, {
-        method: 'PUT',
-        body: { tutor: $('aiTutorRoute').value, chat: $('aiChatRoute').value },
-      }));
+      const plans = Object.fromEntries(Object.entries(aiPlanControls).map(([mode, editor]) => [
+        mode, { primary: editor.primary.read(), fallback: editor.fallback.read() },
+      ]));
+      renderAIRouting(await apiFetch(aiRoutingPath, { method: 'PUT', body: plans }));
       showFlash('AI 服务线路已保存');
     } catch (err) {
       showFlash(err.message, true);

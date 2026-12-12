@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,12 +26,14 @@ type WorkerConfig struct {
 	WorkRoot       string
 	TemplateDir    string
 	Runners        []EngineRunner
+	MagpieModels   []ModelOption
 	OSS            *OSSUploader
 }
 
 type Worker struct {
 	cfg     WorkerConfig
 	engines []string
+	models  []ModelOption
 	slots   chan EngineRunner
 	byName  map[string]EngineRunner
 	chat    EngineRunner
@@ -78,13 +82,20 @@ func NewWorker(cfg WorkerConfig) (*Worker, error) {
 		}
 	}
 	var chat EngineRunner
+	var models []ModelOption
 	if magpie, ok := byName["magpie"].(*ResponsesHTTPRunner); ok {
 		chat = newMagpieChatRunner(magpie.cfg.Timeout)
+		var err error
+		models, err = magpieModelOptions(magpie.cfg.Model, cfg.MagpieModels)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return &Worker{
 		cfg:     cfg,
 		engines: engines,
+		models:  models,
 		slots:   make(chan EngineRunner, cfg.MaxConcurrency),
 		byName:  byName,
 		chat:    chat,
@@ -176,6 +187,7 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		Type:           "worker.hello",
 		WorkerID:       w.cfg.WorkerID,
 		Engines:        w.engines,
+		Models:         w.models,
 		MaxConcurrency: w.cfg.MaxConcurrency,
 	})
 	slog.Info("bridge connected to server", "worker_id", w.cfg.WorkerID, "engines", w.engines, "max_concurrency", w.cfg.MaxConcurrency)
@@ -198,10 +210,14 @@ func (w *Worker) RunOnce(ctx context.Context) error {
 		}
 		switch frame.Type {
 		case "task.dispatch":
+			taskCtx, cancel := context.WithCancel(sessionCtx)
+			w.registerCancel(frame.TaskID, cancel)
 			wg.Add(1)
 			go func(task ServerFrame) {
 				defer wg.Done()
-				w.executeTask(sessionCtx, task, sendFrame)
+				defer cancel()
+				defer w.clearCancel(task.TaskID)
+				w.executeTask(taskCtx, task, sendFrame)
 			}(frame)
 		case "task.cancel":
 			w.cancelTask(frame.TaskID)
@@ -240,23 +256,20 @@ func (w *Worker) cancelTask(taskID string) {
 	}
 }
 
-func (w *Worker) executeTask(parentCtx context.Context, task ServerFrame, sendFrame func(WorkerFrame)) {
+func (w *Worker) executeTask(taskCtx context.Context, task ServerFrame, sendFrame func(WorkerFrame)) {
 	runner := w.runnerForTask(task)
+	if runner == nil {
+		sendFrame(WorkerFrame{Type: "task.error", TaskID: task.TaskID, Code: "WORKER_MODEL_UNAVAILABLE"})
+		return
+	}
 
 	// Acquire local concurrency slot.
 	select {
-	case <-parentCtx.Done():
+	case <-taskCtx.Done():
 		return
 	case w.slots <- runner:
 		defer func() { <-w.slots }()
 	}
-
-	taskCtx, cancel := context.WithCancel(parentCtx)
-	w.registerCancel(task.TaskID, cancel)
-	defer func() {
-		w.clearCancel(task.TaskID)
-		cancel()
-	}()
 
 	start := time.Now()
 	taskDir := filepath.Join(w.cfg.WorkRoot, "task-"+sanitizeID(task.TaskID))
@@ -350,9 +363,46 @@ func (w *Worker) executeTask(parentCtx context.Context, task ServerFrame, sendFr
 	})
 }
 
+var magpieModelID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]{0,199}$`)
+
+func magpieModelOptions(defaultModel string, additional []ModelOption) ([]ModelOption, error) {
+	models := []ModelOption{{ID: defaultModel, Images: true}, {ID: magpieChatModel}}
+	if defaultModel == magpieChatModel {
+		models = models[1:]
+	}
+	for _, model := range additional {
+		if !magpieModelID.MatchString(model.ID) || (model.ID == magpieChatModel && model.Images) {
+			return nil, errors.New("invalid MAGPIE_MODELS entry")
+		}
+		index := slices.IndexFunc(models, func(known ModelOption) bool { return known.ID == model.ID })
+		if index >= 0 {
+			models[index] = model
+		} else {
+			models = append(models, model)
+		}
+	}
+	if len(models) > 100 {
+		return nil, errors.New("MAGPIE_MODELS lists too many models")
+	}
+	// An older installation can use an automatic runner even with a nonstandard default model ID.
+	return slices.DeleteFunc(models, func(model ModelOption) bool { return !magpieModelID.MatchString(model.ID) }), nil
+}
+
 func (w *Worker) runnerForTask(task ServerFrame) EngineRunner {
-	runner := w.pickRunner(task.Engine)
 	hasImages := task.Current != nil && len(task.Current.Images) > 0
+	if task.Model != "" {
+		if !slices.ContainsFunc(w.models, func(model ModelOption) bool {
+			return model.ID == task.Model && (!hasImages || model.Images)
+		}) {
+			return nil
+		}
+		if task.Model == magpieChatModel {
+			return w.chat
+		}
+		return w.byName["magpie"]
+	}
+
+	runner := w.pickRunner(task.Engine)
 	if task.Mode == "chat" && !task.PreferResponses && !hasImages && runner.Name() == "magpie" && w.chat != nil {
 		return w.chat
 	}

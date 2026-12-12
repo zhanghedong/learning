@@ -17,6 +17,9 @@ import (
 func (s *Server) aiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/ai/routing", s.wrap(s.adminGetAIRouting))
 	mux.HandleFunc("PUT /api/v1/admin/ai/routing", s.wrap(s.adminPutAIRouting))
+	mux.HandleFunc("GET /api/v1/admin/ai/model-routing", s.wrap(s.adminGetAIModelRouting))
+	mux.HandleFunc("PUT /api/v1/admin/ai/model-routing", s.wrap(s.adminPutAIModelRouting))
+	mux.HandleFunc("POST /api/v1/admin/ai/model-routing/test", s.wrap(s.adminProbeAIModelRoute))
 	mux.HandleFunc("GET /api/v1/ai/worker/ws", s.aiWorkerWS)
 	mux.HandleFunc("GET /api/v1/ai/ws", s.aiClientWS)
 	mux.HandleFunc("GET /api/v1/ai/status", s.wrap(s.aiStatus))
@@ -93,6 +96,7 @@ func (s *Server) aiWorkerWS(w http.ResponseWriter, r *http.Request) {
 	worker := &aiWorkerConn{
 		id:             workerID,
 		engines:        hello.Engines,
+		models:         validWorkerModels(hello.Models),
 		maxConcurrency: maxConc,
 		send:           make(chan []byte, 128),
 		closed:         make(chan struct{}),
@@ -103,11 +107,8 @@ func (s *Server) aiWorkerWS(w http.ResponseWriter, r *http.Request) {
 	go writeLoopWS(ctx, conn, worker.send, worker.closed)
 
 	defer func() {
-		orphaned := s.aiHub.removeWorker(worker)
-		slog.Info("ai worker disconnected", "worker_id", worker.id, "orphaned_tasks", len(orphaned))
-		for _, task := range orphaned {
-			s.persistTaskFailure(context.Background(), task, "WORKER_DISCONNECTED")
-		}
+		s.disconnectAIWorker(worker)
+		slog.Info("ai worker disconnected", "worker_id", worker.id)
 	}()
 
 	for {
@@ -127,22 +128,13 @@ func (s *Server) aiWorkerWS(w http.ResponseWriter, r *http.Request) {
 		case "task.attachment":
 			s.aiHub.handleWorkerAttachment(worker, msg)
 		case "task.done":
-			task, ttftMs, durationMs := s.aiHub.finishWorkerTask(worker, msg.TaskID, msg.EngineUsed)
-			if task != nil && !task.cancelled {
-				if msg.DurationMs > 0 {
-					durationMs = msg.DurationMs
-				}
-				s.persistTaskSuccess(context.Background(), task, ttftMs, durationMs)
-			}
+			s.finishAIAttempt(worker, msg.TaskID, msg.EngineUsed, "", msg.DurationMs)
 		case "task.error":
-			task, _, durationMs := s.aiHub.finishWorkerTask(worker, msg.TaskID, msg.EngineUsed)
-			if task != nil && !task.cancelled {
-				code := msg.Code
-				if code == "" {
-					code = "WORKER_ERROR"
-				}
-				s.persistTaskFailureWithDuration(context.Background(), task, code, durationMs)
+			code := msg.Code
+			if code == "" {
+				code = "WORKER_ERROR"
 			}
+			s.finishAIAttempt(worker, msg.TaskID, msg.EngineUsed, code, msg.DurationMs)
 		}
 	}
 }
@@ -329,12 +321,8 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		createdAt: time.Now(),
 	}
 
-	if s.tryDirectAITask(task) {
-		return
-	}
-	if err := s.aiHub.submitTask(task); err != nil {
-		s.persistTaskFailure(context.Background(), task, "WORKER_OFFLINE")
-		return
+	if code := s.dispatchAI(task, nil); code != "" {
+		s.persistTaskFailure(context.Background(), task, code)
 	}
 }
 
@@ -359,7 +347,7 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 	)
 	_, _ = s.db.ExecContext(ctx, `UPDATE ai_sessions SET updated_at=? WHERE id=?`, now, task.sessionID)
 
-	slog.Info("ai task completed", "task_id", task.taskID, "engine", task.engineUsed, "worker_id", task.workerID, "ttft_ms", ttftMs, "duration_ms", durationMs)
+	slog.Info("ai task completed", "task_id", task.taskID, "engine", task.engineUsed, "model", task.activeRoute.Model, "worker_id", task.workerID, "ttft_ms", ttftMs, "duration_ms", durationMs)
 	s.aiHub.sendToUser(task.userID, aiClientOutbound{
 		Type:        "task.done",
 		ClientMsgID: task.clientMsgID,
@@ -407,6 +395,8 @@ func publicAITaskFailure(code string) (string, string) {
 		return code, "答疑服务连接中断，请稍后重试"
 	case "WORKER_OFFLINE":
 		return code, "答疑老师暂时离线，请稍后再试"
+	case "AI_IMAGE_ROUTE_UNAVAILABLE":
+		return code, "当前线路没有可用的图片模型"
 	case "ENGINE_TIMEOUT":
 		return code, "答疑生成中断，请稍后重试"
 	case "OPENROUTER_HTTP_429", "OPENROUTER_STREAM_429", "DIRECT_UPSTREAM_429", "DIRECT_UPSTREAM_402", "DIRECT_BUSY":

@@ -119,8 +119,12 @@ func (r *ResponsesHTTPRunner) streamResponse(runCtx context.Context, task Server
 		"content": currentParts,
 	})
 
+	model := task.Model
+	if model == "" {
+		model = r.cfg.Model
+	}
 	payload := map[string]any{
-		"model":  r.cfg.Model,
+		"model":  model,
 		"stream": true,
 		"input":  inputItems,
 	}
