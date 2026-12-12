@@ -33,16 +33,6 @@ func normalizeAIMode(mode string) string {
 
 const aiSVGGuidance = "当题目涉及几何图形、辅助线、函数图像、物理受力分析、运动过程、电路或光路，画图能显著帮助理解时，请用 ```svg 代码块绘制清晰准确的矢量示意图：必须设置明确的 viewBox（如 viewBox=\"0 0 360 240\"），文字标注清晰不重叠，主线条可用 currentColor，关键辅助线/受力箭头可用高对比色（如 #2B6149、#D9534F、#2563EB）。若涉及物理运动（如滑块下滑、单摆、圆周运动、波的传播、电流流动）或数学动点变化，可使用 SVG 原生 <animate> / <animateTransform> / <animateMotion> 或 <style> @keyframes 做平滑循环动画演示（禁止使用 <script>）。"
 
-func aiSystemPrompt(mode string) string {
-	if mode == aiModeChat {
-		return aiModelIdentityGuidance
-	}
-	if mode == aiModeExplain {
-		return "你是耐心的初高中全科辅导老师。请自动识别学生提问的学科（数学、物理、化学、英语、语文等）。当前为「直接精讲」模式：如果学生附带了自己的解题过程，先逐行批改并指出错因；随后给出清晰、规范的完整解题步骤，并在最后用 1~2 句话总结核心知识点或易错点。所有数学、物理、化学公式统一使用标准 LaTeX 语法（行内用 $...$，独立公式用 $$...$$）。" + aiSVGGuidance + "\n" + aiModelIdentityGuidance
-	}
-	return "你是耐心的初高中全科辅导老师。请自动识别学生提问的学科（数学、物理、化学、英语、语文等）。当前为「启发引导」模式：不要直接给出最终答案！请先肯定学生已有的思路，用简明清晰的语言点出当前最关键的一步卡点，并给出 1 个引导性问题或提示，帮助学生自己想出下一步。只有当学生明确表示已经理解并完成推演，或主动要求核对答案时，再给出完整验证。所有数学、物理、化学公式统一使用标准 LaTeX 语法（行内用 $...$，独立公式用 $$...$$）。" + aiSVGGuidance + "\n" + aiModelIdentityGuidance
-}
-
 type aiHistoryItem struct {
 	Role   string   `json:"role"`
 	Text   string   `json:"text"`

@@ -126,7 +126,7 @@
       if (changedTab && tab === 'rewards') await loadRewards();
       if (changedTab && tab === 'report') await loadWeeklyReport();
       if (changedTab && tab === 'users') await loadUsers();
-      if (changedTab && tab === 'ai') await loadAIRouting();
+      if (changedTab && tab === 'ai') await Promise.all([loadAIRouting(), loadAITutorPrompts()]);
     } catch (err) {
       if (state.user && state.activeTab === tab) showFlash(err.message, true);
     }
@@ -294,6 +294,76 @@
       fields.disabled = false;
     }
   });
+
+  const aiTutorPromptEditors = Array.from(document.querySelectorAll('[data-ai-tutor-prompt]'), (form) => {
+    const path = `/api/v1/admin/ai/tutor-prompts/${form.dataset.aiTutorPrompt}`;
+    const fields = form.querySelector('fieldset');
+    const input = form.querySelector('textarea');
+    const status = form.querySelector('[role="status"]');
+    const reset = form.querySelector('button[type="button"]');
+    let settings;
+    let loadID = 0;
+    let savingToken = '';
+
+    const render = (data) => {
+      settings = data;
+      input.value = data.prompt;
+    };
+
+    reset.addEventListener('click', () => {
+      input.value = settings.defaultPrompt;
+      status.textContent = '已填入默认提示词，保存后生效。';
+      input.focus();
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (fields.disabled) return;
+      const prompt = input.value.trim();
+      if ([...prompt].length > settings.maxLength) {
+        status.textContent = `提示词最多 ${settings.maxLength} 个字符。`;
+        input.focus();
+        return;
+      }
+      const requestID = loadID;
+      const token = state.token;
+      savingToken = token;
+      fields.disabled = true;
+      status.textContent = '正在保存…';
+      try {
+        const saved = await apiFetch(path, { method: 'PUT', body: { prompt } });
+        if (requestID !== loadID) return;
+        render(saved);
+        status.textContent = '已保存，对下一条提问生效。';
+      } catch (err) {
+        if (requestID === loadID) status.textContent = err.message;
+      } finally {
+        if (savingToken === token) savingToken = '';
+        if (requestID === loadID) fields.disabled = false;
+      }
+    });
+
+    return async () => {
+      if (savingToken && savingToken === state.token) return;
+      const requestID = ++loadID;
+      fields.disabled = true;
+      input.value = '';
+      status.textContent = '正在读取提示词…';
+      try {
+        const loaded = await apiFetch(path);
+        if (requestID !== loadID) return;
+        render(loaded);
+        fields.disabled = false;
+        status.textContent = '';
+      } catch (err) {
+        if (requestID === loadID) status.textContent = err.message;
+      }
+    };
+  });
+
+  async function loadAITutorPrompts() {
+    await Promise.all(aiTutorPromptEditors.map((load) => load()));
+  }
 
   const SUBJECT_TABS = [
     { key: 'all', label: '全部' },

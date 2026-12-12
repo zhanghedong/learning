@@ -38,7 +38,7 @@ func TestAIModelIdentityIntent(t *testing.T) {
 		}
 	}
 	for _, mode := range []string{aiModeChat, aiModeExplain, aiModeSocratic} {
-		if !strings.Contains(aiSystemPrompt(mode), aiModelIdentityReply) {
+		if !strings.Contains(aiSystemPrompt(mode, ""), aiModelIdentityReply) {
 			t.Errorf("mode %s omits the shared model identity instruction", mode)
 		}
 	}

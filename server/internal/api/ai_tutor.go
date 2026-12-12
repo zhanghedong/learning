@@ -20,6 +20,8 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/ai/model-routing", s.wrap(s.adminGetAIModelRouting))
 	mux.HandleFunc("PUT /api/v1/admin/ai/model-routing", s.wrap(s.adminPutAIModelRouting))
 	mux.HandleFunc("POST /api/v1/admin/ai/model-routing/test", s.wrap(s.adminProbeAIModelRoute))
+	mux.HandleFunc("GET /api/v1/admin/ai/tutor-prompts/{mode}", s.wrap(s.adminGetAITutorPrompt))
+	mux.HandleFunc("PUT /api/v1/admin/ai/tutor-prompts/{mode}", s.wrap(s.adminPutAITutorPrompt))
 	mux.HandleFunc("GET /api/v1/ai/worker/ws", s.aiWorkerWS)
 	mux.HandleFunc("GET /api/v1/ai/ws", s.aiClientWS)
 	mux.HandleFunc("GET /api/v1/ai/status", s.wrap(s.aiStatus))
@@ -241,6 +243,18 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 
 	var history []aiHistoryItem
 	fixedReply := asksAIModelIdentity(text)
+	var tutorPrompt string
+	if !fixedReply && mode != aiModeChat {
+		settings, err := s.getAITutorPrompt(ctx, mode)
+		if err != nil {
+			slog.Error("load ai tutor prompt failed", "error", err)
+			s.aiHub.sendToClientConn(client, aiClientOutbound{
+				Type: "task.error", ClientMsgID: msg.ClientMsgID, Code: "DB_ERROR", Message: "读取答疑设置失败，请稍后重试",
+			})
+			return
+		}
+		tutorPrompt = settings.Prompt
+	}
 	if !newSession && !fixedReply {
 		var err error
 		history, err = s.loadRecentHistory(ctx, sessionID, 6)
@@ -334,7 +348,7 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		clientMsgID:     msg.ClientMsgID,
 		mode:            mode,
 		requestedEngine: aiEngineAuto,
-		systemPrompt:    aiSystemPrompt(mode),
+		systemPrompt:    aiSystemPrompt(mode, tutorPrompt),
 		history:         history,
 		current: aiHistoryItem{
 			Role:   "user",

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Review 家长内容与激励后台</title>
-  <link rel="stylesheet" href="./styles/tokens.css?v=3" />
+  <link rel="stylesheet" href="./styles/tokens.css?v=4" />
 </head>
 <body>
   <header class="topbar">
@@ -216,9 +216,37 @@
           </fieldset>
         </form>
       </div>
+      <div class="card ai-prompt-card">
+        <h2>答疑系统提示词</h2>
+        <p>分别设定两种答疑模式的教学方式。保存后，已有会话的下一条提问也会使用新提示词。</p>
+        <div class="grid-2 ai-prompt-editors">
+          <form data-ai-tutor-prompt="socratic">
+            <fieldset disabled style="border:0;padding:0;margin:0;min-width:0;">
+              <div class="field">
+                <label for="ai-prompt-socratic">启发引导</label>
+                <textarea id="ai-prompt-socratic" rows="9" spellcheck="false"></textarea>
+              </div>
+              <button class="btn btn-primary" type="submit">保存启发引导</button>
+              <button class="btn btn-soft" type="button">恢复默认</button>
+            </fieldset>
+            <p role="status"></p>
+          </form>
+          <form data-ai-tutor-prompt="explain">
+            <fieldset disabled style="border:0;padding:0;margin:0;min-width:0;">
+              <div class="field">
+                <label for="ai-prompt-explain">直接精讲</label>
+                <textarea id="ai-prompt-explain" rows="9" spellcheck="false"></textarea>
+              </div>
+              <button class="btn btn-primary" type="submit">保存直接精讲</button>
+              <button class="btn btn-soft" type="button">恢复默认</button>
+            </fieldset>
+            <p role="status"></p>
+          </form>
+        </div>
+      </div>
     </section>
   </main>
 
-  <script src="./app.js?v=13"></script>
+  <script src="./app.js?v=14"></script>
 </body>
 </html>
