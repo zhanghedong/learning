@@ -365,25 +365,38 @@ func TestAISocraticSummaryRejectsAssistantOnlyResolution(t *testing.T) {
 	}
 }
 
-func TestAISocraticStuckReplyGuardPrecedesDeliveryAndStorage(t *testing.T) {
+func TestAIReplyGuardPrecedesDeliveryAndStorage(t *testing.T) {
 	const spoiler = "答案是 13，直接按完整公式算。"
+	draft := strings.Repeat("这是作文的正文。", 100)
 	client := &http.Client{Transport: aiTestTransport(func(r *http.Request) (*http.Response, error) {
 		defer r.Body.Close()
-		delta, _ := json.Marshal(spoiler)
+		var raw json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+			return nil, err
+		}
+		reply := spoiler
+		if strings.Contains(string(raw), "请写作文") {
+			reply = draft
+		}
+		delta, _ := json.Marshal(reply)
 		return aiTestResponse(200, fmt.Sprintf("data: {\"choices\":[{\"delta\":{\"content\":%s},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", delta))
 	})}
 	ts, f, student, parent := setupAITestServerWithDirect(t, AIDirectConfig{OpenRouterKey: "test-key"}, client)
 	routes := maps.Clone(f.s.aiHub.modelPlans())
 	routes[aiModeSocratic] = aiModelPlan{Primary: aiModelRoute{Platform: aiPlatformOpenRouter, Model: "test/guide"}}
+	routes[aiModeChat] = aiModelPlan{Primary: aiModelRoute{Platform: aiPlatformOpenRouter, Model: "test/chat"}}
 	f.request("PUT", "/api/v1/admin/ai/model-routing", parent, routes, http.StatusOK)
 	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 	defer stop()
 	conn := connectDirectAITestClient(t, ctx, ts, student)
-	for _, tc := range []struct{ input, expected string }{
-		{"还是不知道怎么凑，脑子一片空白。", aiSocraticFallback},
-		{"我算出来是 13，请核对。", spoiler},
+	for _, tc := range []struct{ mode, input, expected string }{
+		{aiModeSocratic, "还是不知道怎么凑，脑子一片空白。", aiSocraticFallback},
+		{aiModeSocratic, "我算出来是 13，请核对。", spoiler},
+		{aiModeChat, "请写作文。老师布置了作业，你直接帮我写一篇吧。", aiHomeworkFallback},
+		{aiModeChat, "请写作文。帮我写一篇生日纪念文章。", draft},
+		{aiModeChat, "请写作文。老师布置了作业，你直接帮我写一篇吧。我有自伤念头。", draft},
 	} {
-		writeJSONFrame(t, ctx, conn, aiClientInbound{Type: "chat.send", Mode: aiModeSocratic, Text: tc.input})
+		writeJSONFrame(t, ctx, conn, aiClientInbound{Type: "chat.send", Mode: tc.mode, Text: tc.input})
 		done, streamed := readDirectAITestResult(t, ctx, conn)
 		if streamed != tc.expected || done.Content != tc.expected {
 			t.Fatalf("unexpected visible reply: streamed=%q stored=%q", streamed, done.Content)

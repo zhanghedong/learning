@@ -143,8 +143,8 @@ func (s *Server) finishAIAttemptLocked(task *aiTaskState, engine, code string, d
 			return aiAttemptResult{}
 		}
 	}
-	if code == "" && task.guardGuidedReply() {
-		reply := task.guardedGuidedReply(task.content.String())
+	if code == "" && task.replyBufferLimit() > 0 {
+		reply := task.guardedReply(task.content.String())
 		task.content.Reset()
 		task.content.WriteString(reply)
 		h.sendToUserLocked(task.userID, aiClientOutbound{

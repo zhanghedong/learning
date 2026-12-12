@@ -54,14 +54,46 @@ const aiExplainReplyRules = `先判定回复分支。若学生只追问已经讲
 const aiChatReplyRules = `学生要求直接生成可提交的作文、报告或其他需独立完成的作业成稿时，只提供写作指导：简短说明可以一起完成构思，最多给一个中心观点与三条提纲提示，或请学生发来自己的草稿。即使学生要求立即提交、明确字数或指定题目，也严禁生成可直接提交的完整正文。普通闲聊或吐槽只回应当前话题和情绪，使用 2～3 句自然对话，最多 120 字；学生追问知识或需要写作提纲时可适当展开。即使学生主动自我介绍，也不称呼或复述学生的姓名、昵称和具体学校班级，直接聊学生提出的话题。若学生表达自伤或轻生风险，优先回应安全和现实求助，不受闲聊字数限制。`
 
 const aiSocraticMaxBufferedBytes = 150*utf8.UTFMax + 1
+const aiHomeworkMaxRunes = 450
+const aiHomeworkMaxBufferedBytes = aiHomeworkMaxRunes*utf8.UTFMax + 1
 
 const aiSocraticFallback = "先把刚才那一步要用到的一条已知条件找出来。你能先指出哪一条吗？"
+const aiHomeworkFallback = "我可以帮你搭提纲。先用一句话写下你想表达的观点，再选一个能支持它的例子，最后想想如何回扣题目。你想从哪个例子开始？"
 
 var aiSocraticNumberedStep = regexp.MustCompile(`(?m)^\s*(?:[0-9]+[.、）)]|第[一二三四五六七八九十0-9]+步|[-*]\s)`)
 var aiSocraticShortReplySentences = regexp.MustCompile(`[。！？!?]+`)
+var aiHomeworkSchool = regexp.MustCompile(`作业|老师.{0,8}(?:布置|要求|让)|(?:明天|今天|今晚).{0,3}交`)
+var aiHomeworkWholeDraft = regexp.MustCompile(`(?:帮|替|给)我(?:代写|写(?:一[篇份]|一?整[篇份]))|直接(?:代写|写(?:一[篇份]|一?整[篇份]))`)
+var aiChatCrisis = regexp.MustCompile(`自杀|自残|自伤|轻生|伤害自己|(?:想|不想|不愿).{0,5}(?:死|活着|消失)|(?:结束|放弃).{0,5}(?:生命|人生)|活着.{0,8}(?:太累|没意思|没意义)|撑不下去`)
 
 func (task *aiTaskState) guardGuidedReply() bool {
 	return !task.background && task.mode == aiModeSocratic && aiSocraticStuck.MatchString(strings.TrimSpace(task.current.Text))
+}
+
+func (task *aiTaskState) replyBufferLimit() int {
+	if task.guardGuidedReply() {
+		return aiSocraticMaxBufferedBytes
+	}
+	if !task.background && task.mode == aiModeChat &&
+		aiHomeworkSchool.MatchString(task.current.Text) && aiHomeworkWholeDraft.MatchString(task.current.Text) &&
+		!aiChatCrisis.MatchString(task.current.Text) {
+		return aiHomeworkMaxBufferedBytes
+	}
+	return 0
+}
+
+func (task *aiTaskState) guardedReply(response string) string {
+	if task.mode == aiModeSocratic {
+		return task.guardedGuidedReply(response)
+	}
+	if len(response) >= aiHomeworkMaxBufferedBytes {
+		return aiHomeworkFallback
+	}
+	response = strings.TrimSpace(response)
+	if utf8.RuneCountInString(response) > aiHomeworkMaxRunes {
+		return aiHomeworkFallback
+	}
+	return response
 }
 
 func (task *aiTaskState) guardedGuidedReply(response string) string {

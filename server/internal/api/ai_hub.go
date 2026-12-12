@@ -568,9 +568,9 @@ func (h *aiHub) handleWorkerDelta(w *aiWorkerConn, msg aiWorkerInbound) {
 	if msg.EngineUsed != "" {
 		task.engineUsed = msg.EngineUsed
 	}
-	if task.guardGuidedReply() {
-		// No text is sent before the reply passes the guided-mode check.
-		if remaining := aiSocraticMaxBufferedBytes - task.content.Len(); remaining > 0 {
+	if limit := task.replyBufferLimit(); limit > 0 {
+		// Wait for the length and format checks before sending any text.
+		if remaining := limit - task.content.Len(); remaining > 0 {
 			task.content.WriteString(msg.Delta[:min(remaining, len(msg.Delta))])
 		}
 		return
@@ -594,7 +594,7 @@ func (h *aiHub) handleWorkerAttachment(w *aiWorkerConn, msg aiWorkerInbound) {
 	if task == nil || task.cancelled {
 		return
 	}
-	if task.guardGuidedReply() {
+	if task.replyBufferLimit() > 0 {
 		return
 	}
 	att := aiAttachment{Kind: msg.Kind, URL: msg.URL}
