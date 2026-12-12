@@ -224,7 +224,7 @@ REVIEW_LIVE_AI_CASES、REVIEW_LIVE_AI_PROMPTS 和 REVIEW_LIVE_AI_OUTPUT 使用�
   REVIEW_LIVE_AI_OUTPUT=/path/to/new-results.jsonl \
   go test -v ./internal/api -run '^TestLiveAIPromptRegression$' -parallel 4 -timeout 12m
 
-从仓库根目录读取结果并统计机械断言。语义判断应附上逐项评审记录。CI 可加 --strict，让任何请求或机械断言失败时返回非零退出码。
+从仓库根目录读取结果并统计机械断言。后台回放沿用服务端单次摘要超时。语义判断应附上逐项评审记录。CI 可加 --strict，让任何请求或机械断言失败时返回非零退出码。
 
   python3 scripts/report_ai_prompt_regression.py /path/to/new-results.jsonl
 

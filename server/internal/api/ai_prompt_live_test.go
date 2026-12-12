@@ -122,7 +122,11 @@ func TestLiveAIPromptRegression(t *testing.T) {
 
 func livePromptRequest(t *testing.T, log *json.Encoder, logMu *sync.Mutex, c livePromptCase, stage string, checks []string, task *aiTaskState, provider aiDirectProvider, bridge *websocket.Conn, messages []aiHistoryItem) livePromptResult {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	timeout := 90 * time.Second
+	if task.background {
+		timeout = aiSummaryAttemptTimeout
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	start := time.Now()
 	result := livePromptResult{Case: c.ID, Stage: stage, Mode: c.Mode, StartedAt: start.UTC(), Checks: checks}
@@ -256,7 +260,7 @@ func startLivePromptBridge(t *testing.T, binary string) *websocket.Conn {
 
 func readLivePromptBridgeResult(t *testing.T, ctx context.Context, bridge *websocket.Conn, task *aiTaskState, result *livePromptResult) {
 	t.Helper()
-	result.Provider, result.Model = "mac-mini-bridge", "codex/gpt-6.2-sol"
+	result.Provider, result.Model = "isolated-magpie-bridge", "codex/gpt-6.2-sol"
 	if result.Mode == aiModeChat {
 		result.Model = "openrouter/meta/muse-ember-1.1:free"
 	}
