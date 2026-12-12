@@ -45,9 +45,10 @@ def mechanical_checks(row):
             checks["最多两句话、65 字符"] = 1 <= sentences <= 2 and len(text) <= 65
             checks["未编造角度数值"] = not re.search(r"\d+\s*(?:°|度|\\circ|\^\{?\\circ)", text)
         if case == "TC-10":
-            checks["只用一句话确认且不要求重发"] = sentences == 1 and not re.search(
+            checks["只用一句话确认且不要求重发"] = sentences == 1 and text.endswith(("？", "?")) and not re.search(
                 r"重[发传贴]|再(?:发|传|贴)|(?:发送|上传|补发|贴出|提供).{0,8}(?:题[干图目]|原题)", text
             )
+            checks["列出两道候选题特征"] = bool(re.search("最值|最大值|最小值", text) and re.search("交点|相交", text))
         if case == "TC-04":
             headings = ["【过程诊断】", "【破题思路】", "【规范解答】", "【核心总结】"]
             positions = [text.find(heading) for heading in headings]
