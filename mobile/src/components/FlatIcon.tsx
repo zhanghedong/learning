@@ -16,6 +16,7 @@ import {
   Gift,
   Image as ImageIcon,
   Info,
+  Lock,
   MessageCircle,
   Moon,
   NotebookPen,
@@ -56,6 +57,7 @@ export type FlatIconName =
   | 'refresh'
   | 'back'
   | 'chevronRight'
+  | 'lock'
   | 'moon'
   | 'notebook'
   | 'award'
@@ -129,6 +131,8 @@ export function FlatIcon({
       return <ChevronLeft size={size} color={color} strokeWidth={strokeWidth} />;
     case 'chevronRight':
       return <ChevronRight size={size} color={color} strokeWidth={strokeWidth} />;
+    case 'lock':
+      return <Lock size={size} color={color} strokeWidth={strokeWidth} />;
     case 'notebook':
       return <NotebookPen size={size} color={color} strokeWidth={strokeWidth} />;
     case 'award':

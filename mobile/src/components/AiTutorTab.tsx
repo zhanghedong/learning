@@ -1879,9 +1879,11 @@ export function AiTutorTab({
             ]}
           >
             <Text style={[styles.headerModeText, { color: theme.textSecondary }]}>
-              {getModeTitle(mode)}{sessionId ? ' · 已锁定' : ''}
+              {getModeTitle(mode)}
             </Text>
-            {!modeLocked ? (
+            {sessionId ? (
+              <FlatIcon name="lock" size={13} color={theme.textSecondary} />
+            ) : !modeLocked ? (
               <View style={styles.modeChevron}>
                 <FlatIcon name="chevronRight" size={13} color={theme.textMuted} />
               </View>
