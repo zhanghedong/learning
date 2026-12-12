@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,33 @@ import (
 
 	"github.com/coder/websocket"
 )
+
+func TestMagpieChatModelAcceptsImageTasks(t *testing.T) {
+	for _, defaultModel := range []string{"other/model", magpieChatModel} {
+		t.Run(defaultModel, func(t *testing.T) {
+			models, err := magpieModelOptions(defaultModel, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(models, ModelOption{ID: magpieChatModel, Images: true}) {
+				t.Fatalf("expected Muse Ember to advertise images, got %+v", models)
+			}
+			chat := newMagpieChatRunner(time.Second)
+			worker := Worker{models: models, chat: chat}
+			task := ServerFrame{
+				Model:   magpieChatModel,
+				Current: &HistoryItem{Images: []string{"https://example.com/test.png"}},
+			}
+			if got := worker.runnerForTask(task); got != chat {
+				t.Fatalf("expected Muse Ember image task to use chat runner, got %v", got)
+			}
+		})
+	}
+	explicit := ModelOption{ID: magpieChatModel, Images: true}
+	if _, err := magpieModelOptions("other/model", []ModelOption{explicit}); err != nil {
+		t.Fatalf("explicit image configuration should be accepted: %v", err)
+	}
+}
 
 func TestExtractStreamChunk(t *testing.T) {
 	tests := []struct {

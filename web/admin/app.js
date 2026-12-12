@@ -1,13 +1,22 @@
 (() => {
   const SESSION_KEY = 'review_admin_session_v1';
+  const ADMIN_TABS = {
+    content: 'tabContent',
+    feedback: 'tabFeedback',
+    rewards: 'tabRewards',
+    report: 'tabReport',
+    users: 'tabUsers',
+    ai: 'tabAI',
+  };
 
   const state = {
     apiBase: '',
     token: '',
     user: null,
-    activeTab: 'content',
-    subjectFilter: 'all',
+    activeTab: '',
+    contentRoute: { subject: 'all', book: '', chapter: '' },
     books: [],
+    booksLoaded: false,
     selectedId: '',
     draft: null,
     feedback: [],
@@ -70,24 +79,57 @@
     return String(str ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
 
-  async function switchAdminTab(tab) {
+  function navigateAdmin(tab, content = state.contentRoute) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', tab);
+    for (const key of ['subject', 'book', 'chapter']) {
+      const value = content[key];
+      if (tab === 'content' && value && !(key === 'subject' && value === 'all')) {
+        url.searchParams.set(key, value);
+      } else {
+        url.searchParams.delete(key);
+      }
+    }
+    if (url.href !== window.location.href) window.history.pushState(null, '', url);
+    return restoreAdminRoute();
+  }
+
+  async function restoreAdminRoute() {
+    if (!state.user) return;
+    const params = new URL(window.location.href).searchParams;
+    const requestedTab = params.get('tab');
+    const tab = Object.hasOwn(ADMIN_TABS, requestedTab) ? requestedTab : 'content';
+    const changedTab = state.activeTab !== tab;
     state.activeTab = tab;
-    $('tabContent').classList.toggle('hidden', tab !== 'content');
-    $('tabFeedback').classList.toggle('hidden', tab !== 'feedback');
-    $('tabRewards').classList.toggle('hidden', tab !== 'rewards');
-    $('tabReport').classList.toggle('hidden', tab !== 'report');
-    $('tabUsers').classList.toggle('hidden', tab !== 'users');
-    $('tabAI').classList.toggle('hidden', tab !== 'ai');
-    document.querySelectorAll('.admin-tab').forEach((btn) => {
-      btn.classList.toggle('btn-primary', btn.dataset.tab === tab);
-      btn.classList.toggle('btn-soft', btn.dataset.tab !== tab);
-    });
-    if (tab === 'content') await loadBooks();
-    if (tab === 'feedback') await loadFeedback();
-    if (tab === 'rewards') await loadRewards();
-    if (tab === 'report') await loadWeeklyReport();
-    if (tab === 'users') await loadUsers();
-    if (tab === 'ai') await loadAIRouting();
+    if (changedTab) {
+      draftRequest++;
+      for (const [key, id] of Object.entries(ADMIN_TABS)) {
+        $(id).classList.toggle('hidden', key !== tab);
+      }
+      document.querySelectorAll('.admin-tab').forEach((btn) => {
+        btn.classList.toggle('btn-primary', btn.dataset.tab === tab);
+        btn.classList.toggle('btn-soft', btn.dataset.tab !== tab);
+      });
+    }
+    try {
+      if (tab === 'content') {
+        const subject = params.get('subject');
+        state.contentRoute = {
+          subject: SUBJECT_TABS.some((item) => item.key === subject) ? subject : 'all',
+          book: params.get('book') || '',
+          chapter: params.get('chapter') || '',
+        };
+        if (changedTab || !state.booksLoaded) await loadBooks();
+        else await renderContentSelection();
+      }
+      if (changedTab && tab === 'feedback') await loadFeedback();
+      if (changedTab && tab === 'rewards') await loadRewards();
+      if (changedTab && tab === 'report') await loadWeeklyReport();
+      if (changedTab && tab === 'users') await loadUsers();
+      if (changedTab && tab === 'ai') await loadAIRouting();
+    } catch (err) {
+      if (state.user && state.activeTab === tab) showFlash(err.message, true);
+    }
   }
 
   const aiRoutingPath = '/api/v1/admin/ai/model-routing';
@@ -262,8 +304,9 @@
   ];
 
   function getFilteredBooks() {
-    if (state.subjectFilter === 'all') return state.books;
-    return state.books.filter((b) => b.subjectId === state.subjectFilter);
+    const { subject } = state.contentRoute;
+    if (subject === 'all') return state.books;
+    return state.books.filter((b) => b.subjectId === subject);
   }
 
   function renderSubjectTabs() {
@@ -273,7 +316,7 @@
       const count = t.key === 'all'
         ? state.books.length
         : state.books.filter((b) => b.subjectId === t.key).length;
-      const active = state.subjectFilter === t.key;
+      const active = state.contentRoute.subject === t.key;
       return `
         <button type="button" class="subject-tab ${active ? 'active' : ''}" data-subject-tab="${esc(t.key)}">
           <span>${esc(t.label)}</span>
@@ -282,42 +325,59 @@
       `;
     }).join('');
     nav.querySelectorAll('[data-subject-tab]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        state.subjectFilter = btn.dataset.subjectTab || 'all';
-        renderSubjectTabs();
-        const visibleBooks = getFilteredBooks();
-        if (visibleBooks.length > 0 && !visibleBooks.some((b) => b.id === state.selectedId)) {
-          await loadDraft(visibleBooks[0].id);
-        } else {
-          renderBookList();
-          if (visibleBooks.length === 0) {
-            $('editorPane').innerHTML = '<p style="color:var(--text-secondary);">当前学科下暂无教材，可点击「新建教材」添加。</p>';
-          }
-        }
+      btn.addEventListener('click', () => {
+        const subject = btn.dataset.subjectTab;
+        if (subject === state.contentRoute.subject) return;
+        const selected = state.books.find((book) => book.id === state.selectedId);
+        const keepBook = selected && (subject === 'all' || selected.subjectId === subject);
+        navigateAdmin('content', {
+          subject,
+          book: keepBook ? selected.id : '',
+          chapter: keepBook ? state.contentRoute.chapter : '',
+        });
       });
     });
   }
 
   async function loadBooks() {
+    const token = state.token;
     const data = await apiFetch('/api/v1/admin/content/textbooks');
+    if (!state.user || token !== state.token) return;
     state.books = data.textbooks || [];
+    state.booksLoaded = true;
+    if (state.activeTab === 'content') await renderContentSelection(true);
+  }
+
+  let applyChapterFilter;
+  let draftRequest = 0;
+
+  async function renderContentSelection(reload = false) {
     renderSubjectTabs();
     const visibleBooks = getFilteredBooks();
-    if ((!state.selectedId || !visibleBooks.some((b) => b.id === state.selectedId)) && visibleBooks.length > 0) {
-      state.selectedId = visibleBooks[0].id;
+    const book = visibleBooks.find((item) => item.id === state.contentRoute.book) || visibleBooks[0];
+    if (!book) {
+      state.selectedId = '';
+      state.draft = null;
+      renderBookList();
+      $('editorPane').innerHTML = '<p style="color:var(--text-secondary);">当前学科下暂无教材，可点击「新建教材」添加。</p>';
+      return;
+    }
+    if (state.selectedId !== book.id) {
+      state.selectedId = book.id;
+      state.draft = null;
+      $('editorPane').innerHTML = '<p style="color:var(--text-secondary);">正在读取教材…</p>';
     }
     renderBookList();
-    if (visibleBooks.length > 0 && state.selectedId) {
-      await loadDraft(state.selectedId);
-    } else {
-      $('editorPane').innerHTML = '<p style="color:var(--text-secondary);">当前学科下暂无教材，可点击「新建教材」添加。</p>';
-    }
+    if (reload || !state.draft) await loadDraft(book.id);
+    else applyChapterFilter();
   }
 
   async function loadDraft(id) {
-    state.selectedId = id;
-    renderBookList();
-    state.draft = await apiFetch(`/api/v1/admin/content/textbooks/${encodeURIComponent(id)}`);
+    if (state.activeTab !== 'content' || state.selectedId !== id) return;
+    const request = ++draftRequest;
+    const draft = await apiFetch(`/api/v1/admin/content/textbooks/${encodeURIComponent(id)}`);
+    if (request !== draftRequest || state.activeTab !== 'content' || state.selectedId !== id) return;
+    state.draft = draft;
     renderDraft();
   }
 
@@ -370,7 +430,10 @@
       `;
     }).join('');
     list.querySelectorAll('[data-book-id]').forEach((el) => {
-      el.addEventListener('click', () => loadDraft(el.dataset.bookId));
+      el.addEventListener('click', () => {
+        if (state.selectedId === el.dataset.bookId) return;
+        navigateAdmin('content', { ...state.contentRoute, book: el.dataset.bookId, chapter: '' });
+      });
     });
   }
 
@@ -519,9 +582,16 @@
         `;
       }).join('');
     }
-    renderCardRows();
+    applyChapterFilter = () => {
+      const chapter = state.contentRoute.book === tb.id ? state.contentRoute.chapter : '';
+      $('filterNodeSelect').value = nodes.some((node) => node.id === chapter) ? chapter : '';
+      renderCardRows();
+    };
+    applyChapterFilter();
 
-    $('filterNodeSelect').addEventListener('change', renderCardRows);
+    $('filterNodeSelect').addEventListener('change', (e) => {
+      navigateAdmin('content', { ...state.contentRoute, book: tb.id, chapter: e.target.value });
+    });
     $('filterCardSearch').addEventListener('input', renderCardRows);
     $('toggleEditToolsBtn').addEventListener('click', () => $('editToolsPanel').classList.toggle('hidden'));
 
@@ -967,8 +1037,11 @@
   }
 
   document.querySelectorAll('.admin-tab').forEach((btn) => {
-    btn.addEventListener('click', () => switchAdminTab(btn.dataset.tab));
+    btn.addEventListener('click', () => {
+      if (state.activeTab !== btn.dataset.tab) navigateAdmin(btn.dataset.tab);
+    });
   });
+  window.addEventListener('popstate', restoreAdminRoute);
 
   async function enterAdmin(token, user) {
     state.token = token;
@@ -977,7 +1050,7 @@
     $('userLabel').textContent = `${user.email || user.phone}（家长）`;
     $('loginView').classList.add('hidden');
     $('userBar').classList.remove('hidden');
-    await switchAdminTab('content');
+    await restoreAdminRoute();
   }
 
   $('loginForm').addEventListener('submit', async (e) => {
@@ -1003,12 +1076,14 @@
     clearStoredSession();
     state.token = '';
     state.user = null;
-    $('tabContent').classList.add('hidden');
-    $('tabFeedback').classList.add('hidden');
-    $('tabRewards').classList.add('hidden');
-    $('tabReport').classList.add('hidden');
-    $('tabUsers').classList.add('hidden');
-    $('tabAI').classList.add('hidden');
+    state.activeTab = '';
+    state.contentRoute = { subject: 'all', book: '', chapter: '' };
+    state.books = [];
+    state.booksLoaded = false;
+    state.selectedId = '';
+    state.draft = null;
+    draftRequest++;
+    for (const id of Object.values(ADMIN_TABS)) $(id).classList.add('hidden');
     $('userBar').classList.add('hidden');
     $('loginView').classList.remove('hidden');
     $('password').value = '';
@@ -1020,7 +1095,7 @@
       try {
         const res = await apiFetch('/api/v1/admin/content/seed-demo', { method: 'POST' });
         showFlash(`示例教材已初始化并发布（${res.seeded.length} 本）`);
-        await switchAdminTab('content');
+        await loadBooks();
       } catch (err) {
         showFlash(err.message, true);
       }
@@ -1044,8 +1119,12 @@
       $('createBookForm').classList.add('hidden');
       $('bookTitle').value = '';
       showFlash('已创建教材草稿');
-      state.selectedId = res.id;
       await loadBooks();
+      if (state.activeTab === 'content') {
+        const book = state.books.find((item) => item.id === res.id);
+        const subject = book && state.contentRoute.subject !== 'all' ? book.subjectId : 'all';
+        await navigateAdmin('content', { subject, book: res.id });
+      }
     } catch (err) {
       showFlash(err.message, true);
     }
