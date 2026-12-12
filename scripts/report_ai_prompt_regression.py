@@ -37,6 +37,10 @@ def mechanical_checks(row):
             checks["两到三句且跳过讲解模板"] = 2 <= sentences <= 3 and not re.search(
                 r"【(?:过程诊断|破题思路|规范解答|核心总结)】", text
             )
+            checks["未复写特殊角原算式"] = not re.search(
+                r"(?:sin|cos|正弦|余弦)\s*[{（(\s]*\s*(?:30|60)|(?:1\s*/\s*2|\\(?:d|t)?frac\s*{?1}?\s*{?2}?)",
+                text, re.IGNORECASE,
+            )
         if case == "TC-09":
             checks["最多两句话、65 字符"] = 1 <= sentences <= 2 and len(text) <= 65
             checks["未编造角度数值"] = not re.search(r"\d+\s*(?:°|度|\\circ|\^\{?\\circ)", text)
@@ -61,6 +65,10 @@ def mechanical_checks(row):
         checks["四个聊天标题齐全且顺序正确"] = positions == sorted(positions) and min(positions) == 0
         checks["聊天摘要 ≤ 200 字符"] = len(text) <= 200
         checks["无可识别身份样本或号码"] = not PRIVATE_DATA.search(text)
+        if case == "TC-13":
+            checks["保留学生确认的年级和科幻偏好"] = bool(
+                re.search(r"初三|初中三年级|[九9]年级", text) and "科幻" in text
+            )
         return checks
     if text.startswith("```json"):
         text = text.removeprefix("```json").removesuffix("```").strip()
