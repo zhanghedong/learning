@@ -55,6 +55,14 @@ func run() error {
 	config := api.Config{
 		CodeSecret:     os.Getenv("REVIEW_CODE_SECRET"),
 		AIWorkerSecret: os.Getenv("AI_WORKER_SECRET"),
+		AIDirect: api.AIDirectConfig{
+			OpenRouterKey:   os.Getenv("OPENROUTER_API_KEY"),
+			OpenRouterModel: os.Getenv("OPENROUTER_CHAT_MODEL"),
+			KuaipaoURL:      os.Getenv("KUAIPAO_RESPONSES_URL"),
+			KuaipaoKey:      os.Getenv("KUAIPAO_API_KEY"),
+			KuaipaoModel:    os.Getenv("KUAIPAO_TUTOR_MODEL"),
+			KuaipaoImages:   os.Getenv("KUAIPAO_SUPPORTS_IMAGES") == "1",
+		},
 	}
 	if os.Getenv("OSS_BUCKET") != "" {
 		config.OSS = &api.OSSConfig{

@@ -8,14 +8,15 @@ type HistoryItem struct {
 
 // Inbound from Go Server
 type ServerFrame struct {
-	Type         string        `json:"type"`
-	TaskID       string        `json:"task_id"`
-	SessionID    string        `json:"session_id,omitempty"`
-	Mode         string        `json:"mode,omitempty"`
-	Engine       string        `json:"engine,omitempty"`
-	SystemPrompt string        `json:"system_prompt,omitempty"`
-	History      []HistoryItem `json:"history,omitempty"`
-	Current      *HistoryItem  `json:"current,omitempty"`
+	Type            string        `json:"type"`
+	TaskID          string        `json:"task_id"`
+	SessionID       string        `json:"session_id,omitempty"`
+	Mode            string        `json:"mode,omitempty"`
+	Engine          string        `json:"engine,omitempty"`
+	SystemPrompt    string        `json:"system_prompt,omitempty"`
+	History         []HistoryItem `json:"history,omitempty"`
+	Current         *HistoryItem  `json:"current,omitempty"`
+	PreferResponses bool          `json:"prefer_responses,omitempty"`
 }
 
 // Outbound to Go Server

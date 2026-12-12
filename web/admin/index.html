@@ -19,6 +19,7 @@
       <button class="btn btn-soft admin-tab" data-tab="rewards" type="button">积分与奖励</button>
       <button class="btn btn-soft admin-tab" data-tab="report" type="button">学情周报</button>
       <button class="btn btn-soft admin-tab" data-tab="users" type="button">账号管理</button>
+      <button class="btn btn-soft admin-tab" data-tab="ai" type="button">AI 服务</button>
       <span id="userLabel" style="font-size:13px;color:var(--text-secondary);margin-left:6px;"></span>
       <button class="btn btn-soft" id="logoutBtn" type="button">退出</button>
     </div>
@@ -203,8 +204,38 @@
         </div>
       </div>
     </section>
+    <section id="tabAI" class="hidden">
+      <div class="card">
+        <h2>AI 服务线路</h2>
+        <p id="aiRoutingStatus" role="status"></p>
+        <form id="aiRoutingForm">
+          <fieldset id="aiRoutingFields" disabled style="border:0;padding:0;margin:0;">
+            <div class="grid-2">
+              <div class="field">
+                <label for="aiTutorRoute">答题</label>
+                <select id="aiTutorRoute" aria-describedby="aiTutorRouteHint" required>
+                  <option value="mac_mini">仅 Mac mini</option>
+                  <option value="server_first">服务器优先，失败回退 Mac mini</option>
+                </select>
+                <small id="aiTutorRouteHint"></small>
+              </div>
+              <div class="field">
+                <label for="aiChatRoute">自由聊天</label>
+                <select id="aiChatRoute" aria-describedby="aiChatRouteHint" required>
+                  <option value="mac_mini">仅 Mac mini</option>
+                  <option value="server_first">服务器优先，失败回退 Mac mini</option>
+                </select>
+                <small id="aiChatRouteHint"></small>
+              </div>
+            </div>
+            <button class="btn btn-primary" type="submit">保存线路</button>
+            <small style="margin-left:8px;">保存后对新的提问生效</small>
+          </fieldset>
+        </form>
+      </div>
+    </section>
   </main>
 
-  <script src="./app.js?v=10"></script>
+  <script src="./app.js?v=11"></script>
 </body>
 </html>

@@ -15,6 +15,8 @@ import (
 )
 
 func (s *Server) aiRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/admin/ai/routing", s.wrap(s.adminGetAIRouting))
+	mux.HandleFunc("PUT /api/v1/admin/ai/routing", s.wrap(s.adminPutAIRouting))
 	mux.HandleFunc("GET /api/v1/ai/worker/ws", s.aiWorkerWS)
 	mux.HandleFunc("GET /api/v1/ai/ws", s.aiClientWS)
 	mux.HandleFunc("GET /api/v1/ai/status", s.wrap(s.aiStatus))
@@ -327,6 +329,9 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		createdAt: time.Now(),
 	}
 
+	if s.tryDirectAITask(task) {
+		return
+	}
 	if err := s.aiHub.submitTask(task); err != nil {
 		s.persistTaskFailure(context.Background(), task, "WORKER_OFFLINE")
 		return
@@ -404,7 +409,7 @@ func publicAITaskFailure(code string) (string, string) {
 		return code, "答疑老师暂时离线，请稍后再试"
 	case "ENGINE_TIMEOUT":
 		return code, "答疑生成中断，请稍后重试"
-	case "OPENROUTER_HTTP_429", "OPENROUTER_STREAM_429":
+	case "OPENROUTER_HTTP_429", "OPENROUTER_STREAM_429", "DIRECT_UPSTREAM_429", "DIRECT_UPSTREAM_402", "DIRECT_BUSY":
 		return "ENGINE_BUSY", "答疑服务现在比较忙，请稍后重试"
 	default:
 		return "ENGINE_ERROR", "这次解答没有完成，请稍后重试"
@@ -464,12 +469,7 @@ func (s *Server) aiStatus(w http.ResponseWriter, r *http.Request) error {
 	if _, err := s.principal(r); err != nil {
 		return err
 	}
-	workers, queueLen := s.aiHub.statusSnapshot()
-	return send(w, 200, map[string]any{
-		"online":   workers > 0,
-		"workers":  workers,
-		"queueLen": queueLen,
-	})
+	return send(w, 200, s.aiHub.statusSnapshot())
 }
 
 func (s *Server) aiListSessions(w http.ResponseWriter, r *http.Request) error {

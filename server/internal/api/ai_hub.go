@@ -68,38 +68,40 @@ type aiClientInbound struct {
 
 // Outbound frame to App client.
 type aiClientOutbound struct {
-	Type        string         `json:"type"`
-	ClientMsgID string         `json:"client_msg_id,omitempty"`
-	TaskID      string         `json:"task_id,omitempty"`
-	SessionID   string         `json:"session_id,omitempty"`
-	MessageID   string         `json:"message_id,omitempty"`
-	Status      string         `json:"status,omitempty"`
-	Detail      string         `json:"detail,omitempty"`
-	QueuePos    int            `json:"queue_pos,omitempty"`
-	Seq         int            `json:"seq,omitempty"`
-	Delta       string         `json:"delta,omitempty"`
-	Content     string         `json:"content,omitempty"`
-	Kind        string         `json:"kind,omitempty"`
-	URL         string         `json:"url,omitempty"`
-	TTFTMs      int64          `json:"ttft_ms,omitempty"`
-	DurationMs  int64          `json:"duration_ms,omitempty"`
-	Code        string         `json:"code,omitempty"`
-	Message     string         `json:"message,omitempty"`
-	Online      *bool          `json:"online,omitempty"`
-	Workers     int            `json:"workers,omitempty"`
-	Attachments []aiAttachment `json:"attachments,omitempty"`
+	Type         string          `json:"type"`
+	ClientMsgID  string          `json:"client_msg_id,omitempty"`
+	TaskID       string          `json:"task_id,omitempty"`
+	SessionID    string          `json:"session_id,omitempty"`
+	MessageID    string          `json:"message_id,omitempty"`
+	Status       string          `json:"status,omitempty"`
+	Detail       string          `json:"detail,omitempty"`
+	QueuePos     int             `json:"queue_pos,omitempty"`
+	Seq          int             `json:"seq,omitempty"`
+	Delta        string          `json:"delta,omitempty"`
+	Content      string          `json:"content,omitempty"`
+	Kind         string          `json:"kind,omitempty"`
+	URL          string          `json:"url,omitempty"`
+	TTFTMs       int64           `json:"ttft_ms,omitempty"`
+	DurationMs   int64           `json:"duration_ms,omitempty"`
+	Code         string          `json:"code,omitempty"`
+	Message      string          `json:"message,omitempty"`
+	Online       *bool           `json:"online,omitempty"`
+	Workers      int             `json:"workers,omitempty"`
+	Availability *aiAvailability `json:"availability,omitempty"`
+	Attachments  []aiAttachment  `json:"attachments,omitempty"`
 }
 
 // Outbound frame from Go Server to Mac mini Bridge.
 type aiWorkerOutbound struct {
-	Type         string          `json:"type"`
-	TaskID       string          `json:"task_id"`
-	SessionID    string          `json:"session_id,omitempty"`
-	Mode         string          `json:"mode,omitempty"`
-	Engine       string          `json:"engine,omitempty"`
-	SystemPrompt string          `json:"system_prompt,omitempty"`
-	History      []aiHistoryItem `json:"history,omitempty"`
-	Current      *aiHistoryItem  `json:"current,omitempty"`
+	Type            string          `json:"type"`
+	TaskID          string          `json:"task_id"`
+	SessionID       string          `json:"session_id,omitempty"`
+	Mode            string          `json:"mode,omitempty"`
+	Engine          string          `json:"engine,omitempty"`
+	SystemPrompt    string          `json:"system_prompt,omitempty"`
+	History         []aiHistoryItem `json:"history,omitempty"`
+	Current         *aiHistoryItem  `json:"current,omitempty"`
+	PreferResponses bool            `json:"prefer_responses,omitempty"`
 }
 
 // Inbound frame from Mac mini Bridge to Go Server.
@@ -187,37 +189,96 @@ type aiTaskState struct {
 	systemPrompt    string
 	history         []aiHistoryItem
 	current         aiHistoryItem
+	preferResponses bool
 
-	workerID    string
-	engineUsed  string
-	createdAt   time.Time
-	startedAt   time.Time
-	firstDelta  time.Time
-	content     strings.Builder
-	attachments []aiAttachment
-	cancelled   bool
+	worker       *aiWorkerConn
+	workerID     string
+	cancelDirect context.CancelFunc
+	engineUsed   string
+	createdAt    time.Time
+	startedAt    time.Time
+	firstDelta   time.Time
+	content      strings.Builder
+	attachments  []aiAttachment
+	cancelled    bool
 }
 
 type aiHub struct {
-	mu      sync.Mutex
-	clients map[string]map[*aiClientConn]struct{}
-	workers map[*aiWorkerConn]struct{}
-	tasks   map[string]*aiTaskState
-	queue   []*aiTaskState
+	mu           sync.Mutex
+	clients      map[string]map[*aiClientConn]struct{}
+	workers      map[*aiWorkerConn]struct{}
+	tasks        map[string]*aiTaskState
+	queue        []*aiTaskState
+	direct       aiDirectAvailability
+	directWorker aiWorkerConn
 }
 
 func newAIHub() *aiHub {
 	return &aiHub{
-		clients: make(map[string]map[*aiClientConn]struct{}),
-		workers: make(map[*aiWorkerConn]struct{}),
-		tasks:   make(map[string]*aiTaskState),
+		clients:      make(map[string]map[*aiClientConn]struct{}),
+		workers:      make(map[*aiWorkerConn]struct{}),
+		tasks:        make(map[string]*aiTaskState),
+		directWorker: aiWorkerConn{id: "review-api"},
 	}
 }
 
-func (h *aiHub) statusSnapshot() (workers, queueLen int) {
+type aiAvailability struct {
+	Tutor       bool `json:"tutor"`
+	TutorImages bool `json:"tutorImages"`
+	Chat        bool `json:"chat"`
+	ChatImages  bool `json:"chatImages"`
+}
+
+type aiStatusSnapshot struct {
+	Online       bool           `json:"online"`
+	Workers      int            `json:"workers"`
+	QueueLen     int            `json:"queueLen"`
+	Availability aiAvailability `json:"availability"`
+}
+
+func (h *aiHub) availabilityLocked() aiStatusSnapshot {
+	hasWorker := len(h.workers) > 0
+	return aiStatusSnapshot{
+		Online:   hasWorker || h.direct.Tutor || h.direct.Chat,
+		Workers:  len(h.workers),
+		QueueLen: len(h.queue),
+		Availability: aiAvailability{
+			Tutor: hasWorker || h.direct.Tutor, TutorImages: hasWorker || h.direct.TutorImages,
+			Chat: hasWorker || h.direct.Chat, ChatImages: hasWorker,
+		},
+	}
+}
+
+func (h *aiHub) statusSnapshot() aiStatusSnapshot {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return len(h.workers), len(h.queue)
+	return h.availabilityLocked()
+}
+
+func (h *aiHub) setDirectAvailability(direct aiDirectAvailability) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.direct = direct
+	h.broadcastAvailabilityLocked()
+}
+
+func (h *aiHub) directEnabled(task *aiTaskState) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if task.mode == aiModeChat {
+		return h.direct.Chat && len(task.current.Images) == 0
+	}
+	if len(task.current.Images) > 0 {
+		return h.direct.TutorImages
+	}
+	return h.direct.Tutor
+}
+
+func (h *aiHub) availabilityFrameLocked() aiClientOutbound {
+	status := h.availabilityLocked()
+	return aiClientOutbound{
+		Type: "worker.availability", Online: &status.Online, Workers: status.Workers, Availability: &status.Availability,
+	}
 }
 
 func (h *aiHub) addClient(c *aiClientConn) {
@@ -227,13 +288,7 @@ func (h *aiHub) addClient(c *aiClientConn) {
 		h.clients[c.userID] = make(map[*aiClientConn]struct{})
 	}
 	h.clients[c.userID][c] = struct{}{}
-	workers := len(h.workers)
-	online := workers > 0
-	h.sendToClientConn(c, aiClientOutbound{
-		Type:    "worker.availability",
-		Online:  &online,
-		Workers: workers,
-	})
+	h.sendToClientConn(c, h.availabilityFrameLocked())
 }
 
 func (h *aiHub) removeClient(c *aiClientConn) {
@@ -264,10 +319,17 @@ func (h *aiHub) removeWorker(w *aiWorkerConn) []*aiTaskState {
 
 	var orphaned []*aiTaskState
 	for id, t := range h.tasks {
-		if t.workerID == w.id && !t.cancelled {
+		if t.worker == w && !t.cancelled {
 			orphaned = append(orphaned, t)
 			delete(h.tasks, id)
 		}
+	}
+	if len(h.workers) == 0 {
+		for _, task := range h.queue {
+			orphaned = append(orphaned, task)
+			delete(h.tasks, task.taskID)
+		}
+		h.queue = nil
 	}
 	h.broadcastAvailabilityLocked()
 	h.scheduleLocked()
@@ -275,13 +337,7 @@ func (h *aiHub) removeWorker(w *aiWorkerConn) []*aiTaskState {
 }
 
 func (h *aiHub) broadcastAvailabilityLocked() {
-	workers := len(h.workers)
-	online := workers > 0
-	payload, err := json.Marshal(aiClientOutbound{
-		Type:    "worker.availability",
-		Online:  &online,
-		Workers: workers,
-	})
+	payload, err := json.Marshal(h.availabilityFrameLocked())
 	if err != nil {
 		return
 	}
@@ -364,14 +420,15 @@ func (h *aiHub) scheduleLocked() {
 			continue
 		}
 		frame := aiWorkerOutbound{
-			Type:         "task.dispatch",
-			TaskID:       task.taskID,
-			SessionID:    task.sessionID,
-			Mode:         task.mode,
-			Engine:       task.requestedEngine,
-			SystemPrompt: task.systemPrompt,
-			History:      task.history,
-			Current:      &task.current,
+			Type:            "task.dispatch",
+			TaskID:          task.taskID,
+			SessionID:       task.sessionID,
+			Mode:            task.mode,
+			Engine:          task.requestedEngine,
+			SystemPrompt:    task.systemPrompt,
+			History:         task.history,
+			Current:         &task.current,
+			PreferResponses: task.preferResponses,
 		}
 		payload, err := json.Marshal(frame)
 		if err != nil || !w.enqueue(payload) {
@@ -379,6 +436,7 @@ func (h *aiHub) scheduleLocked() {
 			continue
 		}
 		w.inFlight++
+		task.worker = w
 		task.workerID = w.id
 		task.startedAt = time.Now()
 		h.sendToUserLocked(task.userID, aiClientOutbound{
@@ -415,7 +473,7 @@ func (h *aiHub) cancelTask(userID, taskID string) (*aiTaskState, bool) {
 	task.cancelled = true
 
 	// If still queued, remove from queue immediately.
-	if task.workerID == "" {
+	if task.worker == nil {
 		filtered := make([]*aiTaskState, 0, len(h.queue))
 		for _, q := range h.queue {
 			if q.taskID != taskID {
@@ -434,16 +492,15 @@ func (h *aiHub) cancelTask(userID, taskID string) (*aiTaskState, bool) {
 		return task, true
 	}
 
-	// If running on a worker, send cancel signal and free slot.
-	for w := range h.workers {
-		if w.id == task.workerID {
-			if payload, err := json.Marshal(aiWorkerOutbound{Type: "task.cancel", TaskID: taskID}); err == nil {
-				w.enqueue(payload)
-			}
-			if w.inFlight > 0 {
-				w.inFlight--
-			}
-			break
+	if task.cancelDirect != nil {
+		task.cancelDirect()
+	} else {
+		w := task.worker
+		if payload, err := json.Marshal(aiWorkerOutbound{Type: "task.cancel", TaskID: taskID}); err == nil {
+			w.enqueue(payload)
+		}
+		if w.inFlight > 0 {
+			w.inFlight--
 		}
 	}
 	delete(h.tasks, taskID)
@@ -462,7 +519,7 @@ func (h *aiHub) handleWorkerStatus(w *aiWorkerConn, msg aiWorkerInbound) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	task, ok := h.tasks[msg.TaskID]
-	if !ok || task.cancelled || task.workerID != w.id {
+	if !ok || task.cancelled || task.worker != w {
 		return
 	}
 	if msg.EngineUsed != "" {
@@ -495,10 +552,10 @@ func (h *aiHub) handleWorkerDelta(w *aiWorkerConn, msg aiWorkerInbound) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	task, ok := h.tasks[msg.TaskID]
-	if !ok || task.cancelled || task.workerID != w.id {
+	if !ok || task.cancelled || task.worker != w || msg.Delta == "" {
 		return
 	}
-	if task.firstDelta.IsZero() && msg.Delta != "" {
+	if task.firstDelta.IsZero() {
 		task.firstDelta = time.Now()
 	}
 	if msg.EngineUsed != "" {
@@ -518,7 +575,7 @@ func (h *aiHub) handleWorkerAttachment(w *aiWorkerConn, msg aiWorkerInbound) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	task, ok := h.tasks[msg.TaskID]
-	if !ok || task.cancelled || task.workerID != w.id {
+	if !ok || task.cancelled || task.worker != w {
 		return
 	}
 	att := aiAttachment{Kind: msg.Kind, URL: msg.URL}
@@ -539,26 +596,30 @@ func (h *aiHub) finishWorkerTask(w *aiWorkerConn, taskID, engineUsed string) (*a
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	task, ok := h.tasks[taskID]
-	if !ok || task.workerID != w.id {
+	if !ok || task.worker != w {
 		return nil, 0, 0
 	}
-	delete(h.tasks, taskID)
 	if w.inFlight > 0 {
 		w.inFlight--
 	}
 	if engineUsed != "" {
 		task.engineUsed = engineUsed
 	}
-	var ttftMs int64
+	ttftMs, durationMs := h.finishTaskLocked(task)
+	h.scheduleLocked()
+	return task, ttftMs, durationMs
+}
+
+func (h *aiHub) finishTaskLocked(task *aiTaskState) (ttftMs, durationMs int64) {
+	delete(h.tasks, task.taskID)
+	task.cancelDirect = nil
 	if !task.firstDelta.IsZero() && !task.startedAt.IsZero() {
 		ttftMs = task.firstDelta.Sub(task.startedAt).Milliseconds()
 	}
-	var durationMs int64
 	if !task.startedAt.IsZero() {
 		durationMs = time.Since(task.startedAt).Milliseconds()
 	}
-	h.scheduleLocked()
-	return task, ttftMs, durationMs
+	return ttftMs, durationMs
 }
 
 func writeLoopWS(ctx context.Context, conn *websocket.Conn, send <-chan []byte, closed <-chan struct{}) {

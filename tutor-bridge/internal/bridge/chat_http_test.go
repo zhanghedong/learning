@@ -36,6 +36,21 @@ func TestWorkerRoutesOnlyFreeChatToOpenRouter(t *testing.T) {
 			t.Errorf("mode %s, requested %s: got %q, want %q", group.mode, group.requested, got, group.want)
 		}
 	}
+
+	worker, err := NewWorker(WorkerConfig{
+		ServerWSURL: "ws://test.invalid", Secret: "test", WorkRoot: t.TempDir(), Runners: []EngineRunner{magpie},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, frame := range []ServerFrame{
+		{Mode: "chat", Current: &HistoryItem{Images: []string{"https://oss.example.com/question.png"}}},
+		{Mode: "chat", PreferResponses: true},
+	} {
+		if got := worker.runnerForTask(frame).Name(); got != "magpie" {
+			t.Errorf("chat with images or a direct failure should use Responses, got %q", got)
+		}
+	}
 }
 
 func TestMagpieChatStream(t *testing.T) {
