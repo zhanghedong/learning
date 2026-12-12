@@ -98,10 +98,12 @@ const MODE_STORAGE_KEY = 'review.tutor.mode.v1';
 const sessionMemoryCache: {
   userId: string;
   sessionId: string;
+  mode: TutorMode | null;
   messages: TutorMessageItem[];
 } = {
   userId: '',
   sessionId: '',
+  mode: null,
   messages: [],
 };
 
@@ -249,7 +251,11 @@ export function AiTutorTab({
 
   // Restore active session from memory cache if same user in current App run.
   const sameCachedUser = Boolean(userId && sessionMemoryCache.userId === userId);
-  const [mode, setMode] = useState<TutorMode>('socratic');
+  const [draftMode, setDraftMode] = useState<TutorMode | null>(null);
+  const [sessionMode, setSessionMode] = useState<TutorMode | null>(
+    () => (sameCachedUser ? sessionMemoryCache.mode : null),
+  );
+  const mode = sessionMode ?? draftMode ?? 'socratic';
   const [sessionId, setSessionId] = useState<string>(() =>
     sameCachedUser ? sessionMemoryCache.sessionId : '',
   );
@@ -321,6 +327,7 @@ export function AiTutorTab({
   messagesCountRef.current = messages.length;
   const streamingMsgIdRef = useRef<string>('');
   const clientMsgIdRef = useRef('');
+  const pendingModeRef = useRef<TutorMode | null>(null);
   const taskIdRef = useRef('');
   const lastDeltaSeqRef = useRef<number>(0);
   const loadSeqRef = useRef<number>(0);
@@ -439,7 +446,7 @@ export function AiTutorTab({
     const p = modeAnim.get();
     return {
       opacity: p,
-      transform: [{ translateY: -keyboardLift.get() + (1 - p) * 10 }, { scale: 0.94 + 0.06 * p }],
+      transform: [{ translateY: -(1 - p) * 8 }, { scale: 0.94 + 0.06 * p }],
     };
   });
 
@@ -489,7 +496,7 @@ export function AiTutorTab({
     void SecureStore.getItemAsync(MODE_STORAGE_KEY)
       .then((saved) => {
         if (saved === 'socratic' || saved === 'explain' || saved === 'chat') {
-          setMode(saved);
+          setDraftMode((current) => current ?? saved);
         }
       })
       .catch(() => {});
@@ -499,15 +506,21 @@ export function AiTutorTab({
   useEffect(() => {
     if (!userId) return;
     if (sessionMemoryCache.userId && sessionMemoryCache.userId !== userId) {
+      sessionMemoryCache.userId = userId;
       sessionMemoryCache.sessionId = '';
+      sessionMemoryCache.mode = null;
       sessionMemoryCache.messages = [];
+      sessionIdRef.current = '';
       setSessionId('');
+      setSessionMode(null);
       setMessages([]);
+      return;
     }
     sessionMemoryCache.userId = userId;
     sessionMemoryCache.sessionId = sessionId;
+    sessionMemoryCache.mode = sessionMode;
     sessionMemoryCache.messages = messages;
-  }, [userId, sessionId, messages]);
+  }, [userId, sessionId, sessionMode, messages]);
 
   const finishKeyboardHideScroll = useCallback((settledOffset?: number) => {
     kbScrollActiveRef.current = false;
@@ -555,6 +568,7 @@ export function AiTutorTab({
     clearSendAckTimer();
     streamingMsgIdRef.current = '';
     clientMsgIdRef.current = '';
+    pendingModeRef.current = null;
     taskIdRef.current = '';
     lastDeltaSeqRef.current = 0;
     setActiveTaskId('');
@@ -739,7 +753,7 @@ export function AiTutorTab({
   const loadSession = useCallback(
     async (id: string) => {
       if (!token) return;
-      if (id === sessionIdRef.current) {
+      if (id === sessionIdRef.current || streamingMsgIdRef.current) {
         closeDrawer();
         return;
       }
@@ -758,23 +772,21 @@ export function AiTutorTab({
       );
       try {
         // Never swap content before the fade-out has finished, otherwise the old/new list flashes.
-        const [list] = await Promise.all([
+        const [{ messages: list, mode: storedMode }] = await Promise.all([
           fetchTutorMessages(base, token, id),
           new Promise<void>((resolve) => setTimeout(resolve, 170)),
         ]);
         if (loadSeqRef.current !== seq) return;
         const matched =
           sessions.find((s) => s.id === id) ?? searchResults?.find((s) => s.id === id);
-        if (matched && (matched.mode === 'socratic' || matched.mode === 'explain' || matched.mode === 'chat')) {
-          setMode(matched.mode);
-          void SecureStore.setItemAsync(MODE_STORAGE_KEY, matched.mode).catch(() => {});
-        }
         if (streamingMsgIdRef.current) {
           listTransition.set(1);
           return;
         }
         sessionIdRef.current = id;
         setSessionId(id);
+        setSessionMode(storedMode ?? matched?.mode ?? list[list.length - 1]?.mode ?? 'socratic');
+        setModeMenuOpen(false);
         setMessages(list);
         setErrorBanner('');
         setStatusBanner('');
@@ -810,6 +822,7 @@ export function AiTutorTab({
   );
 
   const startNewChat = useCallback(() => {
+    if (!sessionIdRef.current && streamingMsgIdRef.current) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const seq = ++loadSeqRef.current;
     if (fadeTimerRef.current) {
@@ -819,8 +832,10 @@ export function AiTutorTab({
     listTransition.set(0);
     sessionIdRef.current = '';
     setSessionId('');
+    setSessionMode(null);
     setMessages([]);
     sessionMemoryCache.sessionId = '';
+    sessionMemoryCache.mode = null;
     sessionMemoryCache.messages = [];
     clearPendingStream();
     setComposerNotice('');
@@ -842,8 +857,9 @@ export function AiTutorTab({
   }, [clearPendingStream, closeDrawer, listTransition, resumeScrollFollow]);
 
   const selectMode = useCallback((nextMode: TutorMode) => {
+    if (sessionIdRef.current || streamingMsgIdRef.current) return;
     void Haptics.selectionAsync().catch(() => {});
-    setMode(nextMode);
+    setDraftMode(nextMode);
     setModeMenuOpen(false);
     void SecureStore.setItemAsync(MODE_STORAGE_KEY, nextMode).catch(() => {});
   }, []);
@@ -896,6 +912,7 @@ export function AiTutorTab({
         if (frame.session_id && frame.task_id && !sessionIdRef.current) {
           sessionIdRef.current = frame.session_id;
           setSessionId(frame.session_id);
+          setSessionMode(pendingModeRef.current);
         }
         if (frame.task_id && !taskIdRef.current) {
           taskIdRef.current = frame.task_id;
@@ -1152,6 +1169,7 @@ export function AiTutorTab({
       const assistantPlaceholderId = makeId('a');
       streamingMsgIdRef.current = assistantPlaceholderId;
       clientMsgIdRef.current = clientMsgId;
+      pendingModeRef.current = mode;
       lastDeltaSeqRef.current = 0;
 
       const now = Math.floor(Date.now() / 1000);
@@ -1199,7 +1217,7 @@ export function AiTutorTab({
           JSON.stringify({
             type: 'chat.send',
             client_msg_id: clientMsgId,
-            session_id: sessionId || undefined,
+            session_id: sessionIdRef.current || undefined,
             mode,
             text,
             images: uploadedUrls,
@@ -1225,7 +1243,6 @@ export function AiTutorTab({
       inputText,
       pendingImages,
       mode,
-      sessionId,
       resumeScrollFollow,
       scrollToBottom,
       clearSendAckTimer,
@@ -1415,7 +1432,7 @@ export function AiTutorTab({
         return;
       }
       void fetchTutorMessages(base, token, item.id)
-        .then((list) => {
+        .then(({ messages: list }) => {
           if (contextPreviewSeqRef.current === seq) setContextPreviewMessages(list);
         })
         .catch(() => {
@@ -1571,6 +1588,7 @@ export function AiTutorTab({
   }
 
   const isBusy = Boolean(activeTaskId) || Boolean(streamingMsgIdRef.current);
+  const modeLocked = Boolean(sessionId) || isBusy;
   const imageUploadFailed = pendingImages.some((img) => img.error);
   const canSend = !imageUploadFailed && Boolean(inputText.trim() || pendingImages.some((p) => p.viewUrl));
   const composerExpanded =
@@ -1840,9 +1858,43 @@ export function AiTutorTab({
             <FlatIcon name="menu" size={19} color={theme.textPrimary} />
           </TactilePressable>
 
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={sessionId ? `会话模式，${getModeTitle(mode)}，已锁定` : `会话模式，${getModeTitle(mode)}`}
+            accessibilityHint={sessionId ? '新建会话后可以选择其他模式' : undefined}
+            accessibilityState={{ disabled: modeLocked, expanded: modeMenuOpen }}
+            disabled={modeLocked}
+            onPress={() => {
+              if (sessionIdRef.current || streamingMsgIdRef.current) return;
+              void Haptics.selectionAsync().catch(() => {});
+              setPlusMenuOpen(false);
+              setModeMenuOpen((open) => !open);
+            }}
+            style={({ pressed }) => [
+              styles.headerModeBtn,
+              {
+                backgroundColor: pressed || modeMenuOpen ? theme.bgSubtle : theme.bgSurface,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <Text style={[styles.headerModeText, { color: theme.textSecondary }]}>
+              {getModeTitle(mode)}
+            </Text>
+            {sessionId ? (
+              <FlatIcon name="lock" size={13} color={theme.textSecondary} />
+            ) : !modeLocked ? (
+              <View style={styles.modeChevron}>
+                <FlatIcon name="chevronRight" size={13} color={theme.textMuted} />
+              </View>
+            ) : null}
+          </Pressable>
+
           {messages.length > 0 ? (
             <TactilePressable
               onPress={startNewChat}
+              accessibilityLabel="新建会话"
+              disabled={!sessionId && isBusy}
               style={[
                 styles.circleBtn,
                 { backgroundColor: theme.bgSurface, borderColor: theme.border },
@@ -2039,24 +2091,6 @@ export function AiTutorTab({
                     color={isBusy ? theme.textMuted : theme.textPrimary}
                   />
                 </Pressable>
-
-                {/* ChatGPT-style Mode Picker trigger */}
-                <Pressable
-                  onPress={() => {
-                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    setPlusMenuOpen(false);
-                    setModeMenuOpen((v) => !v);
-                  }}
-                  style={({ pressed }) => [
-                    styles.inlineModeBtn,
-                    { backgroundColor: pressed || modeMenuOpen ? theme.bgSubtle : 'transparent' },
-                  ]}
-                  hitSlop={6}
-                >
-                  <Text style={[styles.inlineModePrimary, { color: theme.textSecondary }]}>
-                    {getModeTitle(mode)}
-                  </Text>
-                </Pressable>
               </View>
 
               {isBusy ? (
@@ -2138,13 +2172,15 @@ export function AiTutorTab({
 
       {/* ChatGPT-style Floating Mode Picker Popover — UI-thread spring, zero layout shift */}
       <Animated.View
-        pointerEvents={modeMenuOpen ? 'auto' : 'none'}
+        pointerEvents={modeMenuOpen && !modeLocked ? 'auto' : 'none'}
+        accessibilityElementsHidden={!modeMenuOpen || modeLocked}
+        importantForAccessibility={modeMenuOpen && !modeLocked ? 'auto' : 'no-hide-descendants'}
         style={[
           styles.modePopover,
           modePopoverAnimStyle,
           {
-            left: isPhone ? 52 : 62,
-            bottom: bottomDockReserve + 108,
+            left: (screenWidth - 248) / 2,
+            top: insets.top + 56,
             backgroundColor: theme.bgSurface,
             borderColor: theme.border,
           },
@@ -3012,17 +3048,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  inlineModeBtn: {
+  headerModeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 5,
+    minHeight: 42,
+    paddingHorizontal: 14,
     borderRadius: radii.pill,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  inlineModePrimary: {
+  headerModeText: {
     fontSize: 13.5,
     fontWeight: '500',
+  },
+  modeChevron: {
+    transform: [{ rotate: '90deg' }],
   },
   sendBtn: {
     width: 36,

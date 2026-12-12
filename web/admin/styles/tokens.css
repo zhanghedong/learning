@@ -98,6 +98,15 @@ body {
   align-items: start;
 }
 
+.ai-prompt-card { margin-top: 16px; }
+.ai-prompt-editors {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ai-prompt-editors textarea {
+  line-height: 1.55;
+  resize: vertical;
+}
+
 .content-grid {
   display: grid;
   grid-template-columns: 128px 300px 1fr;

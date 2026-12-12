@@ -20,6 +20,8 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/ai/model-routing", s.wrap(s.adminGetAIModelRouting))
 	mux.HandleFunc("PUT /api/v1/admin/ai/model-routing", s.wrap(s.adminPutAIModelRouting))
 	mux.HandleFunc("POST /api/v1/admin/ai/model-routing/test", s.wrap(s.adminProbeAIModelRoute))
+	mux.HandleFunc("GET /api/v1/admin/ai/tutor-prompts/{mode}", s.wrap(s.adminGetAITutorPrompt))
+	mux.HandleFunc("PUT /api/v1/admin/ai/tutor-prompts/{mode}", s.wrap(s.adminPutAITutorPrompt))
 	mux.HandleFunc("GET /api/v1/ai/worker/ws", s.aiWorkerWS)
 	mux.HandleFunc("GET /api/v1/ai/ws", s.aiClientWS)
 	mux.HandleFunc("GET /api/v1/ai/status", s.wrap(s.aiStatus))
@@ -216,82 +218,121 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 	now := time.Now().Unix()
 
 	sessionID := strings.TrimSpace(msg.SessionID)
-	if sessionID == "" {
+	newSession := sessionID == ""
+	if newSession {
 		sessionID = "sess_" + randomToken()[:16]
-		title := deriveSessionTitle(text)
-		if _, err := s.db.ExecContext(ctx,
-			`INSERT INTO ai_sessions(id, user_id, title, mode, created_at, updated_at) VALUES(?,?,?,?,?,?)`,
-			sessionID, userID, title, mode, now, now,
-		); err != nil {
-			slog.Error("create ai session failed", "error", err)
+	} else {
+		var storedMode string
+		err := s.db.QueryRowContext(ctx,
+			`SELECT mode FROM ai_sessions WHERE id=? AND user_id=? AND deleted_at=0`,
+			sessionID, userID,
+		).Scan(&storedMode)
+		if err != nil {
+			code, message := "SESSION_NOT_FOUND", "会话不存在或无权访问"
+			if !errors.Is(err, sql.ErrNoRows) {
+				slog.Error("lookup ai session failed", "error", err)
+				code, message = "DB_ERROR", "读取会话失败，请稍后重试"
+			}
 			s.aiHub.sendToClientConn(client, aiClientOutbound{
-				Type:        "task.error",
-				ClientMsgID: msg.ClientMsgID,
-				Code:        "DB_ERROR",
-				Message:     "创建会话失败，请稍后重试",
+				Type: "task.error", ClientMsgID: msg.ClientMsgID, SessionID: sessionID, Code: code, Message: message,
 			})
 			return
 		}
-	} else {
-		var owner string
-		err := s.db.QueryRowContext(ctx, `SELECT user_id FROM ai_sessions WHERE id=? AND deleted_at=0`, sessionID).Scan(&owner)
-		if errors.Is(err, sql.ErrNoRows) || owner != userID {
+		mode = normalizeAIMode(storedMode)
+	}
+
+	var history []aiHistoryItem
+	fixedReply := asksAIModelIdentity(text)
+	var systemPrompt string
+	if !fixedReply {
+		var err error
+		systemPrompt, err = s.aiReplySystemPrompt(ctx, mode)
+		if err != nil {
+			slog.Error("load ai tutor prompt failed", "error", err)
 			s.aiHub.sendToClientConn(client, aiClientOutbound{
-				Type:        "task.error",
-				ClientMsgID: msg.ClientMsgID,
-				SessionID:   sessionID,
-				Code:        "SESSION_NOT_FOUND",
-				Message:     "会话不存在或无权访问",
+				Type: "task.error", ClientMsgID: msg.ClientMsgID, Code: "DB_ERROR", Message: "读取答疑设置失败，请稍后重试",
 			})
 			return
+		}
+	}
+	if !newSession && !fixedReply {
+		var err error
+		history, err = s.loadAISessionHistory(ctx, sessionID, userID, mode)
+		if err != nil {
+			slog.Warn("load ai session memory failed", "error", err)
+			history, err = s.loadRecentHistory(ctx, sessionID, 6)
 		}
 		if err != nil {
-			slog.Error("lookup ai session failed", "error", err)
-			return
+			slog.Warn("load ai history failed", "error", err)
 		}
-		_, _ = s.db.ExecContext(ctx, `UPDATE ai_sessions SET mode=?, updated_at=? WHERE id=?`, mode, now, sessionID)
 	}
 
 	imagesJSON, _ := json.Marshal(images)
 	userMsgID := "msg_" + randomToken()[:16]
 	taskID := "task_" + randomToken()[:16]
-	if asksAIModelIdentity(text) {
-		assistantMsgID := "msg_" + randomToken()[:16]
-		// Insert the whole turn atomically so history cannot show a question without its fixed reply.
-		if _, err := s.db.ExecContext(ctx, `
-			INSERT INTO ai_messages(id, session_id, user_id, role, content, images_json, mode, created_at)
-			VALUES(?,?,?,'user',?,?,?,?), (?,?,?,'assistant',?,'[]',?,?)`,
+	var assistantMsgID string
+	// A new session becomes visible only once its first user message is saved.
+	persistErr := func() error {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if newSession {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO ai_sessions(id, user_id, title, mode, created_at, updated_at) VALUES(?,?,?,?,?,?)`,
+				sessionID, userID, deriveSessionTitle(text), mode, now, now,
+			); err != nil {
+				return err
+			}
+		} else {
+			result, err := tx.ExecContext(ctx,
+				`UPDATE ai_sessions SET updated_at=? WHERE id=? AND user_id=? AND deleted_at=0`,
+				now, sessionID, userID,
+			)
+			if err != nil {
+				return err
+			}
+			if n, err := result.RowsAffected(); err != nil {
+				return err
+			} else if n == 0 {
+				return sql.ErrNoRows
+			}
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO ai_messages(id, session_id, user_id, role, content, images_json, mode, status, created_at)
+			VALUES(?,?,?,'user',?,?,?,'completed',?)`,
 			userMsgID, sessionID, userID, text, string(imagesJSON), mode, now,
-			assistantMsgID, sessionID, userID, aiModelIdentityReply, mode, now,
 		); err != nil {
-			slog.Error("persist ai identity reply failed", "error", err)
-			s.aiHub.sendToClientConn(client, aiClientOutbound{
-				Type: "task.error", ClientMsgID: msg.ClientMsgID, Code: "DB_ERROR", Message: "保存答疑失败，请稍后重试",
-			})
-			return
+			return err
+		}
+		if fixedReply {
+			assistantMsgID = "msg_" + randomToken()[:16]
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO ai_messages(id, session_id, user_id, role, content, images_json, mode, created_at)
+				VALUES(?,?,?,'assistant',?,'[]',?,?)`,
+				assistantMsgID, sessionID, userID, aiModelIdentityReply, mode, now,
+			); err != nil {
+				return err
+			}
+		}
+		return tx.Commit()
+	}()
+	if persistErr != nil {
+		code, message := "DB_ERROR", "保存提问失败，请稍后重试"
+		if errors.Is(persistErr, sql.ErrNoRows) {
+			code, message = "SESSION_NOT_FOUND", "会话不存在或无权访问"
+		} else {
+			slog.Error("persist ai user turn failed", "error", persistErr)
 		}
 		s.aiHub.sendToClientConn(client, aiClientOutbound{
-			Type: "task.done", ClientMsgID: msg.ClientMsgID, TaskID: taskID, SessionID: sessionID, MessageID: assistantMsgID, Content: aiModelIdentityReply,
+			Type: "task.error", ClientMsgID: msg.ClientMsgID, Code: code, Message: message,
 		})
 		return
 	}
-
-	history, err := s.loadRecentHistory(ctx, sessionID, 6)
-	if err != nil {
-		slog.Warn("load ai history failed", "error", err)
-	}
-
-	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO ai_messages(id, session_id, user_id, role, content, images_json, mode, status, created_at) VALUES(?,?,?,?,?,?,?,?,?)`,
-		userMsgID, sessionID, userID, "user", text, string(imagesJSON), mode, "completed", now,
-	); err != nil {
-		slog.Error("insert ai user message failed", "error", err)
+	if fixedReply {
 		s.aiHub.sendToClientConn(client, aiClientOutbound{
-			Type:        "task.error",
-			ClientMsgID: msg.ClientMsgID,
-			SessionID:   sessionID,
-			Code:        "DB_ERROR",
-			Message:     "保存提问失败，请稍后重试",
+			Type: "task.done", ClientMsgID: msg.ClientMsgID, TaskID: taskID, SessionID: sessionID, MessageID: assistantMsgID, Content: aiModelIdentityReply,
 		})
 		return
 	}
@@ -311,7 +352,7 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		clientMsgID:     msg.ClientMsgID,
 		mode:            mode,
 		requestedEngine: aiEngineAuto,
-		systemPrompt:    aiSystemPrompt(mode),
+		systemPrompt:    systemPrompt,
 		history:         history,
 		current: aiHistoryItem{
 			Role:   "user",
@@ -335,11 +376,12 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 	}
 	content := task.content.String()
 
-	if _, err := s.db.ExecContext(ctx,
+	_, messageErr := s.db.ExecContext(ctx,
 		`INSERT INTO ai_messages(id, session_id, user_id, role, content, attachments_json, mode, engine_used, status, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
 		assistantMsgID, task.sessionID, task.userID, "assistant", content, string(attJSON), task.mode, task.engineUsed, "completed", now,
-	); err != nil {
-		slog.Error("persist ai assistant message failed", "error", err)
+	)
+	if messageErr != nil {
+		slog.Error("persist ai assistant message failed", "error", messageErr)
 	}
 	_, _ = s.db.ExecContext(ctx,
 		`UPDATE ai_task_runs SET assistant_message_id=?, engine_used=?, worker_id=?, status='completed', ttft_ms=?, duration_ms=?, finished_at=? WHERE id=?`,
@@ -359,6 +401,9 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 		DurationMs:  durationMs,
 		Attachments: task.attachments,
 	})
+	if messageErr == nil {
+		s.scheduleAISessionSummary(task)
+	}
 }
 
 func (s *Server) persistTaskFailure(ctx context.Context, task *aiTaskState, code string) {
@@ -600,9 +645,9 @@ func (s *Server) aiListMessages(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	sessionID := r.PathValue("id")
-	var owner string
-	err = s.db.QueryRowContext(r.Context(), `SELECT user_id FROM ai_sessions WHERE id=? AND deleted_at=0`, sessionID).Scan(&owner)
-	if errors.Is(err, sql.ErrNoRows) || owner != p.user.ID {
+	var mode string
+	err = s.db.QueryRowContext(r.Context(), `SELECT mode FROM ai_sessions WHERE id=? AND user_id=? AND deleted_at=0`, sessionID, p.user.ID).Scan(&mode)
+	if errors.Is(err, sql.ErrNoRows) {
 		return &apiError{404, "not_found", "会话不存在"}
 	}
 	if err != nil {
@@ -647,7 +692,7 @@ func (s *Server) aiListMessages(w http.ResponseWriter, r *http.Request) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	return send(w, 200, map[string]any{"messages": items})
+	return send(w, 200, map[string]any{"messages": items, "mode": normalizeAIMode(mode)})
 }
 
 func (s *Server) aiDeleteSession(w http.ResponseWriter, r *http.Request) error {

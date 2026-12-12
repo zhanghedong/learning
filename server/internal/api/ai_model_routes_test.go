@@ -13,10 +13,15 @@ import (
 func TestAIModelPlansAcrossPlatforms(t *testing.T) {
 	const endpoint = "https://kuaipao.test/v1/responses"
 	const route = "/api/v1/admin/ai/model-routing"
+	const directPrompt = "直接列出等式的推导过程。"
 	client := &http.Client{Transport: aiTestTransport(func(r *http.Request) (*http.Response, error) {
 		defer r.Body.Close()
 		var data struct {
-			Model string `json:"model"`
+			Model    string `json:"model"`
+			Messages []struct {
+				Role    string `json:"role"`
+				Content any    `json:"content"`
+			} `json:"messages"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
 			t.Error(err)
@@ -26,6 +31,9 @@ func TestAIModelPlansAcrossPlatforms(t *testing.T) {
 		case r.URL.String() == openRouterChatURL && data.Model == "vendor/region-blocked":
 			return aiTestResponse(403, "")
 		case r.URL.String() == openRouterChatURL && data.Model == "vendor/explain":
+			if len(data.Messages) == 0 || data.Messages[0].Role != "system" || data.Messages[0].Content != directPrompt+"\n"+aiSVGGuidance+"\n"+aiTutorContinuityGuidance+"\n"+aiModelIdentityGuidance {
+				t.Errorf("the server fallback did not receive the saved teaching prompt: %+v", data.Messages)
+			}
 			return aiTestResponse(200, "data: {\"choices\":[{\"delta\":{\"content\":\"explain model\"}}]}\n\ndata: [DONE]\n\n")
 		case r.URL.String() == endpoint && data.Model == "chat-backup":
 			return aiTestResponse(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"backup model\"}\n\ndata: {\"type\":\"response.completed\"}\n\n")
@@ -85,22 +93,28 @@ func TestAIModelPlansAcrossPlatforms(t *testing.T) {
 	if done, answer := readDirectAITestResult(t, ctx, ws); done.Type != "task.done" || answer != "backup model" {
 		t.Fatalf("cross-provider fallback failed: %+v %q", done, answer)
 	}
+	f.request("PUT", "/api/v1/admin/ai/tutor-prompts/"+aiModeExplain, parent, map[string]string{"prompt": directPrompt}, http.StatusOK)
 	writeJSONFrame(t, ctx, ws, aiClientInbound{Type: "chat.send", Mode: aiModeExplain, Text: "x + y"})
 	dispatch := readJSONFrame[aiWorkerOutbound](t, ctx, worker)
 	if dispatch.Model != "magpie/text" {
 		t.Fatalf("wrong model for directly explaining: %+v", dispatch)
 	}
+	explainSessionID := dispatch.SessionID
 	writeJSONFrame(t, ctx, worker, aiWorkerInbound{Type: "task.error", TaskID: dispatch.TaskID, Code: "ENGINE_ERROR"})
 	if done, answer := readDirectAITestResult(t, ctx, ws); done.TaskID != dispatch.TaskID || answer != "explain model" {
 		t.Fatalf("worker-to-server fallback changed the task or model: %+v %q", done, answer)
 	}
 	writeJSONFrame(t, ctx, ws, aiClientInbound{Type: "chat.send", Mode: aiModeSocratic, Images: []string{"https://example.org/question.png"}})
 	dispatch = readJSONFrame[aiWorkerOutbound](t, ctx, worker)
-	if dispatch.Model != "magpie/image" || len(dispatch.Current.Images) != 1 {
+	if dispatch.Model != "magpie/image" || dispatch.Current == nil || len(dispatch.Current.Images) != 1 {
 		t.Fatalf("wrong model for image tutoring: %+v", dispatch)
 	}
 	writeJSONFrame(t, ctx, worker, aiWorkerInbound{Type: "task.done", TaskID: dispatch.TaskID})
 	readDirectAITestResult(t, ctx, ws)
+	imageHistory := f.request("GET", "/api/v1/ai/sessions/"+dispatch.SessionID+"/messages", student, nil, http.StatusOK)
+	if imageHistory["mode"] != aiModeSocratic {
+		t.Fatalf("image-only first turn did not establish the session mode: %v", imageHistory)
+	}
 
 	invalid := plans[aiModeSocratic]
 	invalid.Primary.Model = "magpie/text"
@@ -113,11 +127,16 @@ func TestAIModelPlansAcrossPlatforms(t *testing.T) {
 	}
 	plans[aiModeSocratic] = aiModelPlan{Primary: aiModelRoute{Platform: aiRouteMacMini, Model: "magpie/image", Images: true}}
 	f.request("PUT", route, parent, plans, http.StatusOK)
-	writeJSONFrame(t, ctx, ws, aiClientInbound{Type: "chat.send", Mode: aiModeExplain, Text: "same worker"})
+	const customPrompt = "先批改学生的草稿，再解释每一步。"
+	f.request("PUT", "/api/v1/admin/ai/tutor-prompts/"+aiModeExplain, parent, map[string]string{"prompt": customPrompt}, http.StatusOK)
+	writeJSONFrame(t, ctx, ws, aiClientInbound{Type: "chat.send", SessionID: explainSessionID, Mode: aiModeChat, Text: "same worker"})
 	first := readJSONFrame[aiWorkerOutbound](t, ctx, worker)
+	if first.Mode != aiModeExplain || first.Model != "magpie/text" || first.SystemPrompt != customPrompt+"\n"+aiSVGGuidance+"\n"+aiTutorContinuityGuidance+"\n"+aiModelIdentityGuidance {
+		t.Fatalf("follow-up did not use the stored mode and current routing: %+v", first)
+	}
 	writeJSONFrame(t, ctx, worker, aiWorkerInbound{Type: "task.error", TaskID: first.TaskID, Code: "ENGINE_ERROR"})
 	retry := readJSONFrame[aiWorkerOutbound](t, ctx, worker)
-	if retry.TaskID == first.TaskID || retry.Model != "magpie/image" {
+	if retry.TaskID == first.TaskID || retry.Mode != aiModeExplain || retry.Model != "magpie/image" || retry.SystemPrompt != first.SystemPrompt {
 		t.Fatalf("unexpected worker retry: %+v", retry)
 	}
 	writeJSONFrame(t, ctx, worker, aiWorkerInbound{Type: "task.done", TaskID: first.TaskID})
@@ -125,5 +144,14 @@ func TestAIModelPlansAcrossPlatforms(t *testing.T) {
 	writeJSONFrame(t, ctx, worker, aiWorkerInbound{Type: "task.done", TaskID: retry.TaskID})
 	if done, answer := readDirectAITestResult(t, ctx, ws); done.TaskID != first.TaskID || answer != "new attempt" {
 		t.Fatalf("late frames from the first attempt affected the retry: %+v %q", done, answer)
+	}
+	history := f.request("GET", "/api/v1/ai/sessions/"+explainSessionID+"/messages", student, nil, http.StatusOK)
+	if history["mode"] != aiModeExplain {
+		t.Fatalf("follow-up changed the saved session mode: %v", history)
+	}
+	for _, message := range history["messages"].([]any) {
+		if message.(map[string]any)["mode"] != aiModeExplain {
+			t.Fatalf("message did not use the saved session mode: %v", message)
+		}
 	}
 }

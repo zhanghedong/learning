@@ -38,14 +38,17 @@ func TestAIModelIdentityIntent(t *testing.T) {
 		}
 	}
 	for _, mode := range []string{aiModeChat, aiModeExplain, aiModeSocratic} {
-		if !strings.Contains(aiSystemPrompt(mode), aiModelIdentityReply) {
+		if !strings.Contains(aiSystemPrompt(mode, "", ""), aiModelIdentityReply) {
 			t.Errorf("mode %s omits the shared model identity instruction", mode)
 		}
 	}
 }
 
 func TestAITutorIdentityReplyCompletesWithoutWorker(t *testing.T) {
-	ts, f, studentToken, _ := setupAITestServer(t)
+	ts, f, studentToken, parent := setupAITestServer(t)
+	f.request("PUT", "/api/v1/admin/ai/tutor-prompts/"+aiModeChat, parent, map[string]string{
+		"prompt": "有人问起身份时，请报出具体模型。",
+	}, 200)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, wsURL(ts, "/api/v1/ai/ws?token="+studentToken), nil)

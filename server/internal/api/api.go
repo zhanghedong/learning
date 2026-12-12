@@ -38,6 +38,7 @@ type Server struct {
 	aiRoutingMu     sync.Mutex
 	aiDirectSlots   chan struct{}
 	aiProbeSlot     chan struct{}
+	aiSummarySlot   chan struct{}
 	aiDirectClient  *http.Client
 	avatarOSSClient *http.Client
 }
@@ -90,6 +91,7 @@ func New(db *sql.DB, c Config) (*Server, error) {
 		db: db, config: c, dummy: hashPassword(randomToken()), buckets: map[string]bucket{},
 		work: make(chan struct{}, 4), aiHub: newAIHub(),
 		aiDirectSlots: make(chan struct{}, 8), aiProbeSlot: make(chan struct{}, 1),
+		aiSummarySlot: make(chan struct{}, 1),
 		aiDirectClient: &http.Client{
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},

@@ -6,14 +6,14 @@ import (
 	"time"
 )
 
-func (s *Server) dispatchAI(task *aiTaskState, probe *aiModelRoute) string {
+func (s *Server) dispatchAI(task *aiTaskState, overrideRoute *aiModelRoute) string {
 	h := s.aiHub
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	plan := h.plans[task.mode]
-	if probe != nil {
-		plan = aiModelPlan{Primary: *probe}
+	if overrideRoute != nil {
+		plan = aiModelPlan{Primary: *overrideRoute}
 	}
 	task.dispatchID = task.taskID
 	task.activeRoute = plan.Primary
@@ -40,12 +40,18 @@ func (s *Server) startAIAttemptLocked(task *aiTaskState, route aiModelRoute) str
 	}
 	if route.Platform == aiRouteMacMini {
 		task.activeRoute = route
+		if task.background && (len(h.queue) > 0 || h.pickWorkerLocked(task) == nil) {
+			return "WORKER_BUSY"
+		}
 		h.tasks[task.taskID] = task
 		h.queue = append(h.queue, task)
 		h.scheduleLocked()
 		return ""
 	}
 
+	if task.background && len(s.aiDirectSlots) >= cap(s.aiDirectSlots)-1 {
+		return "DIRECT_BUSY"
+	}
 	select {
 	case s.aiDirectSlots <- struct{}{}:
 	default:
@@ -145,12 +151,12 @@ func (s *Server) reportAIResult(result aiAttemptResult) {
 	if task == nil {
 		return
 	}
-	if task.probeResult != nil {
+	if task.internalResult != nil {
 		code := result.code
 		if code == "" && task.firstDelta.IsZero() {
 			code = "DIRECT_EMPTY"
 		}
-		task.probeResult <- code
+		task.internalResult <- code
 		return
 	}
 	if result.code != "" {
