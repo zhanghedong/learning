@@ -12,7 +12,12 @@ interface MathMarkdownViewProps {
   content: string;
   theme: ThemeColors;
   streaming?: boolean;
+  layoutWidth: number;
+  heightCache: MathMarkdownHeightCache;
 }
+
+export type MathMarkdownHeightCache = Map<string, { width: number; height: number }>;
+const MAX_CACHED_HEIGHTS = 160;
 
 const RICH_MARKER_RE = /(\$\$|\\\[|\\\(|(?<!\\)\$[^$\n]+?\$|\*\*|```|^ {0,3}~{3,}|`[^`]+`|^#{1,3}\s|^[-*+]\s|^\d+\.\s|^>\s|^\|.+\||^\s*(?:<\?xml[^\n]*\?>\s*)?<svg(?=[\s>/]|$))/im;
 
@@ -49,10 +54,12 @@ html, body {
   font-size: 15.5px;
   line-height: 1.72;
   word-break: break-word;
-  overflow-x: hidden;
+  overflow: hidden;
   -webkit-text-size-adjust: 100%;
 }
 #root {
+  display: flow-root;
+  width: 100%;
   padding: 2px 0;
 }
 #root > :first-child { margin-top: 0; }
@@ -388,19 +395,52 @@ tbody tr:nth-child(even) td {
   var lastStreaming;
   var lastHtml;
   var foreground;
-  function postHeight() {
-    var root = document.getElementById('root');
-    if (!rendered || !root || !window.ReactNativeWebView) return;
-    var h = Math.ceil(root.getBoundingClientRect().height);
-    if (h > 0) {
-      window.ReactNativeWebView.postMessage('height:' + foreground + ':' + h);
-    }
+  var requestId;
+  var heightFrame;
+  var heightTimer;
+  var candidateHeight;
+  var postedHeight;
+  var root = document.getElementById('root');
+
+  function scheduleHeight() {
+    if (heightFrame !== undefined) return;
+    heightFrame = requestAnimationFrame(measureHeight);
+    // Hidden or offscreen WebViews may not receive animation frames promptly.
+    heightTimer = setTimeout(measureHeight, 80);
   }
 
-  window.__render = function(md, streaming, currentForeground) {
-    var root = document.getElementById('root');
+  function measureHeight() {
+    cancelAnimationFrame(heightFrame);
+    clearTimeout(heightTimer);
+    heightFrame = undefined;
+    if (!rendered || !root || !window.ReactNativeWebView) return;
+    if (!lastStreaming && Array.prototype.some.call(root.querySelectorAll('img'), function(img) {
+      return !img.complete;
+    })) {
+      candidateHeight = undefined;
+      return;
+    }
+    var bounds = root.getBoundingClientRect();
+    var h = Math.ceil(bounds.height);
+    if (h <= 0) return;
+    // A finished reply only takes up space after its contents agree across two frames.
+    if (!lastStreaming && (candidateHeight === undefined || Math.abs(h - candidateHeight) > 1)) {
+      candidateHeight = h;
+      scheduleHeight();
+      return;
+    }
+    if (!lastStreaming) h = Math.max(h, candidateHeight);
+    if (postedHeight !== undefined && Math.abs(h - postedHeight) <= 1) return;
+    postedHeight = h;
+    window.ReactNativeWebView.postMessage('height:' + foreground + ':' + requestId + ':' + h + ':' + bounds.width);
+  }
+
+  window.__render = function(md, streaming, currentForeground, currentRequestId) {
     if (!root) return;
     foreground = currentForeground;
+    requestId = currentRequestId;
+    candidateHeight = undefined;
+    postedHeight = undefined;
     try {
       var needsRestore = !rendered || !root.hasChildNodes();
       if (needsRestore || md !== lastMarkdown || streaming !== lastStreaming) {
@@ -417,16 +457,19 @@ tbody tr:nth-child(even) td {
       rendered = false;
     }
     if (!rendered) {
-      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('render-error:' + foreground);
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('render-error:' + foreground + ':' + requestId);
       return;
     }
-    postHeight();
-    setTimeout(postHeight, 60);
+    scheduleHeight();
   };
 
-  if (typeof ResizeObserver !== 'undefined') {
-    var ro = new ResizeObserver(function() { postHeight(); });
-    ro.observe(document.getElementById('root'));
+  if (root) {
+    root.addEventListener('load', scheduleHeight, true);
+    root.addEventListener('error', scheduleHeight, true);
+    if (typeof ResizeObserver !== 'undefined') {
+      var ro = new ResizeObserver(scheduleHeight);
+      ro.observe(root);
+    }
   }
 })();
 </script>
@@ -434,7 +477,7 @@ tbody tr:nth-child(even) td {
 </html>`;
 }
 
-export function MathMarkdownView({ content, theme, streaming = false }: MathMarkdownViewProps) {
+export function MathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache }: MathMarkdownViewProps) {
   const rich = useMemo(() => needsRichMathRendering(content), [content]);
   if (!rich) return <PlainMarkdownText content={content} theme={theme} />;
   const themeKey = [
@@ -446,7 +489,16 @@ export function MathMarkdownView({ content, theme, streaming = false }: MathMark
     theme.bgSubtle,
     theme.border,
   ].join('|');
-  return <RichMathMarkdownView key={themeKey} content={content} theme={theme} streaming={streaming} />;
+  return (
+    <RichMathMarkdownView
+      key={themeKey}
+      content={content}
+      theme={theme}
+      streaming={streaming}
+      layoutWidth={layoutWidth}
+      heightCache={heightCache}
+    />
+  );
 }
 
 function PlainMarkdownText({ content, theme }: Pick<MathMarkdownViewProps, 'content' | 'theme'>) {
@@ -459,7 +511,7 @@ function PlainMarkdownText({ content, theme }: Pick<MathMarkdownViewProps, 'cont
 
 const RENDER_TIMEOUT_MS = 5000;
 
-function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdownViewProps) {
+function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache }: MathMarkdownViewProps) {
   const [source] = useState(() => ({ html: buildHtmlShell(theme) }));
   const [renderer, setRenderer] = useState(() => ({
     instance: 0,
@@ -470,6 +522,9 @@ function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdow
     height: null as number | null,
   }));
   const { instance, foreground, active, failed, height } = renderer;
+  const cached = streaming ? undefined : heightCache.get(content);
+  const cachedHeight = cached?.width === layoutWidth ? cached.height : null;
+  const reservedHeight = height ?? cachedHeight;
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -498,7 +553,18 @@ function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdow
     });
   }, [instance, foreground]);
 
-  const updateHeight = (nextHeight: number) => {
+  const updateHeight = (measuredHeight: number, measuredWidth: number) => {
+    const nextHeight = reservedHeight !== null && Math.abs(reservedHeight - measuredHeight) <= 1
+      ? reservedHeight
+      : measuredHeight;
+    if (!streaming && layoutWidth > 0 && Math.abs(layoutWidth - measuredWidth) <= 1) {
+      heightCache.delete(content);
+      heightCache.set(content, { width: layoutWidth, height: nextHeight });
+      if (heightCache.size > MAX_CACHED_HEIGHTS) {
+        const oldest = heightCache.keys().next();
+        if (!oldest.done) heightCache.delete(oldest.value);
+      }
+    }
     setRenderer((current) => (
       current.instance === instance && current.foreground === foreground &&
       !current.failed && current.height !== nextHeight
@@ -511,11 +577,13 @@ function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdow
 
   return (
     <View style={styles.richContainer}>
-      {height === null ? (
+      {reservedHeight === null ? (
         <Text style={[styles.plainText, { color: theme.textSecondary }]}>正在排版…</Text>
       ) : null}
       <View
-        style={height === null ? styles.pendingWebView : { height }}
+        style={reservedHeight === null
+          ? styles.pendingWebView
+          : { height: reservedHeight, opacity: height === null ? 0 : 1 }}
         pointerEvents={height === null ? 'none' : 'auto'}
         accessibilityElementsHidden={height === null}
         importantForAccessibility={height === null ? 'no-hide-descendants' : 'auto'}
@@ -527,6 +595,7 @@ function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdow
           streaming={streaming}
           active={active}
           foreground={foreground}
+          layoutWidth={layoutWidth}
           onFailure={recoverWebView}
           onHeight={updateHeight}
         />
@@ -535,24 +604,27 @@ function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdow
   );
 }
 
-function MarkdownWebView({ source, content, streaming, active, foreground, onFailure, onHeight }: {
+function MarkdownWebView({ source, content, streaming, active, foreground, layoutWidth, onFailure, onHeight }: {
   source: { html: string };
   content: string;
   streaming: boolean;
   active: boolean;
   foreground: number;
+  layoutWidth: number;
   onFailure: () => void;
-  onHeight: (height: number) => void;
+  onHeight: (height: number, width: number) => void;
 }) {
   const webViewRef = useRef<WebView>(null);
+  const renderRequest = useRef(0);
   const [loadCount, setLoadCount] = useState(0);
   const [confirmedForeground, setConfirmedForeground] = useState<number | null>(null);
 
   useEffect(() => {
     if (!active || !loadCount) return;
-    const js = `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}); true;`;
+    const requestId = ++renderRequest.current;
+    const js = `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}, ${requestId}); true;`;
     webViewRef.current?.injectJavaScript(js);
-  }, [active, content, streaming, foreground, loadCount]);
+  }, [active, content, streaming, foreground, loadCount, layoutWidth]);
 
   useEffect(() => {
     if (!active || confirmedForeground === foreground) return;
@@ -563,8 +635,8 @@ function MarkdownWebView({ source, content, streaming, active, foreground, onFai
 
   const handleMessage = (event: WebViewMessageEvent) => {
     if (!active) return;
-    const [type, replyForeground, measuredHeight] = event.nativeEvent.data.split(':');
-    if (replyForeground !== String(foreground)) return;
+    const [type, replyForeground, replyRequest, measuredHeight, measuredWidth] = event.nativeEvent.data.split(':');
+    if (replyForeground !== String(foreground) || replyRequest !== String(renderRequest.current)) return;
     if (type === 'render-error') {
       onFailure();
       return;
@@ -572,7 +644,7 @@ function MarkdownWebView({ source, content, streaming, active, foreground, onFai
     const height = Number(measuredHeight);
     if (type === 'height' && Number.isFinite(height) && height > 0) {
       setConfirmedForeground(foreground);
-      onHeight(height + 4);
+      onHeight(height + 4, Number(measuredWidth));
     }
   };
 

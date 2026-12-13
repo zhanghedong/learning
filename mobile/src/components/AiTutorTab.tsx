@@ -66,13 +66,15 @@ import { FlatIcon } from './FlatIcon';
 import { getTabletBottomDockTop } from './FloatingNav';
 import { ImageCropModal, type CropSourceImage } from './ImageCropModal';
 import { TutorImagePreview } from './TutorImagePreview';
-import { MathMarkdownView } from './MathMarkdownView';
+import { MathMarkdownView, type MathMarkdownHeightCache } from './MathMarkdownView';
 import { TactilePressable } from './TactilePressable';
 import { matchesTutorRequest } from './tutorChatFrame';
 import { computeKeyboardHideScrollPlan, tutorBottomTarget, TutorScrollFollow } from './tutorScrollFollow';
 
 // Draft edits should not re-render unchanged history WebViews.
 const TutorReply = React.memo(MathMarkdownView);
+const historyScrollAnchor = { minIndexForVisible: 0 };
+const replyHorizontalPadding = 2;
 
 interface AiTutorTabProps {
   theme: ThemeColors;
@@ -292,6 +294,8 @@ export function AiTutorTab({
   const [renameDraft, setRenameDraft] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+  const [listWidth, setListWidth] = useState(0);
+  const replyHeights = useMemo<MathMarkdownHeightCache>(() => new Map(), [base, userId]);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
 
@@ -1603,6 +1607,8 @@ export function AiTutorTab({
     bottomDockReserve + (closedComposerExpanded ? 114 : 62) + (pendingImages.length > 0 ? 66 : 0)
     + (composerNotice || imageUploadFailed ? 44 : 0);
   const effectiveListPaddingBottom = Math.max(composerOverlayHeight + 28, listPaddingFloor);
+  const listHorizontalPadding = isPhone ? 16 : 28;
+  const replyLayoutWidth = Math.max(0, listWidth - 2 * (listHorizontalPadding + replyHorizontalPadding));
   effectiveListPaddingRef.current = effectiveListPaddingBottom;
   nextClosedPaddingRef.current = closedComposerHeight + 28;
 
@@ -1620,13 +1626,16 @@ export function AiTutorTab({
           style={styles.fullList}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
+          maintainVisibleContentPosition={showScrollToBottom ? historyScrollAnchor : undefined}
           scrollEventThrottle={16}
           onScroll={handleListScroll}
           // Android can cancel a fling on touch without emitting onMomentumScrollEnd.
           onTouchStart={() => scrollFollow.interruptMomentum()}
           onLayout={(e) => {
-            if (listHeightRef.current === e.nativeEvent.layout.height) return;
-            listHeightRef.current = e.nativeEvent.layout.height;
+            const { width, height } = e.nativeEvent.layout;
+            setListWidth(width);
+            if (listHeightRef.current === height) return;
+            listHeightRef.current = height;
             if (messages.length > 0) scrollToBottom();
           }}
           onContentSizeChange={(_w, h) => {
@@ -1651,7 +1660,7 @@ export function AiTutorTab({
           contentContainerStyle={[
             styles.listContent,
             {
-              paddingHorizontal: isPhone ? 16 : 28,
+              paddingHorizontal: listHorizontalPadding,
               paddingTop: insets.top + 62,
               paddingBottom: effectiveListPaddingBottom,
             },
@@ -1707,7 +1716,13 @@ export function AiTutorTab({
               <View style={styles.aiRow}>
                 <View style={styles.aiReplyBlock}>
                   {item.content ? (
-                    <TutorReply content={item.content} theme={theme} streaming={isStreamingThis} />
+                    <TutorReply
+                      content={item.content}
+                      theme={theme}
+                      streaming={isStreamingThis}
+                      layoutWidth={replyLayoutWidth}
+                      heightCache={replyHeights}
+                    />
                   ) : isStreamingThis ? (
                     <TutorThinkingIndicator label={statusBanner || '正在准备解答…'} theme={theme} active={active} />
                   ) : null}
@@ -2782,7 +2797,7 @@ const styles = StyleSheet.create({
   },
   aiReplyBlock: {
     width: '100%',
-    paddingHorizontal: 2,
+    paddingHorizontal: replyHorizontalPadding,
     paddingVertical: 2,
   },
   aiActionRow: {
