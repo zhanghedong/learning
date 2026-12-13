@@ -62,6 +62,21 @@ test('ignores overscroll at the bottom and a drag without movement', () => {
   assert.equal(follow.shouldFollow, false);
 });
 
+test('a predicted iOS fling keeps pending layout from scrolling before momentum starts', () => {
+  const follow = new TutorScrollFollow();
+  follow.beginDrag(position(500));
+  follow.schedule(false, () => assert.fail('must yield to the gesture'));
+  follow.endDrag(position(500, 528), true);
+
+  assert.equal(follow.shouldFollow, false);
+  assert.equal(follow.takePendingLayout(), false);
+
+  follow.beginMomentum();
+  follow.endMomentum(position(510, 528));
+  assert.equal(follow.takePendingLayout(), true);
+  assert.equal(follow.takePendingLayout(), false);
+});
+
 test('a new send or jump to the latest reply resets the pause and ignores events from the old drag', () => {
   const follow = new TutorScrollFollow();
   pauseFollow(follow);

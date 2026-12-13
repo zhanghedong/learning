@@ -34,6 +34,7 @@ export class TutorScrollFollow {
 
   // Only catch up if a layout actually changed while touch scrolling.
   takePendingLayout() {
+    if (this.following && !this.shouldFollow) return false;
     const pending = this.pendingLayout;
     this.pendingLayout = false;
     return pending && this.shouldFollow;
@@ -77,8 +78,13 @@ export class TutorScrollFollow {
     }
   }
 
-  endDrag(position: ScrollPosition) {
+  endDrag(position: ScrollPosition, expectsMomentum = false) {
     if (this.gesture?.phase !== 'drag') return;
+    if (expectsMomentum) {
+      this.scroll(position);
+      this.gesture.phase = 'momentum';
+      return;
+    }
     this.finishMovement(position);
     this.gesture.phase = 'released';
   }

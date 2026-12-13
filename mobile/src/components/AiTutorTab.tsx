@@ -1476,8 +1476,11 @@ export function AiTutorTab({
   }, [scrollFollow]);
 
   const handleListScrollEndDrag = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
-    scrollFollow.endDrag(getTutorScrollPosition(e));
+    const position = getTutorScrollPosition(e);
+    const destination = e.nativeEvent.targetContentOffset?.y;
+    const expectsMomentum = Platform.OS === 'ios' && destination != null && Math.abs(destination - position.offset) > 2;
+    scrollOffsetRef.current = position.offset;
+    scrollFollow.endDrag(position, expectsMomentum);
     setShowScrollToBottom(scrollFollow.paused);
     if (scrollFollow.takePendingLayout()) scrollToBottom();
   }, [scrollFollow, scrollToBottom]);
@@ -1626,6 +1629,10 @@ export function AiTutorTab({
           style={styles.fullList}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
+          // Rich replies each mount a WebView. Limit the iOS pre-render window
+          // so offscreen replies don't compete with the visible ones.
+          windowSize={Platform.OS === 'ios' ? 7 : undefined}
+          maxToRenderPerBatch={Platform.OS === 'ios' ? 5 : undefined}
           maintainVisibleContentPosition={showScrollToBottom ? historyScrollAnchor : undefined}
           scrollEventThrottle={16}
           onScroll={handleListScroll}
