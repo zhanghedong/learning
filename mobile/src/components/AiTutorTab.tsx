@@ -66,10 +66,15 @@ import { FlatIcon } from './FlatIcon';
 import { getTabletBottomDockTop } from './FloatingNav';
 import { ImageCropModal, type CropSourceImage } from './ImageCropModal';
 import { TutorImagePreview } from './TutorImagePreview';
-import { MathMarkdownView } from './MathMarkdownView';
+import { MathMarkdownView, type MathMarkdownHeightCache } from './MathMarkdownView';
 import { TactilePressable } from './TactilePressable';
 import { matchesTutorRequest } from './tutorChatFrame';
-import { computeKeyboardHideScrollPlan, TutorScrollFollow } from './tutorScrollFollow';
+import { computeKeyboardHideScrollPlan, tutorBottomTarget, TutorScrollFollow } from './tutorScrollFollow';
+
+// Draft edits should not re-render unchanged history WebViews.
+const TutorReply = React.memo(MathMarkdownView);
+const historyScrollAnchor = { minIndexForVisible: 0 };
+const replyHorizontalPadding = 2;
 
 interface AiTutorTabProps {
   theme: ThemeColors;
@@ -289,6 +294,8 @@ export function AiTutorTab({
   const [renameDraft, setRenameDraft] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+  const [listWidth, setListWidth] = useState(screenWidth);
+  const replyHeights = useMemo<MathMarkdownHeightCache>(() => new Map(), [base, userId]);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
 
@@ -321,6 +328,9 @@ export function AiTutorTab({
   const scrollOffsetRef = useRef<number>(0);
   const kbScrollActiveRef = useRef<boolean>(false);
   const kbOpeningUntilRef = useRef<number>(0);
+  const followSettleUntilRef = useRef<number>(
+    sameCachedUser && sessionMemoryCache.messages.length > 0 ? Date.now() + 1200 : 0,
+  );
   const effectiveListPaddingRef = useRef<number>(0);
   const nextClosedPaddingRef = useRef<number>(0);
   const messagesCountRef = useRef<number>(messages.length);
@@ -537,18 +547,19 @@ export function AiTutorTab({
     setListPaddingFloor(0);
   }, [kbScrollMode]);
 
+  useEffect(() => () => scrollFollow.cancelFrame(), [scrollFollow]);
+
   const scrollToBottom = useCallback((animated = false) => {
-    if (!scrollFollow.shouldFollow || kbScrollActiveRef.current) return;
-    requestAnimationFrame(() => {
-      // A drag or keyboard-dismiss scroll can begin after the layout callback queued this scroll.
-      if (!scrollFollow.shouldFollow || kbScrollActiveRef.current) return;
-      if (contentHeightRef.current > 0 && listHeightRef.current > 0) {
-        const targetOffset = Math.max(0, contentHeightRef.current - listHeightRef.current);
-        scrollOffsetRef.current = targetOffset;
-        listRef.current?.scrollToOffset({ offset: targetOffset, animated });
-      } else {
-        listRef.current?.scrollToEnd({ animated });
-      }
+    if (kbScrollActiveRef.current) return;
+    scrollFollow.schedule(animated, (animate) => {
+      if (kbScrollActiveRef.current || !listRef.current || listHeightRef.current <= 0) return;
+      const target = tutorBottomTarget({
+        offset: scrollOffsetRef.current,
+        bottomOffset: contentHeightRef.current - listHeightRef.current,
+      });
+      if (target === null) return;
+      scrollOffsetRef.current = target;
+      listRef.current.scrollToOffset({ offset: target, animated: animate });
     });
   }, [listRef, scrollFollow]);
 
@@ -632,7 +643,6 @@ export function AiTutorTab({
       setPlusMenuOpen(false);
       setModeMenuOpen(false);
       onKeyboardVisibilityChange?.(true);
-      setTimeout(() => scrollToBottom(!reduceMotionRef.current), 40);
     });
     const hideSub = Keyboard.addListener(hideEvent, (e) => {
       const dur = Platform.OS === 'ios' ? Math.max(180, e.duration || 220) : 180;
@@ -648,7 +658,7 @@ export function AiTutorTab({
         reduceMotion: reduceMotionRef.current,
       });
 
-      if (plan.shouldAnimate) {
+      if (plan.shouldAnimate && scrollFollow.shouldFollow) {
         setListPaddingFloor(plan.holdPaddingBottom);
         kbScrollActiveRef.current = true;
         kbScrollStartLift.set(currentLift);
@@ -702,7 +712,7 @@ export function AiTutorTab({
     };
   }, [
     onKeyboardVisibilityChange,
-    scrollToBottom,
+    scrollFollow,
     bottomDockReserve,
     insets.bottom,
     keyboardLift,
@@ -790,14 +800,13 @@ export function AiTutorTab({
         setMessages(list);
         setErrorBanner('');
         setStatusBanner('');
+        followSettleUntilRef.current = Date.now() + 1800;
         resumeScrollFollow();
-        setTimeout(() => scrollToBottom(), 50);
-        setTimeout(() => scrollToBottom(), 180);
+        scrollToBottom();
         // Give the list / math WebViews time to lay out and settle at the bottom, then fade in.
         const revealDelay = list.length > 0 ? 230 : 40;
         fadeTimerRef.current = setTimeout(() => {
           if (loadSeqRef.current !== seq) return;
-          scrollToBottom();
           listTransition.set(
             withTiming(1, {
               duration: 280,
@@ -974,6 +983,7 @@ export function AiTutorTab({
           case 'task.done': {
             const targetId = streamingMsgIdRef.current;
             clearPendingStream();
+            followSettleUntilRef.current = Date.now() + 600;
             if (targetId) {
               setMessages((prev) =>
                 prev.map((m) =>
@@ -1229,6 +1239,7 @@ export function AiTutorTab({
         return;
       }
 
+      followSettleUntilRef.current = Date.now() + 1500;
       resumeScrollFollow();
       scrollToBottom();
       clearSendAckTimer();
@@ -1471,19 +1482,25 @@ export function AiTutorTab({
   }, [scrollFollow]);
 
   const handleListScrollEndDrag = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
-    const wasFollowing = scrollFollow.shouldFollow;
-    scrollFollow.endDrag(getTutorScrollPosition(e));
+    const position = getTutorScrollPosition(e);
+    const destination = e.nativeEvent.targetContentOffset?.y;
+    const velocityY = e.nativeEvent.velocity?.y ?? 0;
+    const expectsMomentum =
+      Platform.OS === 'ios'
+        ? (destination != null && Math.abs(destination - position.offset) > 2) ||
+          position.offset > position.bottomOffset + 1
+        : Math.abs(velocityY) > 0.05;
+    scrollOffsetRef.current = position.offset;
+    scrollFollow.endDrag(position, expectsMomentum);
     setShowScrollToBottom(scrollFollow.paused);
-    if (!wasFollowing) scrollToBottom();
+    if (scrollFollow.takePendingLayout()) scrollToBottom();
   }, [scrollFollow, scrollToBottom]);
 
   const handleListMomentumEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
-    const wasFollowing = scrollFollow.shouldFollow;
     scrollFollow.endMomentum(getTutorScrollPosition(e));
     setShowScrollToBottom(scrollFollow.paused);
-    if (!wasFollowing) scrollToBottom();
+    if (scrollFollow.takePendingLayout()) scrollToBottom();
   }, [scrollFollow, scrollToBottom]);
 
   const handleDrawerDragStart = useCallback(
@@ -1604,6 +1621,8 @@ export function AiTutorTab({
     bottomDockReserve + (closedComposerExpanded ? 114 : 62) + (pendingImages.length > 0 ? 66 : 0)
     + (composerNotice || imageUploadFailed ? 44 : 0);
   const effectiveListPaddingBottom = Math.max(composerOverlayHeight + 28, listPaddingFloor);
+  const listHorizontalPadding = isPhone ? 16 : 28;
+  const replyLayoutWidth = Math.max(0, listWidth - 2 * (listHorizontalPadding + replyHorizontalPadding));
   effectiveListPaddingRef.current = effectiveListPaddingBottom;
   nextClosedPaddingRef.current = closedComposerHeight + 28;
 
@@ -1621,22 +1640,41 @@ export function AiTutorTab({
           style={styles.fullList}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
+          // Rich replies each mount a WebView. Limit the iOS pre-render window
+          // so offscreen replies don't compete with the visible ones.
+          windowSize={Platform.OS === 'ios' ? 9 : undefined}
+          maxToRenderPerBatch={Platform.OS === 'ios' ? 5 : undefined}
+          maintainVisibleContentPosition={historyScrollAnchor}
           scrollEventThrottle={16}
           onScroll={handleListScroll}
           // Android can cancel a fling on touch without emitting onMomentumScrollEnd.
           onTouchStart={() => scrollFollow.interruptMomentum()}
           onLayout={(e) => {
-            listHeightRef.current = e.nativeEvent.layout.height;
-            if (messages.length > 0) scrollToBottom();
+            const { width, height } = e.nativeEvent.layout;
+            setListWidth((prev) => (Math.abs(prev - width) > 0.5 ? width : prev));
+            if (listHeightRef.current === height) return;
+            listHeightRef.current = height;
+            if (messages.length > 0 && (Boolean(streamingMsgIdRef.current) || Date.now() < followSettleUntilRef.current)) {
+              scrollToBottom();
+            }
           }}
           onContentSizeChange={(_w, h) => {
+            if (contentHeightRef.current === h) return;
             contentHeightRef.current = h;
-            if (messages.length > 0) {
-              const animateOpening = !reduceMotionRef.current && Date.now() < kbOpeningUntilRef.current;
+            if (messages.length === 0) return;
+            const now = Date.now();
+            const animateOpening = !reduceMotionRef.current && now < kbOpeningUntilRef.current;
+            const shouldAutoFollow =
+              Boolean(streamingMsgIdRef.current) ||
+              now < kbOpeningUntilRef.current ||
+              now < followSettleUntilRef.current;
+            if (shouldAutoFollow) {
               scrollToBottom(animateOpening);
             }
           }}
           onScrollBeginDrag={(e) => {
+            kbOpeningUntilRef.current = 0;
+            followSettleUntilRef.current = 0;
             cancelKeyboardScrollSync();
             scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
             scrollFollow.beginDrag(getTutorScrollPosition(e));
@@ -1649,7 +1687,7 @@ export function AiTutorTab({
           contentContainerStyle={[
             styles.listContent,
             {
-              paddingHorizontal: isPhone ? 16 : 28,
+              paddingHorizontal: listHorizontalPadding,
               paddingTop: insets.top + 62,
               paddingBottom: effectiveListPaddingBottom,
             },
@@ -1705,7 +1743,13 @@ export function AiTutorTab({
               <View style={styles.aiRow}>
                 <View style={styles.aiReplyBlock}>
                   {item.content ? (
-                    <MathMarkdownView content={item.content} theme={theme} streaming={isStreamingThis} />
+                    <TutorReply
+                      content={item.content}
+                      theme={theme}
+                      streaming={isStreamingThis}
+                      layoutWidth={replyLayoutWidth}
+                      heightCache={replyHeights}
+                    />
                   ) : isStreamingThis ? (
                     <TutorThinkingIndicator label={statusBanner || '正在准备解答…'} theme={theme} active={active} />
                   ) : null}
@@ -1939,6 +1983,7 @@ export function AiTutorTab({
             accessibilityLabel="滚动到底部"
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              followSettleUntilRef.current = Date.now() + 800;
               resumeScrollFollow();
               scrollToBottom(true);
             }}
@@ -2780,7 +2825,7 @@ const styles = StyleSheet.create({
   },
   aiReplyBlock: {
     width: '100%',
-    paddingHorizontal: 2,
+    paddingHorizontal: replyHorizontalPadding,
     paddingVertical: 2,
   },
   aiActionRow: {

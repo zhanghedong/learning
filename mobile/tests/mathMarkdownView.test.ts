@@ -20,13 +20,22 @@ const renderer = scripts.at(-1)![1];
 function openWebView(failRendering = false) {
   let html = '';
   let writes = 0;
+  let height = 42;
+  const images: { complete: boolean }[] = [];
+  let taskId = 0;
+  const frames = new Map<number, () => void>();
+  const timers = new Map<number, () => void>();
+  let resize = () => {};
+  const resourceEvents = new Map<string, () => void>();
   const root = {
     get innerHTML() { return html; },
     set innerHTML(value: string) {
       writes++;
       html = value;
     },
-    getBoundingClientRect: () => ({ height: 42 }),
+    getBoundingClientRect: () => ({ height, width: 360 }),
+    querySelectorAll: () => images,
+    addEventListener: (event: string, callback: () => void) => resourceEvents.set(event, callback),
     hasChildNodes() {
       if (failRendering) throw new Error('render failed');
       return Boolean(this.innerHTML);
@@ -38,23 +47,48 @@ function openWebView(failRendering = false) {
     document: { getElementById: () => root },
     window: { ReactNativeWebView: { postMessage: (event: string) => events.push(event) } },
     ResizeObserver: class {
-      private callback: () => void;
-      constructor(callback: () => void) { this.callback = callback; }
-      observe() { this.callback(); }
+      constructor(callback: () => void) { resize = callback; }
+      observe() { resize(); }
     },
-    setTimeout: (callback: () => void) => callback(),
+    requestAnimationFrame: (callback: () => void) => {
+      frames.set(++taskId, callback);
+      return taskId;
+    },
+    cancelAnimationFrame: (id: number) => frames.delete(id),
+    setTimeout: (callback: () => void) => {
+      timers.set(++taskId, callback);
+      return taskId;
+    },
+    clearTimeout: (id: number) => timers.delete(id),
   });
+  const nextFrame = () => [...frames.values()].forEach((callback) => callback());
   runInContext(renderer, context, { timeout: 1000 });
+  nextFrame();
   assert.equal(events.length, 0, 'the empty WebView must not replace the native text');
+  let requestId = 0;
   return {
     root,
     events,
-    render(content: string, streaming = false, foreground = 0) {
+    images,
+    nextFrame,
+    nextTimer: () => [...timers.values()].forEach((callback) => callback()),
+    resize(nextHeight: number) {
+      height = nextHeight;
+      resize();
+    },
+    resourceEvent(event: string) {
+      resourceEvents.get(event)?.();
+    },
+    render(content: string, streaming = false, foreground = 0, settle = true) {
       runInContext(
-        `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground})`,
+        `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}, ${++requestId})`,
         context,
         { timeout: 1000 },
       );
+      if (settle) {
+        nextFrame();
+        nextFrame();
+      }
       return { html: root.innerHTML, writes };
     },
   };
@@ -66,14 +100,14 @@ test('renders replies containing incomplete headings without hanging', () => {
     const { html } = webView.render('**答案**\n\n# \n## 下一步\n1. 检查结果', streaming);
     assert.match(html, /<strong>答案<\/strong>/);
     assert.match(html, /<h2>下一步<\/h2><ol><li>检查结果<\/li><\/ol>/);
-    assert.ok(webView.events.includes('height:0:42'));
+    assert.deepEqual(webView.events, ['height:0:1:42:360']);
   }
 });
 
 test('a renderer failure signals native text fallback', () => {
   const webView = openWebView(true);
   webView.render('**答案**', false, 2);
-  assert.deepEqual(webView.events, ['render-error:2']);
+  assert.deepEqual(webView.events, ['render-error:2:1']);
 });
 
 test('foreground checks preserve rendered history and acknowledge the current foreground', () => {
@@ -93,16 +127,116 @@ test('foreground checks preserve rendered history and acknowledge the current fo
   assert.match(initial.html, /<div class="table-wrap"><table>.*<td>正切 <span class="katex"/);
 
   assert.deepEqual(webView.render(reply, false, 1), initial);
-  assert.equal(webView.events.at(-1), 'height:1:42');
+  assert.equal(webView.events.at(-1), 'height:1:2:42:360');
 
   webView.root.innerHTML = '';
   const restored = webView.render(reply, false, 2);
   assert.equal(restored.html, initial.html);
-  assert.equal(webView.events.at(-1), 'height:2:42');
+  assert.equal(webView.events.at(-1), 'height:2:3:42:360');
 
   const extendedReply = reply + '\n\n**继续解答**';
   const updated = webView.render(extendedReply, true, 2);
   assert.match(updated.html, /<strong>继续解答<\/strong>/);
   assert.equal(updated.html.endsWith('<p><strong>继续解答</strong></p>'), true);
   assert.deepEqual(webView.render(extendedReply, false, 2), updated);
+});
+
+test('a historical math reply reports only the settled size and ignores one-point churn', () => {
+  const webView = openWebView();
+  webView.render(String.raw`\[\frac{1}{2}\]`, false, 0, false);
+  webView.nextFrame();
+  assert.deepEqual(webView.events, []);
+
+  webView.resize(80);
+  webView.resize(106);
+  webView.nextFrame();
+  assert.deepEqual(webView.events, []);
+  webView.nextFrame();
+  assert.deepEqual(webView.events, ['height:0:1:106:360']);
+
+  for (const height of [107, 106, 107]) {
+    webView.resize(height);
+    webView.nextFrame();
+  }
+  assert.deepEqual(webView.events, ['height:0:1:106:360']);
+
+  webView.resize(153);
+  webView.nextFrame();
+  webView.nextFrame();
+  assert.deepEqual(webView.events, ['height:0:1:106:360', 'height:0:1:153:360']);
+});
+
+test('completed replies wait for embedded images but streamed replies can grow immediately', () => {
+  const webView = openWebView();
+  const pendingImage = { complete: false };
+  webView.images.push(pendingImage);
+  webView.render('**答案**');
+  assert.deepEqual(webView.events, []);
+
+  pendingImage.complete = true;
+  webView.resize(125);
+  webView.resourceEvent('load');
+  webView.nextFrame();
+  webView.nextFrame();
+  assert.deepEqual(webView.events, ['height:0:1:125:360']);
+
+  webView.render('**继续解答**', true, 0, false);
+  webView.resize(140);
+  webView.nextFrame();
+  assert.equal(webView.events.at(-1), 'height:0:2:140:360');
+});
+
+test('an offscreen WebView can finish measuring before it receives animation frames', () => {
+  const webView = openWebView();
+  webView.render('**历史回复**', false, 0, false);
+  webView.nextTimer();
+  assert.deepEqual(webView.events, []);
+  webView.nextTimer();
+  webView.nextFrame();
+  assert.deepEqual(webView.events, ['height:0:1:42:360']);
+});
+
+test('waits for incomplete LaTeX delimiters to close while streaming, then renders KaTeX', () => {
+  const webView = openWebView();
+
+  // Unclosed display math ($$ and \[) holds a stable placeholder while streaming.
+  const pendingDollarBlock = webView.render('计算如下：\n$$\n\\frac{a+b}{c', true);
+  assert.match(pendingDollarBlock.html, /<p>计算如下：<\/p>/);
+  assert.match(pendingDollarBlock.html, /class="math-pending"/);
+  assert.doesNotMatch(pendingDollarBlock.html, /\\frac/);
+
+  const closedDollarBlock = webView.render('计算如下：\n$$\n\\frac{a+b}{c}\n$$', true);
+  assert.doesNotMatch(closedDollarBlock.html, /class="math-pending"/);
+  assert.match(closedDollarBlock.html, /class="math-block"/);
+  assert.match(closedDollarBlock.html, /class="katex-display"/);
+
+  const pendingBracketBlock = webView.render('步骤：\n\\[\n\\tan A = \\frac{BC}', true);
+  assert.match(pendingBracketBlock.html, /class="math-pending"/);
+  assert.doesNotMatch(pendingBracketBlock.html, /\\tan/);
+
+  const closedBracketBlock = webView.render('步骤：\n\\[\n\\tan A = \\frac{BC}{AB}\n\\]', true);
+  assert.doesNotMatch(closedBracketBlock.html, /class="math-pending"/);
+  assert.match(closedBracketBlock.html, /class="katex-display"/);
+
+  // Unclosed inline math ($ and \() waits until closed while streaming.
+  const pendingInlineDollar = webView.render('由勾股定理得 $a^2 + b^2', true);
+  assert.match(pendingInlineDollar.html, /class="math-inline-pending"/);
+  assert.doesNotMatch(pendingInlineDollar.html, /a\^2/);
+
+  const closedInlineDollar = webView.render('由勾股定理得 $a^2 + b^2 = c^2$，成立。', true);
+  assert.doesNotMatch(closedInlineDollar.html, /class="math-inline-pending"/);
+  assert.match(closedInlineDollar.html, /class="katex"/);
+
+  const pendingInlineParen = webView.render('已知 \\(\\sin x + \\cos', true);
+  assert.match(pendingInlineParen.html, /class="math-inline-pending"/);
+  assert.doesNotMatch(pendingInlineParen.html, /\\sin/);
+
+  // Currency and finished (non-streaming) unmatched $ render as normal text.
+  const currencyStreaming = webView.render('价格一共是 $50 元', true);
+  assert.doesNotMatch(currencyStreaming.html, /class="math-inline-pending"/);
+  assert.match(currencyStreaming.html, /\$50 元/);
+
+  const finishedUnclosed = webView.render('价格是 $5', false);
+  assert.doesNotMatch(finishedUnclosed.html, /class="math-inline-pending"/);
+  assert.match(finishedUnclosed.html, /\$5/);
 });

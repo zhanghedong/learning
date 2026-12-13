@@ -12,7 +12,12 @@ interface MathMarkdownViewProps {
   content: string;
   theme: ThemeColors;
   streaming?: boolean;
+  layoutWidth: number;
+  heightCache: MathMarkdownHeightCache;
 }
+
+export type MathMarkdownHeightCache = Map<string, { width: number; height: number }>;
+const MAX_CACHED_HEIGHTS = 160;
 
 const RICH_MARKER_RE = /(\$\$|\\\[|\\\(|(?<!\\)\$[^$\n]+?\$|\*\*|```|^ {0,3}~{3,}|`[^`]+`|^#{1,3}\s|^[-*+]\s|^\d+\.\s|^>\s|^\|.+\||^\s*(?:<\?xml[^\n]*\?>\s*)?<svg(?=[\s>/]|$))/im;
 
@@ -49,10 +54,12 @@ html, body {
   font-size: 15.5px;
   line-height: 1.72;
   word-break: break-word;
-  overflow-x: hidden;
+  overflow: hidden;
   -webkit-text-size-adjust: 100%;
 }
 #root {
+  display: flow-root;
+  width: 100%;
   padding: 2px 0;
 }
 #root > :first-child { margin-top: 0; }
@@ -136,8 +143,27 @@ tbody tr:nth-child(even) td {
   margin: 8px 0;
   overflow-x: auto;
   overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   text-align: center;
   padding: 2px 0;
+}
+.math-block::-webkit-scrollbar {
+  display: none;
+}
+.math-pending {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.math-inline-pending {
+  display: inline-block;
+  color: var(--muted);
+  padding: 0 2px;
 }
 .svg-figure {
   margin: 10px 0;
@@ -193,7 +219,7 @@ tbody tr:nth-child(even) td {
     return displayMode ? '<div class="math-block"><code>' + escHtml(tex) + '</code></div>' : '<code>' + escHtml(tex) + '</code>';
   }
 
-  function renderInline(raw) {
+  function renderInline(raw, isStreamingTail) {
     // Protect inline math and inline code first.
     var tokens = [];
     function stash(html) {
@@ -215,6 +241,15 @@ tbody tr:nth-child(even) td {
     s = s.replace(/(^|[^\\\\])\\$([^$\\n]+?)\\$/g, function(_, pre, tex) {
       return pre + stash(renderMath(tex, false));
     });
+    if (isStreamingTail) {
+      s = s.replace(/\\\\\\([\\s\\S]*$/, function() {
+        return stash('<span class="math-inline-pending">…</span>');
+      });
+      s = s.replace(/(^|[^\\\\])\\$([^$\\n]*)$/, function(match, pre, tail) {
+        if (/^\\d+(?:\\.\\d+)?(?:\\s|[，。、！？,.;:元块])/.test(tail)) return match;
+        return pre + stash('<span class="math-inline-pending">…</span>');
+      });
+    }
 
     s = escHtml(s);
     // Bold & italic
@@ -276,8 +311,20 @@ tbody tr:nth-child(even) td {
     text = text.replace(/\\\\\\[([\\s\\S]+?)\\\\\\]/g, function(_, tex) {
       return stashBlock(renderMath(tex, true));
     });
+    if (streaming) {
+      text = text.replace(/(^|[^\\\\])\\$\\$[\\s\\S]*$/, function(_, pre) {
+        return pre + stashBlock('<div class="math-pending">公式排版中…</div>');
+      });
+      text = text.replace(/\\\\\\[[\\s\\S]*$/, function() {
+        return stashBlock('<div class="math-pending">公式排版中…</div>');
+      });
+    }
 
     var lines = text.split('\\n');
+    var lastContentLine = lines.length - 1;
+    while (lastContentLine >= 0 && !lines[lastContentLine].trim()) {
+      lastContentLine--;
+    }
     var out = [];
     var i = 0;
 
@@ -301,7 +348,7 @@ tbody tr:nth-child(even) td {
       var hMatch = line.match(/^(#{1,3})\\s+(.+)$/);
       if (hMatch) {
         var level = hMatch[1].length;
-        out.push('<h' + level + '>' + renderInline(hMatch[2]) + '</h' + level + '>');
+        out.push('<h' + level + '>' + renderInline(hMatch[2], streaming && i === lastContentLine) + '</h' + level + '>');
         i++;
         continue;
       }
@@ -310,10 +357,10 @@ tbody tr:nth-child(even) td {
       if (/^>\\s?/.test(trimmed)) {
         var qLines = [];
         while (i < lines.length && /^>\\s?/.test(lines[i].trim())) {
-          qLines.push(lines[i].trim().replace(/^>\\s?/, ''));
+          qLines.push(renderInline(lines[i].trim().replace(/^>\\s?/, ''), streaming && i === lastContentLine));
           i++;
         }
-        out.push('<blockquote>' + qLines.map(renderInline).join('<br/>') + '</blockquote>');
+        out.push('<blockquote>' + qLines.join('<br/>') + '</blockquote>');
         continue;
       }
 
@@ -326,12 +373,14 @@ tbody tr:nth-child(even) td {
         i += 2;
         var bodyRows = [];
         while (i < lines.length && lines[i].trim().indexOf('|') !== -1) {
-          bodyRows.push(parseRow(lines[i]));
+          bodyRows.push({ cells: parseRow(lines[i]), isTail: streaming && i === lastContentLine });
           i++;
         }
-        var tbl = '<div class="table-wrap"><table><thead><tr>' + headers.map(function(h) { return '<th>' + renderInline(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
-        bodyRows.forEach(function(r) {
-          tbl += '<tr>' + r.map(function(c) { return '<td>' + renderInline(c) + '</td>'; }).join('') + '</tr>';
+        var tbl = '<div class="table-wrap"><table><thead><tr>' + headers.map(function(h) { return '<th>' + renderInline(h, false) + '</th>'; }).join('') + '</tr></thead><tbody>';
+        bodyRows.forEach(function(row) {
+          tbl += '<tr>' + row.cells.map(function(c, cIdx) {
+            return '<td>' + renderInline(c, row.isTail && cIdx === row.cells.length - 1) + '</td>';
+          }).join('') + '</tr>';
         });
         tbl += '</tbody></table></div>';
         out.push(tbl);
@@ -342,7 +391,7 @@ tbody tr:nth-child(even) td {
       if (/^[-*+]\\s+/.test(trimmed)) {
         var items = [];
         while (i < lines.length && /^[-*+]\\s+/.test(lines[i].trim())) {
-          items.push('<li>' + renderInline(lines[i].trim().replace(/^[-*+]\\s+/, '')) + '</li>');
+          items.push('<li>' + renderInline(lines[i].trim().replace(/^[-*+]\\s+/, ''), streaming && i === lastContentLine) + '</li>');
           i++;
         }
         out.push('<ul>' + items.join('') + '</ul>');
@@ -353,7 +402,7 @@ tbody tr:nth-child(even) td {
       if (/^\\d+\\.\\s+/.test(trimmed)) {
         var oItems = [];
         while (i < lines.length && /^\\d+\\.\\s+/.test(lines[i].trim())) {
-          oItems.push('<li>' + renderInline(lines[i].trim().replace(/^\\d+\\.\\s+/, '')) + '</li>');
+          oItems.push('<li>' + renderInline(lines[i].trim().replace(/^\\d+\\.\\s+/, ''), streaming && i === lastContentLine) + '</li>');
           i++;
         }
         out.push('<ol>' + oItems.join('') + '</ol>');
@@ -368,13 +417,13 @@ tbody tr:nth-child(even) td {
         if (!t || /^@@BLK\\d+@@$/.test(t) || /^(#{1,3})\\s+/.test(l) || /^>\\s?/.test(t) || /^[-*+]\\s+/.test(t) || /^\\d+\\.\\s+/.test(t)) {
           break;
         }
-        pLines.push(renderInline(l));
+        pLines.push(renderInline(l, streaming && i === lastContentLine));
         i++;
       }
       // A block prefix without valid content (for example "# " during streaming)
       // may stop paragraph parsing without being consumed by a block rule.
       if (!pLines.length) {
-        pLines.push(renderInline(line));
+        pLines.push(renderInline(line, streaming && i === lastContentLine));
         i++;
       }
       out.push('<p>' + pLines.join('<br/>') + '</p>');
@@ -388,19 +437,52 @@ tbody tr:nth-child(even) td {
   var lastStreaming;
   var lastHtml;
   var foreground;
-  function postHeight() {
-    var root = document.getElementById('root');
-    if (!rendered || !root || !window.ReactNativeWebView) return;
-    var h = Math.ceil(root.getBoundingClientRect().height);
-    if (h > 0) {
-      window.ReactNativeWebView.postMessage('height:' + foreground + ':' + h);
-    }
+  var requestId;
+  var heightFrame;
+  var heightTimer;
+  var candidateHeight;
+  var postedHeight;
+  var root = document.getElementById('root');
+
+  function scheduleHeight() {
+    if (heightFrame !== undefined) return;
+    heightFrame = requestAnimationFrame(measureHeight);
+    // Hidden or offscreen WebViews may not receive animation frames promptly.
+    heightTimer = setTimeout(measureHeight, 80);
   }
 
-  window.__render = function(md, streaming, currentForeground) {
-    var root = document.getElementById('root');
+  function measureHeight() {
+    cancelAnimationFrame(heightFrame);
+    clearTimeout(heightTimer);
+    heightFrame = undefined;
+    if (!rendered || !root || !window.ReactNativeWebView) return;
+    if (!lastStreaming && Array.prototype.some.call(root.querySelectorAll('img'), function(img) {
+      return !img.complete;
+    })) {
+      candidateHeight = undefined;
+      return;
+    }
+    var bounds = root.getBoundingClientRect();
+    var h = Math.ceil(bounds.height);
+    if (h <= 0) return;
+    // A finished reply only takes up space after its contents agree across two frames.
+    if (!lastStreaming && (candidateHeight === undefined || Math.abs(h - candidateHeight) > 1)) {
+      candidateHeight = h;
+      scheduleHeight();
+      return;
+    }
+    if (!lastStreaming) h = Math.max(h, candidateHeight);
+    if (postedHeight !== undefined && Math.abs(h - postedHeight) <= 1) return;
+    postedHeight = h;
+    window.ReactNativeWebView.postMessage('height:' + foreground + ':' + requestId + ':' + h + ':' + bounds.width);
+  }
+
+  window.__render = function(md, streaming, currentForeground, currentRequestId) {
     if (!root) return;
     foreground = currentForeground;
+    requestId = currentRequestId;
+    candidateHeight = undefined;
+    postedHeight = undefined;
     try {
       var needsRestore = !rendered || !root.hasChildNodes();
       if (needsRestore || md !== lastMarkdown || streaming !== lastStreaming) {
@@ -417,16 +499,19 @@ tbody tr:nth-child(even) td {
       rendered = false;
     }
     if (!rendered) {
-      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('render-error:' + foreground);
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('render-error:' + foreground + ':' + requestId);
       return;
     }
-    postHeight();
-    setTimeout(postHeight, 60);
+    scheduleHeight();
   };
 
-  if (typeof ResizeObserver !== 'undefined') {
-    var ro = new ResizeObserver(function() { postHeight(); });
-    ro.observe(document.getElementById('root'));
+  if (root) {
+    root.addEventListener('load', scheduleHeight, true);
+    root.addEventListener('error', scheduleHeight, true);
+    if (typeof ResizeObserver !== 'undefined') {
+      var ro = new ResizeObserver(scheduleHeight);
+      ro.observe(root);
+    }
   }
 })();
 </script>
@@ -434,7 +519,7 @@ tbody tr:nth-child(even) td {
 </html>`;
 }
 
-export function MathMarkdownView({ content, theme, streaming = false }: MathMarkdownViewProps) {
+export function MathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache }: MathMarkdownViewProps) {
   const rich = useMemo(() => needsRichMathRendering(content), [content]);
   if (!rich) return <PlainMarkdownText content={content} theme={theme} />;
   const themeKey = [
@@ -446,7 +531,16 @@ export function MathMarkdownView({ content, theme, streaming = false }: MathMark
     theme.bgSubtle,
     theme.border,
   ].join('|');
-  return <RichMathMarkdownView key={themeKey} content={content} theme={theme} streaming={streaming} />;
+  return (
+    <RichMathMarkdownView
+      key={themeKey}
+      content={content}
+      theme={theme}
+      streaming={streaming}
+      layoutWidth={layoutWidth}
+      heightCache={heightCache}
+    />
+  );
 }
 
 function PlainMarkdownText({ content, theme }: Pick<MathMarkdownViewProps, 'content' | 'theme'>) {
@@ -459,7 +553,7 @@ function PlainMarkdownText({ content, theme }: Pick<MathMarkdownViewProps, 'cont
 
 const RENDER_TIMEOUT_MS = 5000;
 
-function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdownViewProps) {
+function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache }: MathMarkdownViewProps) {
   const [source] = useState(() => ({ html: buildHtmlShell(theme) }));
   const [renderer, setRenderer] = useState(() => ({
     instance: 0,
@@ -470,6 +564,11 @@ function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdow
     height: null as number | null,
   }));
   const { instance, foreground, active, failed, height } = renderer;
+  const cached = streaming ? undefined : heightCache.get(content);
+  const cachedHeight = cached && layoutWidth > 0 && Math.abs(cached.width - layoutWidth) <= 1
+    ? cached.height
+    : null;
+  const reservedHeight = height ?? cachedHeight;
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -498,24 +597,39 @@ function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdow
     });
   }, [instance, foreground]);
 
-  const updateHeight = (nextHeight: number) => {
-    setRenderer((current) => (
-      current.instance === instance && current.foreground === foreground &&
-      !current.failed && current.height !== nextHeight
-        ? { ...current, height: nextHeight }
-        : current
-    ));
+  const updateHeight = (measuredHeight: number, measuredWidth: number) => {
+    const tolerance = streaming ? 1 : 2;
+    const nextHeight = reservedHeight !== null && Math.abs(reservedHeight - measuredHeight) <= tolerance
+      ? reservedHeight
+      : measuredHeight;
+    if (!streaming && layoutWidth > 0 && Math.abs(layoutWidth - measuredWidth) <= 2) {
+      heightCache.delete(content);
+      heightCache.set(content, { width: layoutWidth, height: nextHeight });
+      if (heightCache.size > MAX_CACHED_HEIGHTS) {
+        const oldest = heightCache.keys().next();
+        if (!oldest.done) heightCache.delete(oldest.value);
+      }
+    }
+    setRenderer((current) => {
+      if (current.instance !== instance || current.foreground !== foreground || current.failed) return current;
+      // Avoid downward micro-jitter while tokens are still streaming in.
+      if (streaming && current.height !== null && nextHeight < current.height) return current;
+      if (current.height === nextHeight) return current;
+      return { ...current, height: nextHeight };
+    });
   };
 
   if (failed) return <PlainMarkdownText content={content} theme={theme} />;
 
   return (
     <View style={styles.richContainer}>
-      {height === null ? (
+      {reservedHeight === null ? (
         <Text style={[styles.plainText, { color: theme.textSecondary }]}>正在排版…</Text>
       ) : null}
       <View
-        style={height === null ? styles.pendingWebView : { height }}
+        style={reservedHeight === null
+          ? styles.pendingWebView
+          : { height: reservedHeight, opacity: height === null ? 0 : 1 }}
         pointerEvents={height === null ? 'none' : 'auto'}
         accessibilityElementsHidden={height === null}
         importantForAccessibility={height === null ? 'no-hide-descendants' : 'auto'}
@@ -527,6 +641,7 @@ function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdow
           streaming={streaming}
           active={active}
           foreground={foreground}
+          layoutWidth={layoutWidth}
           onFailure={recoverWebView}
           onHeight={updateHeight}
         />
@@ -535,24 +650,63 @@ function RichMathMarkdownView({ content, theme, streaming = false }: MathMarkdow
   );
 }
 
-function MarkdownWebView({ source, content, streaming, active, foreground, onFailure, onHeight }: {
+const STREAM_RENDER_THROTTLE_MS = 80;
+
+function MarkdownWebView({ source, content, streaming, active, foreground, layoutWidth, onFailure, onHeight }: {
   source: { html: string };
   content: string;
   streaming: boolean;
   active: boolean;
   foreground: number;
+  layoutWidth: number;
   onFailure: () => void;
-  onHeight: (height: number) => void;
+  onHeight: (height: number, width: number) => void;
 }) {
   const webViewRef = useRef<WebView>(null);
+  const renderRequest = useRef(0);
+  const lastInjectAt = useRef(0);
+  const throttleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevNonContent = useRef({ streaming, foreground, loadCount: 0, layoutWidth });
   const [loadCount, setLoadCount] = useState(0);
   const [confirmedForeground, setConfirmedForeground] = useState<number | null>(null);
 
   useEffect(() => {
     if (!active || !loadCount) return;
-    const js = `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}); true;`;
-    webViewRef.current?.injectJavaScript(js);
-  }, [active, content, streaming, foreground, loadCount]);
+    const injectNow = () => {
+      if (throttleTimer.current) {
+        clearTimeout(throttleTimer.current);
+        throttleTimer.current = null;
+      }
+      lastInjectAt.current = Date.now();
+      const requestId = ++renderRequest.current;
+      const js = `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}, ${requestId}); true;`;
+      webViewRef.current?.injectJavaScript(js);
+    };
+
+    const prev = prevNonContent.current;
+    const forceImmediate =
+      !streaming ||
+      prev.streaming !== streaming ||
+      prev.foreground !== foreground ||
+      prev.loadCount !== loadCount ||
+      Math.abs(prev.layoutWidth - layoutWidth) > 0.5;
+    prevNonContent.current = { streaming, foreground, loadCount, layoutWidth };
+
+    const elapsed = Date.now() - lastInjectAt.current;
+    if (forceImmediate || elapsed >= STREAM_RENDER_THROTTLE_MS) {
+      injectNow();
+    } else {
+      if (throttleTimer.current) clearTimeout(throttleTimer.current);
+      throttleTimer.current = setTimeout(injectNow, STREAM_RENDER_THROTTLE_MS - elapsed);
+    }
+
+    return () => {
+      if (throttleTimer.current) {
+        clearTimeout(throttleTimer.current);
+        throttleTimer.current = null;
+      }
+    };
+  }, [active, content, streaming, foreground, loadCount, layoutWidth]);
 
   useEffect(() => {
     if (!active || confirmedForeground === foreground) return;
@@ -563,8 +717,8 @@ function MarkdownWebView({ source, content, streaming, active, foreground, onFai
 
   const handleMessage = (event: WebViewMessageEvent) => {
     if (!active) return;
-    const [type, replyForeground, measuredHeight] = event.nativeEvent.data.split(':');
-    if (replyForeground !== String(foreground)) return;
+    const [type, replyForeground, replyRequest, measuredHeight, measuredWidth] = event.nativeEvent.data.split(':');
+    if (replyForeground !== String(foreground) || replyRequest !== String(renderRequest.current)) return;
     if (type === 'render-error') {
       onFailure();
       return;
@@ -572,7 +726,7 @@ function MarkdownWebView({ source, content, streaming, active, foreground, onFai
     const height = Number(measuredHeight);
     if (type === 'height' && Number.isFinite(height) && height > 0) {
       setConfirmedForeground(foreground);
-      onHeight(height + 4);
+      onHeight(height + 4, Number(measuredWidth));
     }
   };
 
@@ -590,6 +744,13 @@ function MarkdownWebView({ source, content, streaming, active, foreground, onFai
       onRenderProcessGone={onFailure}
       onMessage={handleMessage}
       scrollEnabled={false}
+      bounces={false}
+      overScrollMode="never"
+      nestedScrollEnabled={false}
+      automaticallyAdjustContentInsets={false}
+      contentInsetAdjustmentBehavior="never"
+      scalesPageToFit={false}
+      textZoom={100}
       showsVerticalScrollIndicator={false}
       showsHorizontalScrollIndicator={false}
       javaScriptEnabled

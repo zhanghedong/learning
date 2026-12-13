@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { computeKeyboardHideScrollPlan, TutorScrollFollow } from '../src/components/tutorScrollFollow.ts';
+import { computeKeyboardHideScrollPlan, tutorBottomTarget, TutorScrollFollow } from '../src/components/tutorScrollFollow.ts';
 
 const position = (offset: number, bottomOffset = 500) => ({ offset, bottomOffset });
 
@@ -60,6 +60,21 @@ test('ignores overscroll at the bottom and a drag without movement', () => {
   follow.beginDrag(position(485));
   follow.endDrag(position(485));
   assert.equal(follow.shouldFollow, false);
+});
+
+test('a predicted iOS fling keeps pending layout from scrolling before momentum starts', () => {
+  const follow = new TutorScrollFollow();
+  follow.beginDrag(position(500));
+  follow.schedule(false, () => assert.fail('must yield to the gesture'));
+  follow.endDrag(position(500, 528), true);
+
+  assert.equal(follow.shouldFollow, false);
+  assert.equal(follow.takePendingLayout(), false);
+
+  follow.beginMomentum();
+  follow.endMomentum(position(510, 528));
+  assert.equal(follow.takePendingLayout(), true);
+  assert.equal(follow.takePendingLayout(), false);
 });
 
 test('a new send or jump to the latest reply resets the pause and ignores events from the old drag', () => {
@@ -133,4 +148,79 @@ test('computeKeyboardHideScrollPlan glides list smoothly when keyboard dismiss s
     reduceMotion: true,
   });
   assert.equal(reduced.shouldAnimate, false);
+});
+
+test('bottom bounce, shrinking content and small height fluctuations need no scroll command', () => {
+  const follow = new TutorScrollFollow();
+  follow.beginDrag(position(450));
+  follow.endDrag(position(515));
+  assert.equal(follow.takePendingLayout(), false);
+  follow.beginMomentum();
+  follow.endMomentum(position(500));
+  assert.equal(follow.takePendingLayout(), false);
+  for (const offset of [498, 499.5, 500, 515, 850]) {
+    assert.equal(tutorBottomTarget(position(offset)), null);
+  }
+  assert.equal(tutorBottomTarget(position(500, 525)), 525);
+  assert.equal(tutorBottomTarget(position(-20, 0)), null);
+});
+
+test('layout bursts share one frame and pending requests yield to touch and momentum', (t) => {
+  const frames = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  const oldRequest = globalThis.requestAnimationFrame;
+  const oldCancel = globalThis.cancelAnimationFrame;
+  t.after(() => {
+    globalThis.requestAnimationFrame = oldRequest;
+    globalThis.cancelAnimationFrame = oldCancel;
+  });
+  globalThis.requestAnimationFrame = (fn) => {
+    frames.set(++id, fn);
+    return id;
+  };
+  globalThis.cancelAnimationFrame = (key) => {
+    if (key != null) frames.delete(key);
+  };
+  const flush = () => {
+    const callbacks = [...frames.values()];
+    frames.clear();
+    callbacks.forEach(fn => fn(0));
+  };
+  const follow = new TutorScrollFollow();
+  const calls: [number, boolean][] = [];
+  let bottom = 500;
+  const schedule = (animate = false) => follow.schedule(animate, animated => {
+    calls.push([bottom, animated]);
+  });
+  schedule();
+  schedule(true);
+  bottom = 550;
+  schedule();
+  assert.equal(frames.size, 1);
+  flush();
+  assert.deepEqual(calls, [[550, true]]);
+
+  schedule();
+  follow.beginDrag(position(550, 550));
+  flush();
+  follow.endDrag(position(550, 550));
+  if (follow.takePendingLayout()) schedule();
+  follow.beginMomentum();
+  bottom = 600;
+  schedule();
+  flush();
+  assert.equal(calls.length, 1);
+  follow.endMomentum(position(550, 600));
+  if (follow.takePendingLayout()) schedule();
+  flush();
+  assert.deepEqual(calls, [[550, true], [600, false]]);
+  assert.equal(follow.takePendingLayout(), false);
+
+  schedule();
+  follow.reset();
+  flush();
+  pauseFollow(follow);
+  schedule();
+  flush();
+  assert.equal(calls.length, 2);
 });
