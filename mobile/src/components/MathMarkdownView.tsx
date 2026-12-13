@@ -3,6 +3,7 @@ import { AppState, StyleSheet, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import { type ThemeColors } from '../theme/tokens';
 import { KATEX_CSS, KATEX_JS } from './katexOfflineAssets';
+import { splitStreamingMarkdown, type PendingStreamingMath } from './tutorStreamingMarkdown';
 
 const SafeWebView = WebView as unknown as React.ComponentType<
   WebViewProps & { ref?: React.RefObject<WebView | null> }
@@ -153,7 +154,11 @@ tbody tr:nth-child(even) td {
 }
 .math-pending {
   margin: 8px 0;
-  padding: 8px 12px;
+  padding: 12px 14px;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 10px;
   background: var(--code-bg);
   color: var(--muted);
@@ -205,15 +210,26 @@ tbody tr:nth-child(even) td {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
+  var katexCache = Object.create(null);
+  var katexCacheSize = 0;
+
   function renderMath(tex, displayMode) {
+    var trimmed = tex.trim();
+    var cacheKey = (displayMode ? 'D:' : 'I:') + trimmed;
+    if (katexCache[cacheKey]) return katexCache[cacheKey];
     try {
       if (typeof katex !== 'undefined') {
-        var html = katex.renderToString(tex.trim(), {
+        var html = katex.renderToString(trimmed, {
           displayMode: displayMode,
           throwOnError: false,
           strict: false
         });
-        return displayMode ? '<div class="math-block">' + html + '</div>' : html;
+        var wrapped = displayMode ? '<div class="math-block">' + html + '</div>' : html;
+        if (katexCacheSize < 200) {
+          katexCache[cacheKey] = wrapped;
+          katexCacheSize++;
+        }
+        return wrapped;
       }
     } catch (e) {}
     return displayMode ? '<div class="math-block"><code>' + escHtml(tex) + '</code></div>' : '<code>' + escHtml(tex) + '</code>';
@@ -279,8 +295,16 @@ tbody tr:nth-child(even) td {
     return '<div class="svg-figure"><img alt="答疑示意图" src="data:image/svg+xml,' + encoded + '"></div>';
   }
 
-  function renderMarkdown(md, streaming) {
-    if (!md) return '';
+  function renderMarkdownBlocks(md, streaming, pendingMath) {
+    if (!md) {
+      if (streaming && pendingMath === 'block-math') {
+        return ['<div class="math-pending">公式排版中…</div>'];
+      }
+      if (streaming && pendingMath === 'inline-math') {
+        return ['<p><span class="math-inline-pending">…</span></p>'];
+      }
+      return [];
+    }
     var text = md.replace(/\\r\\n/g, '\\n');
 
     // Protect fenced code blocks and display math blocks ($$...$$ and \\[...\\])
@@ -429,13 +453,26 @@ tbody tr:nth-child(even) td {
       out.push('<p>' + pLines.join('<br/>') + '</p>');
     }
 
-    return out.join('');
+    if (streaming && pendingMath === 'inline-math') {
+      var inlineDot = '<span class="math-inline-pending">…</span>';
+      if (out.length > 0 && /<\\/(p|h[1-3]|li|blockquote)>$/.test(out[out.length - 1])) {
+        out[out.length - 1] = out[out.length - 1].replace(/(<\\/(?:p|h[1-3]|li|blockquote)>)$/, inlineDot + '$1');
+      } else {
+        out.push('<p>' + inlineDot + '</p>');
+      }
+    } else if (streaming && pendingMath === 'block-math') {
+      out.push('<div class="math-pending">公式排版中…</div>');
+    }
+
+    return out;
   }
 
   var rendered = false;
   var lastMarkdown;
   var lastStreaming;
+  var lastPendingMath;
   var lastHtml;
+  var lastBlocks = [];
   var foreground;
   var requestId;
   var heightFrame;
@@ -443,6 +480,46 @@ tbody tr:nth-child(even) td {
   var candidateHeight;
   var postedHeight;
   var root = document.getElementById('root');
+
+  function applyBlocks(nextBlocks, forceFull) {
+    var joined = nextBlocks.join('');
+    if (!forceFull && joined === lastHtml && root.hasChildNodes()) {
+      return;
+    }
+    if (
+      forceFull ||
+      typeof document.createElement !== 'function' ||
+      !root.children ||
+      typeof root.appendChild !== 'function' ||
+      typeof root.removeChild !== 'function'
+    ) {
+      root.innerHTML = joined;
+      lastHtml = joined;
+      lastBlocks = nextBlocks.slice();
+      return;
+    }
+    var common = 0;
+    while (common < lastBlocks.length && common < nextBlocks.length && lastBlocks[common] === nextBlocks[common]) {
+      common++;
+    }
+    if (common === lastBlocks.length && common === nextBlocks.length && root.children.length === nextBlocks.length) {
+      return;
+    }
+    while (root.children.length > common && root.lastElementChild) {
+      root.removeChild(root.lastElementChild);
+    }
+    if (common < nextBlocks.length) {
+      var tmp = document.createElement('div');
+      for (var bi = common; bi < nextBlocks.length; bi++) {
+        tmp.innerHTML = nextBlocks[bi];
+        while (tmp.firstChild) {
+          root.appendChild(tmp.firstChild);
+        }
+      }
+    }
+    lastBlocks = nextBlocks.slice();
+    lastHtml = joined;
+  }
 
   function scheduleHeight() {
     if (heightFrame !== undefined) return;
@@ -477,22 +554,21 @@ tbody tr:nth-child(even) td {
     window.ReactNativeWebView.postMessage('height:' + foreground + ':' + requestId + ':' + h + ':' + bounds.width);
   }
 
-  window.__render = function(md, streaming, currentForeground, currentRequestId) {
+  window.__render = function(md, streaming, currentForeground, currentRequestId, pendingMath) {
     if (!root) return;
+    var nextPending = pendingMath || 'none';
     foreground = currentForeground;
     requestId = currentRequestId;
     candidateHeight = undefined;
     postedHeight = undefined;
     try {
       var needsRestore = !rendered || !root.hasChildNodes();
-      if (needsRestore || md !== lastMarkdown || streaming !== lastStreaming) {
-        var html = renderMarkdown(md, streaming);
-        if (needsRestore || html !== lastHtml) {
-          root.innerHTML = html;
-          lastHtml = html;
-        }
+      if (needsRestore || md !== lastMarkdown || streaming !== lastStreaming || nextPending !== lastPendingMath) {
+        var nextBlocks = renderMarkdownBlocks(md, streaming, nextPending);
+        applyBlocks(nextBlocks, needsRestore);
         lastMarkdown = md;
         lastStreaming = streaming;
+        lastPendingMath = nextPending;
       }
       rendered = root.hasChildNodes();
     } catch (e) {
@@ -520,7 +596,14 @@ tbody tr:nth-child(even) td {
 }
 
 export function MathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache }: MathMarkdownViewProps) {
-  const rich = useMemo(() => needsRichMathRendering(content), [content]);
+  const latchedRichRef = useRef(false);
+  const rich = useMemo(() => {
+    if (streaming || latchedRichRef.current || needsRichMathRendering(content)) {
+      latchedRichRef.current = true;
+      return true;
+    }
+    return false;
+  }, [content, streaming]);
   if (!rich) return <PlainMarkdownText content={content} theme={theme} />;
   const themeKey = [
     theme.textPrimary,
@@ -598,8 +681,7 @@ function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, 
   }, [instance, foreground]);
 
   const updateHeight = (measuredHeight: number, measuredWidth: number) => {
-    const tolerance = streaming ? 1 : 2;
-    const nextHeight = reservedHeight !== null && Math.abs(reservedHeight - measuredHeight) <= tolerance
+    const nextHeight = reservedHeight !== null && Math.abs(reservedHeight - measuredHeight) <= 2
       ? reservedHeight
       : measuredHeight;
     if (!streaming && layoutWidth > 0 && Math.abs(layoutWidth - measuredWidth) <= 2) {
@@ -650,7 +732,7 @@ function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, 
   );
 }
 
-const STREAM_RENDER_THROTTLE_MS = 80;
+const STREAM_RENDER_THROTTLE_MS = 100;
 
 function MarkdownWebView({ source, content, streaming, active, foreground, layoutWidth, onFailure, onHeight }: {
   source: { html: string };
@@ -670,8 +752,17 @@ function MarkdownWebView({ source, content, streaming, active, foreground, layou
   const [loadCount, setLoadCount] = useState(0);
   const [confirmedForeground, setConfirmedForeground] = useState<number | null>(null);
 
+  const gated = useMemo(
+    () => (streaming ? splitStreamingMarkdown(content) : { visible: content, pending: 'none' as PendingStreamingMath }),
+    [content, streaming],
+  );
+  const visibleContent = gated.visible;
+  const pendingMath = gated.pending;
+
   useEffect(() => {
     if (!active || !loadCount) return;
+    // Wait until there is either visible text or a pending math placeholder to render.
+    if (streaming && !visibleContent && pendingMath === 'none') return;
     const injectNow = () => {
       if (throttleTimer.current) {
         clearTimeout(throttleTimer.current);
@@ -679,7 +770,7 @@ function MarkdownWebView({ source, content, streaming, active, foreground, layou
       }
       lastInjectAt.current = Date.now();
       const requestId = ++renderRequest.current;
-      const js = `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}, ${requestId}); true;`;
+      const js = `window.__render(${JSON.stringify(visibleContent)}, ${streaming}, ${foreground}, ${requestId}, ${JSON.stringify(pendingMath)}); true;`;
       webViewRef.current?.injectJavaScript(js);
     };
 
@@ -706,7 +797,7 @@ function MarkdownWebView({ source, content, streaming, active, foreground, layou
         throttleTimer.current = null;
       }
     };
-  }, [active, content, streaming, foreground, loadCount, layoutWidth]);
+  }, [active, visibleContent, pendingMath, streaming, foreground, loadCount, layoutWidth]);
 
   useEffect(() => {
     if (!active || confirmedForeground === foreground) return;

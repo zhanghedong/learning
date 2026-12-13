@@ -340,6 +340,8 @@ export function AiTutorTab({
   const pendingModeRef = useRef<TutorMode | null>(null);
   const taskIdRef = useRef('');
   const lastDeltaSeqRef = useRef<number>(0);
+  const pendingDeltaRef = useRef<{ msgId: string; text: string }>({ msgId: '', text: '' });
+  const deltaFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadSeqRef = useRef<number>(0);
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sessionIdRef = useRef<string>(sessionId);
@@ -575,8 +577,30 @@ export function AiTutorTab({
     }
   }, []);
 
+  const clearDeltaBuffer = useCallback(() => {
+    if (deltaFlushTimerRef.current) {
+      clearTimeout(deltaFlushTimerRef.current);
+      deltaFlushTimerRef.current = null;
+    }
+    pendingDeltaRef.current = { msgId: '', text: '' };
+  }, []);
+
+  const flushPendingDeltas = useCallback(() => {
+    if (deltaFlushTimerRef.current) {
+      clearTimeout(deltaFlushTimerRef.current);
+      deltaFlushTimerRef.current = null;
+    }
+    const { msgId, text } = pendingDeltaRef.current;
+    if (!msgId || !text) return;
+    pendingDeltaRef.current = { msgId: '', text: '' };
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msgId ? { ...m, content: m.content + text } : m)),
+    );
+  }, []);
+
   const clearPendingStream = useCallback(() => {
     clearSendAckTimer();
+    clearDeltaBuffer();
     streamingMsgIdRef.current = '';
     clientMsgIdRef.current = '';
     pendingModeRef.current = null;
@@ -584,7 +608,7 @@ export function AiTutorTab({
     lastDeltaSeqRef.current = 0;
     setActiveTaskId('');
     setStatusBanner('');
-  }, [clearSendAckTimer]);
+  }, [clearSendAckTimer, clearDeltaBuffer]);
 
   const failPendingStream = useCallback(
     (message: string, code: string) => {
@@ -595,6 +619,7 @@ export function AiTutorTab({
         taskId: taskIdRef.current,
         code,
       });
+      flushPendingDeltas();
       clearPendingStream();
       if (targetId) {
         setMessages((prev) =>
@@ -606,7 +631,7 @@ export function AiTutorTab({
         );
       }
     },
-    [clearPendingStream],
+    [flushPendingDeltas, clearPendingStream],
   );
 
   const bottomDockReserve = isLandscapePad
@@ -934,6 +959,7 @@ export function AiTutorTab({
               setStatusBanner(`正在排队 · 第 ${frame.queue_pos ?? 1} 位`);
             } else if (frame.status === 'cancelled') {
               const targetId = streamingMsgIdRef.current;
+              flushPendingDeltas();
               clearPendingStream();
               if (targetId) {
                 setMessages((prev) =>
@@ -952,21 +978,30 @@ export function AiTutorTab({
             const delta = frame.delta ?? '';
             if (!delta) break;
             // Strictly deduplicate by seq so reconnects or duplicate socket frames never repeat text.
+            const isFirstDelta = lastDeltaSeqRef.current === 0;
             if (typeof frame.seq === 'number' && frame.seq > 0) {
               if (frame.seq <= lastDeltaSeqRef.current) break;
               lastDeltaSeqRef.current = frame.seq;
             }
             const targetId = streamingMsgIdRef.current;
             if (targetId) {
-              setMessages((prev) =>
-                prev.map((m) => (m.id === targetId ? { ...m, content: m.content + delta } : m)),
-              );
+              if (pendingDeltaRef.current.msgId === targetId) {
+                pendingDeltaRef.current.text += delta;
+              } else {
+                pendingDeltaRef.current = { msgId: targetId, text: delta };
+              }
+              if (isFirstDelta) {
+                flushPendingDeltas();
+              } else if (!deltaFlushTimerRef.current) {
+                deltaFlushTimerRef.current = setTimeout(flushPendingDeltas, 75);
+              }
             }
             break;
           }
           case 'task.attachment': {
             const targetId = streamingMsgIdRef.current;
             if (targetId && frame.url) {
+              flushPendingDeltas();
               setMessages((prev) =>
                 prev.map((m) =>
                   m.id === targetId
@@ -982,6 +1017,7 @@ export function AiTutorTab({
           }
           case 'task.done': {
             const targetId = streamingMsgIdRef.current;
+            flushPendingDeltas();
             clearPendingStream();
             followSettleUntilRef.current = Date.now() + 600;
             if (targetId) {
@@ -1068,11 +1104,12 @@ export function AiTutorTab({
       disposed = true;
       appStateSub.remove();
       clearSendAckTimer();
+      clearDeltaBuffer();
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       wsRef.current?.close();
       wsRef.current = null;
     };
-  }, [base, token, refreshSessions, clearSendAckTimer, clearPendingStream, failPendingStream]);
+  }, [base, token, refreshSessions, clearSendAckTimer, clearDeltaBuffer, flushPendingDeltas, clearPendingStream, failPendingStream]);
 
   const processAndUploadImage = useCallback(
     async (rawUri: string) => {

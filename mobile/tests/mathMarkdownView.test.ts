@@ -4,6 +4,7 @@ import test from 'node:test';
 import { createContext, runInContext, runInNewContext } from 'node:vm';
 import katex from 'katex';
 import ts from 'typescript';
+import { splitStreamingMarkdown } from '../src/components/tutorStreamingMarkdown.ts';
 
 const component = readFileSync(new URL('../src/components/MathMarkdownView.tsx', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(`${component}\nexport { buildHtmlShell };`, {
@@ -79,9 +80,9 @@ function openWebView(failRendering = false) {
     resourceEvent(event: string) {
       resourceEvents.get(event)?.();
     },
-    render(content: string, streaming = false, foreground = 0, settle = true) {
+    render(content: string, streaming = false, foreground = 0, settle = true, pendingMath = 'none') {
       runInContext(
-        `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}, ${++requestId})`,
+        `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}, ${++requestId}, ${JSON.stringify(pendingMath)})`,
         context,
         { timeout: 1000 },
       );
@@ -239,4 +240,78 @@ test('waits for incomplete LaTeX delimiters to close while streaming, then rende
   const finishedUnclosed = webView.render('价格是 $5', false);
   assert.doesNotMatch(finishedUnclosed.html, /class="math-inline-pending"/);
   assert.match(finishedUnclosed.html, /\$5/);
+});
+
+test('splitStreamingMarkdown gates incomplete LaTeX before rendering and preserves code/currency', () => {
+  // Complete formulas pass through cleanly
+  assert.deepEqual(
+    splitStreamingMarkdown('由 $a^2+b^2=c^2$ 和 $$\\frac{1}{2}$$ 得证'),
+    { visible: '由 $a^2+b^2=c^2$ 和 $$\\frac{1}{2}$$ 得证', pending: 'none' },
+  );
+
+  // Unclosed block math ($$ and \[) holds back all partial LaTeX
+  assert.deepEqual(
+    splitStreamingMarkdown('推导：\n$$\n\\frac{a+b}{c'),
+    { visible: '推导：\n', pending: 'block-math' },
+  );
+  assert.deepEqual(
+    splitStreamingMarkdown('推导：\n\\[\n\\tan A = \\frac{BC}'),
+    { visible: '推导：\n', pending: 'block-math' },
+  );
+
+  // Lone leading $ on a new line waits silently so $$ split across tokens never flickers
+  assert.deepEqual(
+    splitStreamingMarkdown('推导：\n$'),
+    { visible: '推导：\n', pending: 'none' },
+  );
+
+  // Unclosed inline math ($ and \() holds back all partial LaTeX
+  assert.deepEqual(
+    splitStreamingMarkdown('所以 $x^2 + 2x'),
+    { visible: '所以 ', pending: 'inline-math' },
+  );
+  assert.deepEqual(
+    splitStreamingMarkdown('已知 \\(\\sin x'),
+    { visible: '已知 ', pending: 'inline-math' },
+  );
+
+  // Trailing lone backslash waits silently for ( or [
+  assert.deepEqual(
+    splitStreamingMarkdown('已知 \\'),
+    { visible: '已知 ', pending: 'none' },
+  );
+
+  // Currency and code blocks are not treated as unclosed LaTeX
+  assert.deepEqual(
+    splitStreamingMarkdown('一共 $50 元，买书用掉'),
+    { visible: '一共 $50 元，买书用掉', pending: 'none' },
+  );
+  assert.deepEqual(
+    splitStreamingMarkdown('```js\nconst price = "$100";\n```'),
+    { visible: '```js\nconst price = "$100";\n```', pending: 'none' },
+  );
+  assert.deepEqual(
+    splitStreamingMarkdown('行内代码 `$unclosed` 继续输出'),
+    { visible: '行内代码 `$unclosed` 继续输出', pending: 'none' },
+  );
+});
+
+test('WebView renders gated pendingMath placeholders cleanly and replaces them once closed', () => {
+  const webView = openWebView();
+  const s1 = splitStreamingMarkdown('步骤一：\n$$\n\\frac{a+b');
+  const r1 = webView.render(s1.visible, true, 0, true, s1.pending);
+  assert.match(r1.html, /<p>步骤一：<\/p><div class="math-pending">公式排版中…<\/div>/);
+
+  // More partial tokens inside the same unclosed $$ produce identical visible+pending -> no extra DOM write
+  const s2 = splitStreamingMarkdown('步骤一：\n$$\n\\frac{a+b}{c+d}');
+  assert.deepEqual(s2, s1);
+  const r2 = webView.render(s2.visible, true, 0, true, s2.pending);
+  assert.equal(r2.writes, r1.writes);
+
+  // Closing $$ renders the complete KaTeX block in one shot
+  const s3 = splitStreamingMarkdown('步骤一：\n$$\n\\frac{a+b}{c+d}\n$$');
+  assert.equal(s3.pending, 'none');
+  const r3 = webView.render(s3.visible, true, 0, true, s3.pending);
+  assert.doesNotMatch(r3.html, /math-pending/);
+  assert.match(r3.html, /class="katex-display"/);
 });
