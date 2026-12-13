@@ -53,8 +53,10 @@ func run() error {
 		return api.Backup(context.Background(), db, os.Args[2])
 	}
 	config := api.Config{
-		CodeSecret:     os.Getenv("REVIEW_CODE_SECRET"),
-		AIWorkerSecret: os.Getenv("AI_WORKER_SECRET"),
+		CodeSecret:        os.Getenv("REVIEW_CODE_SECRET"),
+		AIWorkerSecret:    os.Getenv("AI_WORKER_SECRET"),
+		AndroidReleaseDir: os.Getenv("REVIEW_ANDROID_RELEASE_DIR"),
+		AndroidBuildTools: os.Getenv("REVIEW_ANDROID_BUILD_TOOLS"),
 		AIDirect: api.AIDirectConfig{
 			OpenRouterKey:   os.Getenv("OPENROUTER_API_KEY"),
 			OpenRouterModel: os.Getenv("OPENROUTER_CHAT_MODEL"),

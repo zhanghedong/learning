@@ -7,6 +7,7 @@
     report: 'tabReport',
     users: 'tabUsers',
     ai: 'tabAI',
+    android: 'tabAndroid',
   };
 
   const state = {
@@ -59,7 +60,7 @@
   async function apiFetch(path, options = {}) {
     const headers = { ...(options.headers || {}) };
     if (state.token) headers.Authorization = `Bearer ${state.token}`;
-    if (options.body && typeof options.body !== 'string') {
+    if (options.body && typeof options.body !== 'string' && !(options.body instanceof FormData)) {
       headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(options.body);
     }
@@ -127,6 +128,7 @@
       if (changedTab && tab === 'report') await loadWeeklyReport();
       if (changedTab && tab === 'users') await loadUsers();
       if (changedTab && tab === 'ai') await Promise.all([loadAIRouting(), loadAITutorPrompts()]);
+      if (changedTab && tab === 'android') await loadAndroidReleases();
     } catch (err) {
       if (state.user && state.activeTab === tab) showFlash(err.message, true);
     }
@@ -1106,6 +1108,42 @@
       });
     });
   }
+
+  async function loadAndroidReleases() {
+    const { enabled, releases } = await apiFetch('/api/v1/admin/android-releases');
+    $('androidReleaseFields').disabled = !enabled;
+    $('androidReleaseStatus').textContent = enabled ? '' : '服务器尚未启用 Android 上传发布。';
+    $('androidReleaseList').innerHTML = releases.length ? releases.map((release, index) => `
+      <li>
+        <strong>${esc(release.versionName)} · 构建 ${esc(release.versionCode)}</strong>
+        ${index === 0 ? ' · 当前下载版本' : ''}
+        ${release.publishedAt ? `<div class="muted">${esc(new Date(release.publishedAt).toLocaleString())} · ${esc(release.revision?.slice(0, 12))}</div>` : ''}
+        ${release.notes ? `<div>${esc(release.notes)}</div>` : ''}
+      </li>`).join('') : '<li>暂无版本</li>';
+  }
+
+  $('androidReleaseForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearFlash();
+    const form = event.currentTarget;
+    const body = new FormData(form);
+    const fields = $('androidReleaseFields');
+    fields.disabled = true;
+    const status = $('androidReleaseStatus');
+    status.textContent = '正在上传、校验并发布 APK…';
+    try {
+      const release = await apiFetch('/api/v1/admin/android-releases', { method: 'POST', body });
+      form.reset();
+      showFlash(`Android ${release.versionName}（${release.versionCode}）已发布，升级方式为提示升级。`);
+    } catch (err) {
+      showFlash(err.message, true);
+    }
+    try {
+      await loadAndroidReleases();
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  });
 
   document.querySelectorAll('.admin-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
