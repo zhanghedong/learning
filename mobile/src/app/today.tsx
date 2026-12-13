@@ -22,12 +22,10 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  cancelAnimation,
   Easing as ReanimatedEasing,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -269,38 +267,6 @@ export default function TodayScreen() {
   const [newBack, setNewBack] = useState('');
   const [newNote, setNewNote] = useState('');
   const [rewardsData, setRewardsData] = useState<RewardSummaryResponse | null>(null);
-  const [refreshingRewards, setRefreshingRewards] = useState(false);
-  const refreshSpin = useSharedValue(0);
-  const refreshSpinStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${refreshSpin.get()}deg` }],
-  }));
-
-  const handleRefreshRewards = useCallback(async () => {
-    if (refreshingRewards || !auth.session || !auth.base) return;
-    setRefreshingRewards(true);
-    refreshSpin.set(0);
-    refreshSpin.set(
-      withRepeat(
-        withTiming(360, { duration: 650, easing: ReanimatedEasing.linear, reduceMotion: ReduceMotion.System }),
-        -1,
-        false,
-      ),
-    );
-    const minSpin = new Promise((r) => setTimeout(r, 500));
-    try {
-      const [fresh] = await Promise.all([
-        fetchRewardsSummary(auth.base, auth.session.token),
-        minSpin,
-      ]);
-      setRewardsData(fresh);
-    } catch {
-      await minSpin;
-    } finally {
-      cancelAnimation(refreshSpin);
-      refreshSpin.set(0);
-      setRefreshingRewards(false);
-    }
-  }, [refreshingRewards, auth.session, auth.base, refreshSpin]);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackNote, setFeedbackNote] = useState('');
   const [wishModalOpen, setWishModalOpen] = useState(false);
@@ -2528,48 +2494,23 @@ export default function TodayScreen() {
 
               {/* Hero Card: Points Balance & Wish Goal */}
               <View style={[...profileCardSurface, { padding: isPhone ? 18 : 22, gap: 14 }]}>
-                {/* Balance Row */}
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <View style={{ gap: 2 }}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary }}>当前可用积分</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-                      <Text
-                        style={{
-                          fontSize: 36,
-                          fontWeight: '800',
-                          color: theme.accentGold,
-                          fontVariant: ['tabular-nums'],
-                          letterSpacing: -0.8,
-                          lineHeight: 42,
-                        }}
-                      >
-                        {balance}
-                      </Text>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.accentGold }}>分</Text>
-                    </View>
+                <View style={{ gap: 2 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary }}>当前可用积分</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+                    <Text
+                      style={{
+                        fontSize: 36,
+                        fontWeight: '800',
+                        color: theme.accentGold,
+                        fontVariant: ['tabular-nums'],
+                        letterSpacing: -0.8,
+                        lineHeight: 42,
+                      }}
+                    >
+                      {balance}
+                    </Text>
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: theme.accentGold }}>分</Text>
                   </View>
-                  <TactilePressable
-                    haptic="none"
-                    accessibilityLabel="刷新余额"
-                    disabled={refreshingRewards}
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: 17,
-                      backgroundColor: refreshingRewards ? theme.subjectChineseBg : theme.bgSubtle,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                    onPress={() => void handleRefreshRewards()}
-                  >
-                    <Animated.View style={refreshSpinStyle}>
-                      <FlatIcon
-                        name="refresh"
-                        size={15.5}
-                        color={refreshingRewards ? theme.subjectChinese : theme.textSecondary}
-                      />
-                    </Animated.View>
-                  </TactilePressable>
                 </View>
 
                 {/* Active Wish Inset Panel */}
