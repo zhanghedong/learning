@@ -143,13 +143,13 @@ func (s *Server) finishAIAttemptLocked(task *aiTaskState, engine, code string, d
 			return aiAttemptResult{}
 		}
 	}
-	if code == "" && task.replyBufferLimit() > 0 {
-		reply := task.guardedReply(task.content.String())
-		task.content.Reset()
-		task.content.WriteString(reply)
-		h.sendToUserLocked(task.userID, aiClientOutbound{
-			Type: "task.delta", TaskID: task.taskID, SessionID: task.sessionID, Seq: 1, Delta: reply,
-		})
+	if code == "" && !task.background {
+		var buffered string
+		if task.replyBufferLimit() > 0 {
+			buffered = task.content.String()
+			task.content.Reset()
+		}
+		h.sendReplyLocked(task, task.finishReply(buffered))
 	}
 	return aiAttemptResult{task, code, ttft, duration}
 }

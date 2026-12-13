@@ -458,7 +458,12 @@ func (s *Server) persistTaskCancelled(ctx context.Context, task *aiTaskState) {
 		durationMs = time.Since(task.startedAt).Milliseconds()
 	}
 	assistantMsgID := ""
-	if partial := strings.TrimSpace(task.content.String()); partial != "" {
+	partial := strings.TrimSpace(task.content.String())
+	if task.replyBufferLimit() > 0 {
+		// Buffered replies haven't been checked or shown to the student.
+		partial = ""
+	}
+	if partial != "" {
 		assistantMsgID = "msg_" + randomToken()[:16]
 		_, _ = s.db.ExecContext(ctx,
 			`INSERT INTO ai_messages(id, session_id, user_id, role, content, mode, engine_used, status, created_at) VALUES(?,?,?,?,?,?,?,?,?)`,

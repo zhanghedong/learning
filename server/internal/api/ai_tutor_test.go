@@ -177,7 +177,10 @@ func TestAITutorStreamsWithoutExposingEngine(t *testing.T) {
 		Type: "task.delta", TaskID: dispatch.TaskID, Seq: 1, Delta: "先看配方法：", EngineUsed: "codex",
 	})
 	writeJSONFrame(t, ctx, workerConn, aiWorkerInbound{
-		Type: "task.delta", TaskID: dispatch.TaskID, Seq: 2, Delta: "$y=a(x-h)^2+k$", EngineUsed: "codex",
+		Type: "task.delta", TaskID: dispatch.TaskID, Seq: 2, Delta: `$y=a(x-h)^2+k$，$a\n`,
+	})
+	writeJSONFrame(t, ctx, workerConn, aiWorkerInbound{
+		Type: "task.delta", TaskID: dispatch.TaskID, Seq: 3, Delta: "eq0$", EngineUsed: "codex",
 	})
 	writeJSONFrame(t, ctx, workerConn, aiWorkerInbound{
 		Type: "task.attachment", TaskID: dispatch.TaskID, Kind: "image", URL: "https://oss.example.com/fig1.png",
@@ -201,7 +204,7 @@ func TestAITutorStreamsWithoutExposingEngine(t *testing.T) {
 			break
 		}
 	}
-	if gotText.String() != "先看配方法：$y=a(x-h)^2+k$" {
+	if gotText.String() != "先看配方法：$y=a(x-h)^2+k$，$a$ 不能等于 $0$" {
 		t.Fatalf("unexpected streamed text: %q", gotText.String())
 	}
 	if doneFrame.MessageID == "" {
@@ -221,6 +224,9 @@ func TestAITutorStreamsWithoutExposingEngine(t *testing.T) {
 	}
 
 	for _, msg := range msgs {
+		if m := msg.(map[string]any); m["role"] == "assistant" && m["content"] != gotText.String() {
+			t.Fatalf("stored answer differs from stream: %v", m["content"])
+		}
 		if _, exists := msg.(map[string]any)["engineUsed"]; exists {
 			t.Fatalf("public history includes engine: %+v", msg)
 		}

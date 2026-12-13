@@ -44,6 +44,8 @@ type aiTutorPromptSettings struct {
 	MaxLength     int    `json:"maxLength"`
 }
 
+const aiMathRelationRules = `题干、选项、提示和解析中的“不等于”关系必须用中文写在公式外，变量和数值可分别用 LaTeX 排版。禁止用 \ne、\neq 或 ≠ 表示该关系。分母为 $x-3$ 时写“$x$ 不能等于 $3$”，两个条件写“$x\ge -2$，且 $x$ 不能等于 $3$”。输出前逐处检查，确保没有遗漏。`
+
 const aiTutorContextRules = `以下规则优先于前文相冲突的回复模板。指代不明时，只用一句简短确认问句列出候选旧题的区别，不要求重发题干，不展开解答。旧图只有占位且缺少必要条件时，不编造题设，只用一句不超过 50 字的话指出缺少的具体图形或数值信息，请补充或重发题图，不加铺垫。`
 
 const aiSocraticReplyRules = `除非学生已经完成推演并给出最终结论，或明确要求核对答案、直接看答案或解析，否则继续启发引导，不输出最终数值、选项、完整解法或后续步骤。每轮只推进当前一步，最多 3 句话、150 字，不分步编号，结尾只问 1 个问题。学生说不会、脑子空白或连续答错时，把当前一步再拆细，只给一个可立即尝试的起步动作或局部提示，不复述上一轮的问题。`
@@ -82,7 +84,18 @@ func (task *aiTaskState) replyBufferLimit() int {
 	return 0
 }
 
-func (task *aiTaskState) guardedReply(response string) string {
+func (task *aiTaskState) finishReply(response string) string {
+	limit := task.replyBufferLimit()
+	if limit > 0 && len(response) >= limit {
+		if task.mode == aiModeSocratic {
+			return aiSocraticFallback
+		}
+		return aiHomeworkFallback
+	}
+	response = task.mathStream.write(response, true)
+	if limit == 0 {
+		return response
+	}
 	if task.mode == aiModeSocratic {
 		return task.guardedGuidedReply(response)
 	}
@@ -121,7 +134,7 @@ func aiSystemPrompt(mode, prompt, continuity string) string {
 		prompt = defaultAITutorPrompt(mode)
 	}
 	if mode == aiModeChat {
-		return strings.Join([]string{prompt, aiChatReplyRules, aiModelIdentityGuidance}, "\n")
+		return strings.Join([]string{prompt, aiChatReplyRules, aiMathRelationRules, aiModelIdentityGuidance}, "\n")
 	}
 	if continuity == "" {
 		continuity = aiTutorContinuityGuidance
@@ -130,7 +143,7 @@ func aiSystemPrompt(mode, prompt, continuity string) string {
 	if mode == aiModeSocratic {
 		rules = aiSocraticReplyRules
 	}
-	return strings.Join([]string{prompt, aiSVGGuidance, continuity, aiTutorContextRules, rules, aiModelIdentityGuidance}, "\n")
+	return strings.Join([]string{prompt, aiSVGGuidance, continuity, aiTutorContextRules, rules, aiMathRelationRules, aiModelIdentityGuidance}, "\n")
 }
 
 func aiReplyPromptForTurn(systemPrompt, mode, text string) string {

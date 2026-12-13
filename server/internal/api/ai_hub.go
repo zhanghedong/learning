@@ -198,6 +198,8 @@ type aiTaskState struct {
 	startedAt    time.Time
 	firstDelta   time.Time
 	content      strings.Builder
+	mathStream   aiMathStream
+	replySeq     int
 	attachments  []aiAttachment
 	cancelled    bool
 }
@@ -575,7 +577,11 @@ func (h *aiHub) handleWorkerDelta(w *aiWorkerConn, msg aiWorkerInbound) {
 		}
 		return
 	}
-	if !task.background || task.content.Len() <= aiChatSummaryMaxBytes {
+	if !task.background {
+		h.sendReplyLocked(task, task.mathStream.write(msg.Delta, false))
+		return
+	}
+	if task.content.Len() <= aiChatSummaryMaxBytes {
 		task.content.WriteString(msg.Delta)
 	}
 	h.sendToUserLocked(task.userID, aiClientOutbound{
@@ -584,6 +590,17 @@ func (h *aiHub) handleWorkerDelta(w *aiWorkerConn, msg aiWorkerInbound) {
 		SessionID: task.sessionID,
 		Seq:       msg.Seq,
 		Delta:     msg.Delta,
+	})
+}
+
+func (h *aiHub) sendReplyLocked(task *aiTaskState, delta string) {
+	if delta == "" {
+		return
+	}
+	task.content.WriteString(delta)
+	task.replySeq++
+	h.sendToUserLocked(task.userID, aiClientOutbound{
+		Type: "task.delta", TaskID: task.taskID, SessionID: task.sessionID, Seq: task.replySeq, Delta: delta,
 	})
 }
 
