@@ -69,7 +69,10 @@ import { TutorImagePreview } from './TutorImagePreview';
 import { MathMarkdownView } from './MathMarkdownView';
 import { TactilePressable } from './TactilePressable';
 import { matchesTutorRequest } from './tutorChatFrame';
-import { computeKeyboardHideScrollPlan, TutorScrollFollow } from './tutorScrollFollow';
+import { computeKeyboardHideScrollPlan, tutorBottomTarget, TutorScrollFollow } from './tutorScrollFollow';
+
+// Draft edits should not re-render unchanged history WebViews.
+const TutorReply = React.memo(MathMarkdownView);
 
 interface AiTutorTabProps {
   theme: ThemeColors;
@@ -537,18 +540,19 @@ export function AiTutorTab({
     setListPaddingFloor(0);
   }, [kbScrollMode]);
 
+  useEffect(() => () => scrollFollow.cancelFrame(), [scrollFollow]);
+
   const scrollToBottom = useCallback((animated = false) => {
-    if (!scrollFollow.shouldFollow || kbScrollActiveRef.current) return;
-    requestAnimationFrame(() => {
-      // A drag or keyboard-dismiss scroll can begin after the layout callback queued this scroll.
-      if (!scrollFollow.shouldFollow || kbScrollActiveRef.current) return;
-      if (contentHeightRef.current > 0 && listHeightRef.current > 0) {
-        const targetOffset = Math.max(0, contentHeightRef.current - listHeightRef.current);
-        scrollOffsetRef.current = targetOffset;
-        listRef.current?.scrollToOffset({ offset: targetOffset, animated });
-      } else {
-        listRef.current?.scrollToEnd({ animated });
-      }
+    if (kbScrollActiveRef.current) return;
+    scrollFollow.schedule(animated, (animate) => {
+      if (kbScrollActiveRef.current || !listRef.current || listHeightRef.current <= 0) return;
+      const target = tutorBottomTarget({
+        offset: scrollOffsetRef.current,
+        bottomOffset: contentHeightRef.current - listHeightRef.current,
+      });
+      if (target === null) return;
+      scrollOffsetRef.current = target;
+      listRef.current.scrollToOffset({ offset: target, animated: animate });
     });
   }, [listRef, scrollFollow]);
 
@@ -632,7 +636,6 @@ export function AiTutorTab({
       setPlusMenuOpen(false);
       setModeMenuOpen(false);
       onKeyboardVisibilityChange?.(true);
-      setTimeout(() => scrollToBottom(!reduceMotionRef.current), 40);
     });
     const hideSub = Keyboard.addListener(hideEvent, (e) => {
       const dur = Platform.OS === 'ios' ? Math.max(180, e.duration || 220) : 180;
@@ -648,7 +651,7 @@ export function AiTutorTab({
         reduceMotion: reduceMotionRef.current,
       });
 
-      if (plan.shouldAnimate) {
+      if (plan.shouldAnimate && scrollFollow.shouldFollow) {
         setListPaddingFloor(plan.holdPaddingBottom);
         kbScrollActiveRef.current = true;
         kbScrollStartLift.set(currentLift);
@@ -702,7 +705,7 @@ export function AiTutorTab({
     };
   }, [
     onKeyboardVisibilityChange,
-    scrollToBottom,
+    scrollFollow,
     bottomDockReserve,
     insets.bottom,
     keyboardLift,
@@ -791,13 +794,11 @@ export function AiTutorTab({
         setErrorBanner('');
         setStatusBanner('');
         resumeScrollFollow();
-        setTimeout(() => scrollToBottom(), 50);
-        setTimeout(() => scrollToBottom(), 180);
+        scrollToBottom();
         // Give the list / math WebViews time to lay out and settle at the bottom, then fade in.
         const revealDelay = list.length > 0 ? 230 : 40;
         fadeTimerRef.current = setTimeout(() => {
           if (loadSeqRef.current !== seq) return;
-          scrollToBottom();
           listTransition.set(
             withTiming(1, {
               duration: 280,
@@ -1472,18 +1473,16 @@ export function AiTutorTab({
 
   const handleListScrollEndDrag = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
-    const wasFollowing = scrollFollow.shouldFollow;
     scrollFollow.endDrag(getTutorScrollPosition(e));
     setShowScrollToBottom(scrollFollow.paused);
-    if (!wasFollowing) scrollToBottom();
+    if (scrollFollow.takePendingLayout()) scrollToBottom();
   }, [scrollFollow, scrollToBottom]);
 
   const handleListMomentumEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
-    const wasFollowing = scrollFollow.shouldFollow;
     scrollFollow.endMomentum(getTutorScrollPosition(e));
     setShowScrollToBottom(scrollFollow.paused);
-    if (!wasFollowing) scrollToBottom();
+    if (scrollFollow.takePendingLayout()) scrollToBottom();
   }, [scrollFollow, scrollToBottom]);
 
   const handleDrawerDragStart = useCallback(
@@ -1626,10 +1625,12 @@ export function AiTutorTab({
           // Android can cancel a fling on touch without emitting onMomentumScrollEnd.
           onTouchStart={() => scrollFollow.interruptMomentum()}
           onLayout={(e) => {
+            if (listHeightRef.current === e.nativeEvent.layout.height) return;
             listHeightRef.current = e.nativeEvent.layout.height;
             if (messages.length > 0) scrollToBottom();
           }}
           onContentSizeChange={(_w, h) => {
+            if (contentHeightRef.current === h) return;
             contentHeightRef.current = h;
             if (messages.length > 0) {
               const animateOpening = !reduceMotionRef.current && Date.now() < kbOpeningUntilRef.current;
@@ -1637,6 +1638,7 @@ export function AiTutorTab({
             }
           }}
           onScrollBeginDrag={(e) => {
+            kbOpeningUntilRef.current = 0;
             cancelKeyboardScrollSync();
             scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
             scrollFollow.beginDrag(getTutorScrollPosition(e));
@@ -1705,7 +1707,7 @@ export function AiTutorTab({
               <View style={styles.aiRow}>
                 <View style={styles.aiReplyBlock}>
                   {item.content ? (
-                    <MathMarkdownView content={item.content} theme={theme} streaming={isStreamingThis} />
+                    <TutorReply content={item.content} theme={theme} streaming={isStreamingThis} />
                   ) : isStreamingThis ? (
                     <TutorThinkingIndicator label={statusBanner || '正在准备解答…'} theme={theme} active={active} />
                   ) : null}

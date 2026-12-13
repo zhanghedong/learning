@@ -5,6 +5,40 @@ type ScrollPosition = { offset: number; bottomOffset: number };
 
 export class TutorScrollFollow {
   private following = true;
+  private frame: number | null = null;
+  private animate = false;
+  private pendingLayout = false;
+
+  // Resolve the destination from the latest measurements once per frame.
+  schedule(animated: boolean, run: (animated: boolean) => void) {
+    if (!this.following) return;
+    if (!this.shouldFollow) {
+      this.pendingLayout = true;
+      return;
+    }
+    this.animate ||= animated;
+    if (this.frame !== null) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = null;
+      const animate = this.animate;
+      this.animate = false;
+      if (this.shouldFollow) run(animate);
+    });
+  }
+
+  cancelFrame() {
+    if (this.frame !== null) cancelAnimationFrame(this.frame);
+    this.frame = null;
+    this.animate = false;
+  }
+
+  // Only catch up if a layout actually changed while touch scrolling.
+  takePendingLayout() {
+    const pending = this.pendingLayout;
+    this.pendingLayout = false;
+    return pending && this.shouldFollow;
+  }
+
   private gesture: { phase: 'drag' | 'released' | 'momentum'; anchor: number } | null = null;
 
   get shouldFollow() {
@@ -16,11 +50,15 @@ export class TutorScrollFollow {
   }
 
   reset() {
+    this.cancelFrame();
+    this.pendingLayout = false;
     this.following = true;
     this.gesture = null;
   }
 
   beginDrag(position: ScrollPosition) {
+    this.pendingLayout = this.frame !== null;
+    this.cancelFrame();
     this.gesture = { phase: 'drag', anchor: this.clampOffset(position) };
   }
 
@@ -46,7 +84,10 @@ export class TutorScrollFollow {
   }
 
   beginMomentum() {
-    if (this.gesture?.phase === 'released') this.gesture.phase = 'momentum';
+    if (this.gesture?.phase !== 'released') return;
+    this.pendingLayout ||= this.frame !== null;
+    this.cancelFrame();
+    this.gesture.phase = 'momentum';
   }
 
   interruptMomentum() {
@@ -76,6 +117,12 @@ export class TutorScrollFollow {
   private clampOffset({ offset, bottomOffset }: ScrollPosition) {
     return Math.min(Math.max(offset, 0), bottomOffset);
   }
+}
+
+// Native scrolling already clamps shrinking content and settles overscroll.
+// Never fight that bounce or chase sub-pixel WebView measurement changes.
+export function tutorBottomTarget({ offset, bottomOffset }: ScrollPosition) {
+  return bottomOffset > 0 && bottomOffset - Math.max(0, offset) > 2 ? bottomOffset : null;
 }
 
 export interface KeyboardHideScrollInput {
