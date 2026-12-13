@@ -195,3 +195,48 @@ test('an offscreen WebView can finish measuring before it receives animation fra
   webView.nextFrame();
   assert.deepEqual(webView.events, ['height:0:1:42:360']);
 });
+
+test('waits for incomplete LaTeX delimiters to close while streaming, then renders KaTeX', () => {
+  const webView = openWebView();
+
+  // Unclosed display math ($$ and \[) holds a stable placeholder while streaming.
+  const pendingDollarBlock = webView.render('计算如下：\n$$\n\\frac{a+b}{c', true);
+  assert.match(pendingDollarBlock.html, /<p>计算如下：<\/p>/);
+  assert.match(pendingDollarBlock.html, /class="math-pending"/);
+  assert.doesNotMatch(pendingDollarBlock.html, /\\frac/);
+
+  const closedDollarBlock = webView.render('计算如下：\n$$\n\\frac{a+b}{c}\n$$', true);
+  assert.doesNotMatch(closedDollarBlock.html, /class="math-pending"/);
+  assert.match(closedDollarBlock.html, /class="math-block"/);
+  assert.match(closedDollarBlock.html, /class="katex-display"/);
+
+  const pendingBracketBlock = webView.render('步骤：\n\\[\n\\tan A = \\frac{BC}', true);
+  assert.match(pendingBracketBlock.html, /class="math-pending"/);
+  assert.doesNotMatch(pendingBracketBlock.html, /\\tan/);
+
+  const closedBracketBlock = webView.render('步骤：\n\\[\n\\tan A = \\frac{BC}{AB}\n\\]', true);
+  assert.doesNotMatch(closedBracketBlock.html, /class="math-pending"/);
+  assert.match(closedBracketBlock.html, /class="katex-display"/);
+
+  // Unclosed inline math ($ and \() waits until closed while streaming.
+  const pendingInlineDollar = webView.render('由勾股定理得 $a^2 + b^2', true);
+  assert.match(pendingInlineDollar.html, /class="math-inline-pending"/);
+  assert.doesNotMatch(pendingInlineDollar.html, /a\^2/);
+
+  const closedInlineDollar = webView.render('由勾股定理得 $a^2 + b^2 = c^2$，成立。', true);
+  assert.doesNotMatch(closedInlineDollar.html, /class="math-inline-pending"/);
+  assert.match(closedInlineDollar.html, /class="katex"/);
+
+  const pendingInlineParen = webView.render('已知 \\(\\sin x + \\cos', true);
+  assert.match(pendingInlineParen.html, /class="math-inline-pending"/);
+  assert.doesNotMatch(pendingInlineParen.html, /\\sin/);
+
+  // Currency and finished (non-streaming) unmatched $ render as normal text.
+  const currencyStreaming = webView.render('价格一共是 $50 元', true);
+  assert.doesNotMatch(currencyStreaming.html, /class="math-inline-pending"/);
+  assert.match(currencyStreaming.html, /\$50 元/);
+
+  const finishedUnclosed = webView.render('价格是 $5', false);
+  assert.doesNotMatch(finishedUnclosed.html, /class="math-inline-pending"/);
+  assert.match(finishedUnclosed.html, /\$5/);
+});
