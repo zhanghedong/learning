@@ -66,7 +66,11 @@ import { FlatIcon } from './FlatIcon';
 import { getTabletBottomDockTop } from './FloatingNav';
 import { ImageCropModal, type CropSourceImage } from './ImageCropModal';
 import { TutorImagePreview } from './TutorImagePreview';
-import { MathMarkdownView, type MathMarkdownHeightCache } from './MathMarkdownView';
+import {
+  MathMarkdownView,
+  type MathMarkdownHeightCache,
+  type MathMarkdownHtmlCache,
+} from './MathMarkdownView';
 import { TactilePressable } from './TactilePressable';
 import { matchesTutorRequest } from './tutorChatFrame';
 import { computeKeyboardHideScrollPlan, tutorBottomTarget, TutorScrollFollow } from './tutorScrollFollow';
@@ -111,6 +115,68 @@ const sessionMemoryCache: {
   mode: null,
   messages: [],
 };
+
+// Module-level caches keep rendered KaTeX HTML, measured heights, and recent session
+// message lists alive across session switches and tab remounts (scoped per user/base).
+const MAX_CACHED_SESSIONS = 20;
+const sessionMessagesCache = new Map<string, { mode: TutorMode | null; messages: TutorMessageItem[] }>();
+const scopedHeightCaches = new Map<string, MathMarkdownHeightCache>();
+const scopedHtmlCaches = new Map<string, MathMarkdownHtmlCache>();
+
+function getScopedCache<T>(store: Map<string, Map<string, T>>, scopeKey: string): Map<string, T> {
+  let cache = store.get(scopeKey);
+  if (!cache) {
+    cache = new Map<string, T>();
+    store.set(scopeKey, cache);
+  }
+  return cache;
+}
+
+function saveSessionCache(
+  key: string,
+  entry: { mode: TutorMode | null; messages: TutorMessageItem[] },
+) {
+  sessionMessagesCache.delete(key);
+  sessionMessagesCache.set(key, entry);
+  if (sessionMessagesCache.size > MAX_CACHED_SESSIONS) {
+    const oldest = sessionMessagesCache.keys().next();
+    if (!oldest.done) sessionMessagesCache.delete(oldest.value);
+  }
+}
+
+function areTutorMessagesEqual(a: TutorMessageItem[], b: TutorMessageItem[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ma = a[i];
+    const mb = b[i];
+    if (
+      ma.id !== mb.id ||
+      ma.content !== mb.content ||
+      ma.status !== mb.status ||
+      ma.feedback !== mb.feedback ||
+      ma.images.length !== mb.images.length ||
+      ma.attachments.length !== mb.attachments.length
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function mergePreservingLocalKeys(
+  prev: TutorMessageItem[],
+  next: TutorMessageItem[],
+): TutorMessageItem[] {
+  if (prev.length === 0) return next;
+  const keyById = new Map<string, string>();
+  for (const m of prev) {
+    if (m.localKey) keyById.set(m.id, m.localKey);
+  }
+  return next.map((m) => {
+    const existingKey = keyById.get(m.id);
+    return existingKey && !m.localKey ? { ...m, localKey: existingKey } : m;
+  });
+}
 
 const MODE_OPTIONS: { key: TutorMode; title: string; subtitle: string }[] = [
   { key: 'socratic', title: '启发引导', subtitle: '一步步提示思路，不直接给答案' },
@@ -295,7 +361,15 @@ export function AiTutorTab({
   const [renaming, setRenaming] = useState(false);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [listWidth, setListWidth] = useState(screenWidth);
-  const replyHeights = useMemo<MathMarkdownHeightCache>(() => new Map(), [base, userId]);
+  const cacheScopeKey = `${base}|${userId}`;
+  const replyHeights = useMemo<MathMarkdownHeightCache>(
+    () => getScopedCache(scopedHeightCaches, cacheScopeKey),
+    [cacheScopeKey],
+  );
+  const replyHtmls = useMemo<MathMarkdownHtmlCache>(
+    () => getScopedCache(scopedHtmlCaches, cacheScopeKey),
+    [cacheScopeKey],
+  );
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
 
@@ -532,7 +606,10 @@ export function AiTutorTab({
     sessionMemoryCache.sessionId = sessionId;
     sessionMemoryCache.mode = sessionMode;
     sessionMemoryCache.messages = messages;
-  }, [userId, sessionId, sessionMode, messages]);
+    if (sessionId && messages.length > 0 && !messages.some((m) => m.status === 'streaming')) {
+      saveSessionCache(`${base}|${userId}|${sessionId}`, { mode: sessionMode, messages });
+    }
+  }, [base, userId, sessionId, sessionMode, messages]);
 
   const finishKeyboardHideScroll = useCallback((settledOffset?: number) => {
     kbScrollActiveRef.current = false;
@@ -798,6 +875,67 @@ export function AiTutorTab({
         fadeTimerRef.current = null;
       }
       closeDrawer();
+      const cacheKey = `${base}|${userId}|${id}`;
+      const cachedSession = sessionMessagesCache.get(cacheKey);
+      const matched =
+        sessions.find((s) => s.id === id) ?? searchResults?.find((s) => s.id === id);
+
+      if (cachedSession) {
+        // Instant swap from in-memory session cache; cached KaTeX HTML + heights prevent
+        // re-rendering LaTeX or flashing "正在排版…".
+        listTransition.set(
+          withTiming(0, {
+            duration: 90,
+            easing: Easing.inOut(Easing.quad),
+            reduceMotion: ReduceMotion.System,
+          }),
+        );
+        fadeTimerRef.current = setTimeout(() => {
+          if (loadSeqRef.current !== seq || streamingMsgIdRef.current) {
+            listTransition.set(1);
+            return;
+          }
+          const resolvedMode =
+            cachedSession.mode ?? matched?.mode ?? cachedSession.messages[cachedSession.messages.length - 1]?.mode ?? 'socratic';
+          sessionIdRef.current = id;
+          setSessionId(id);
+          setSessionMode(resolvedMode);
+          setModeMenuOpen(false);
+          setMessages(cachedSession.messages);
+          setErrorBanner('');
+          setStatusBanner('');
+          followSettleUntilRef.current = Date.now() + 900;
+          resumeScrollFollow();
+          scrollToBottom();
+          fadeTimerRef.current = setTimeout(() => {
+            if (loadSeqRef.current !== seq) return;
+            listTransition.set(
+              withTiming(1, {
+                duration: 180,
+                easing: Easing.inOut(Easing.quad),
+                reduceMotion: ReduceMotion.System,
+              }),
+            );
+          }, 50);
+        }, 95);
+
+        // Silently sync from server in the background without disturbing mounted WebViews.
+        void fetchTutorMessages(base, token, id)
+          .then(({ messages: remoteList, mode: remoteMode }) => {
+            if (loadSeqRef.current !== seq || sessionIdRef.current !== id || streamingMsgIdRef.current) return;
+            const nextMode = remoteMode ?? matched?.mode ?? remoteList[remoteList.length - 1]?.mode ?? 'socratic';
+            saveSessionCache(cacheKey, { mode: nextMode, messages: remoteList });
+            setSessionMode((prev) => (prev === nextMode ? prev : nextMode));
+            setMessages((prev) =>
+              areTutorMessagesEqual(prev, remoteList) ? prev : mergePreservingLocalKeys(prev, remoteList),
+            );
+          })
+          .catch(() => {
+            // Keep cached session visible on transient network error.
+          });
+        return;
+      }
+
       listTransition.set(
         withTiming(0, {
           duration: 160,
@@ -812,15 +950,15 @@ export function AiTutorTab({
           new Promise<void>((resolve) => setTimeout(resolve, 170)),
         ]);
         if (loadSeqRef.current !== seq) return;
-        const matched =
-          sessions.find((s) => s.id === id) ?? searchResults?.find((s) => s.id === id);
         if (streamingMsgIdRef.current) {
           listTransition.set(1);
           return;
         }
+        const resolvedMode = storedMode ?? matched?.mode ?? list[list.length - 1]?.mode ?? 'socratic';
+        saveSessionCache(cacheKey, { mode: resolvedMode, messages: list });
         sessionIdRef.current = id;
         setSessionId(id);
-        setSessionMode(storedMode ?? matched?.mode ?? list[list.length - 1]?.mode ?? 'socratic');
+        setSessionMode(resolvedMode);
         setModeMenuOpen(false);
         setMessages(list);
         setErrorBanner('');
@@ -852,7 +990,7 @@ export function AiTutorTab({
         setErrorBanner(e instanceof Error ? e.message : '加载历史会话失败');
       }
     },
-    [base, token, sessions, searchResults, resumeScrollFollow, scrollToBottom, closeDrawer, listTransition],
+    [base, userId, token, sessions, searchResults, resumeScrollFollow, scrollToBottom, closeDrawer, listTransition],
   );
 
   const startNewChat = useCallback(() => {
@@ -1357,6 +1495,7 @@ export function AiTutorTab({
       if (!token) return;
       try {
         await deleteTutorSession(base, token, id);
+        sessionMessagesCache.delete(`${base}|${userId}|${id}`);
         patchSessionLists((prev) => prev.filter((s) => s.id !== id));
         if (sessionId === id) {
           startNewChat();
@@ -1365,7 +1504,7 @@ export function AiTutorTab({
         Alert.alert('删除失败', e instanceof Error ? e.message : '请稍后重试');
       }
     },
-    [base, token, sessionId, startNewChat, patchSessionLists],
+    [base, userId, token, sessionId, startNewChat, patchSessionLists],
   );
 
   const handleTogglePinSession = useCallback(
@@ -1677,10 +1816,12 @@ export function AiTutorTab({
           style={styles.fullList}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
-          // Rich replies each mount a WebView. Limit the iOS pre-render window
-          // so offscreen replies don't compete with the visible ones.
-          windowSize={Platform.OS === 'ios' ? 9 : undefined}
-          maxToRenderPerBatch={Platform.OS === 'ios' ? 5 : undefined}
+          // Keep rendered replies mounted across normal up/down scrolling so pulling
+          // to the bottom never remounts WebViews or re-triggers "正在排版…".
+          initialNumToRender={30}
+          windowSize={21}
+          maxToRenderPerBatch={12}
+          removeClippedSubviews={false}
           maintainVisibleContentPosition={historyScrollAnchor}
           scrollEventThrottle={16}
           onScroll={handleListScroll}
@@ -1786,6 +1927,7 @@ export function AiTutorTab({
                       streaming={isStreamingThis}
                       layoutWidth={replyLayoutWidth}
                       heightCache={replyHeights}
+                      htmlCache={replyHtmls}
                     />
                   ) : isStreamingThis ? (
                     <TutorThinkingIndicator label={statusBanner || '正在准备解答…'} theme={theme} active={active} />

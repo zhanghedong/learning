@@ -10,16 +10,16 @@ const component = readFileSync(new URL('../src/components/MathMarkdownView.tsx',
 const compiled = ts.transpileModule(`${component}\nexport { buildHtmlShell };`, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
 }).outputText;
-const componentExports = {} as { buildHtmlShell(theme: object): string };
+const componentExports = {} as { buildHtmlShell(theme: object, preRenderedHtml?: string): string };
 runInNewContext(compiled, {
   exports: componentExports,
-  require: () => ({ StyleSheet: { create: Object }, KATEX_CSS: '', KATEX_JS: '' }),
+  require: () => ({ StyleSheet: { create: Object }, KATEX_CSS: '', KATEX_JS: '/*KATEX_BUNDLE*/' }),
 });
 const scripts = [...componentExports.buildHtmlShell({}).matchAll(/<script>([\s\S]*?)<\/script>/g)];
 const renderer = scripts.at(-1)![1];
 
-function openWebView(failRendering = false) {
-  let html = '';
+function openWebView(failRendering = false, preRenderedHtml?: string) {
+  let html = preRenderedHtml ?? '';
   let writes = 0;
   let height = 42;
   const images: { complete: boolean }[] = [];
@@ -63,9 +63,13 @@ function openWebView(failRendering = false) {
     clearTimeout: (id: number) => timers.delete(id),
   });
   const nextFrame = () => [...frames.values()].forEach((callback) => callback());
-  runInContext(renderer, context, { timeout: 1000 });
+  const shellScripts = [...componentExports.buildHtmlShell({}, preRenderedHtml).matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  const scriptToRun = shellScripts.at(-1)![1];
+  runInContext(scriptToRun, context, { timeout: 1000 });
   nextFrame();
-  assert.equal(events.length, 0, 'the empty WebView must not replace the native text');
+  if (!preRenderedHtml) {
+    assert.equal(events.length, 0, 'the empty WebView must not replace the native text');
+  }
   let requestId = 0;
   return {
     root,
@@ -80,9 +84,9 @@ function openWebView(failRendering = false) {
     resourceEvent(event: string) {
       resourceEvents.get(event)?.();
     },
-    render(content: string, streaming = false, foreground = 0, settle = true, pendingMath = 'none') {
+    render(content: string, streaming = false, foreground = 0, settle = true, pendingMath = 'none', reportHtml = false) {
       runInContext(
-        `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}, ${++requestId}, ${JSON.stringify(pendingMath)})`,
+        `window.__render(${JSON.stringify(content)}, ${streaming}, ${foreground}, ${++requestId}, ${JSON.stringify(pendingMath)}, ${reportHtml})`,
         context,
         { timeout: 1000 },
       );
@@ -314,4 +318,26 @@ test('WebView renders gated pendingMath placeholders cleanly and replaces them o
   const r3 = webView.render(s3.visible, true, 0, true, s3.pending);
   assert.doesNotMatch(r3.html, /math-pending/);
   assert.match(r3.html, /class="katex-display"/);
+});
+
+test('caches rendered KaTeX HTML and serves static shell without re-running KaTeX', () => {
+  const liveWebView = openWebView();
+  const reply = '结果：$$\\frac{1}{2}$$';
+  const rendered = liveWebView.render(reply, false, 0, true, 'none', true);
+  const htmlEvent = liveWebView.events.find((e) => e.startsWith('html:0:1:'));
+  assert.ok(htmlEvent, 'completed reply should report rendered HTML once for caching');
+  const cachedHtml = htmlEvent.slice('html:0:1:'.length);
+  assert.equal(cachedHtml, rendered.html);
+
+  // Static shell embeds the cached HTML and omits the KaTeX JS bundle
+  const staticShell = componentExports.buildHtmlShell({}, cachedHtml);
+  assert.equal(staticShell.includes('/*KATEX_BUNDLE*/'), false);
+  assert.equal(staticShell.includes(`<div id="root">${cachedHtml}</div>`), true);
+
+  // Mounting with cachedHtml does 0 DOM writes and still reports settled height
+  const cachedWebView = openWebView(false, cachedHtml);
+  const res = cachedWebView.render(reply, false, 0, true, 'none', false);
+  assert.equal(res.writes, 0);
+  assert.equal(res.html, cachedHtml);
+  assert.deepEqual(cachedWebView.events, ['height:0:1:42:360']);
 });
