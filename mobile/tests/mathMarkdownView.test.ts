@@ -10,10 +10,18 @@ const component = readFileSync(new URL('../src/components/MathMarkdownView.tsx',
 const compiled = ts.transpileModule(`${component}\nexport { buildHtmlShell };`, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
 }).outputText;
-const componentExports = {} as { buildHtmlShell(theme: object, preRenderedHtml?: string): string };
+const componentExports = {} as {
+  buildHtmlShell(theme: object, preRenderedHtml?: string): string;
+  estimateMathMarkdownHeight(content: string, layoutWidth: number): number;
+};
 runInNewContext(compiled, {
   exports: componentExports,
-  require: () => ({ StyleSheet: { create: Object }, KATEX_CSS: '', KATEX_JS: '/*KATEX_BUNDLE*/' }),
+  require: () => ({
+    memo: (fn: unknown) => fn,
+    StyleSheet: { create: Object },
+    KATEX_CSS: '',
+    KATEX_JS: '/*KATEX_BUNDLE*/',
+  }),
 });
 const scripts = [...componentExports.buildHtmlShell({}).matchAll(/<script>([\s\S]*?)<\/script>/g)];
 const renderer = scripts.at(-1)![1];
@@ -95,6 +103,11 @@ function openWebView(failRendering = false, preRenderedHtml?: string) {
         nextFrame();
       }
       return { html: root.innerHTML, writes };
+    },
+    prewarm(jobId: number, content: string) {
+      runInContext(`window.__prewarm(${jobId}, ${JSON.stringify(content)})`, context, { timeout: 1000 });
+      [...timers.values()].forEach((callback) => callback());
+      return { html: root.innerHTML };
     },
   };
 }
@@ -340,4 +353,22 @@ test('caches rendered KaTeX HTML and serves static shell without re-running KaTe
   assert.equal(res.writes, 0);
   assert.equal(res.html, cachedHtml);
   assert.deepEqual(cachedWebView.events, ['height:0:1:42:360']);
+});
+
+test('estimateMathMarkdownHeight scales with content and __prewarm returns height + KaTeX HTML', () => {
+  const shortEst = componentExports.estimateMathMarkdownHeight('**答案**：$x = 2$', 350);
+  const longEst = componentExports.estimateMathMarkdownHeight(
+    '## 解题步骤\n\n首先我们列出方程组：\n\n$$\n\\begin{cases} x + y = 5 \\\\ 2x - y = 1 \\end{cases}\n$$\n\n将两式相加得到 $3x = 6$，所以 $x = 2$，代回可得 $y = 3$。',
+    350,
+  );
+  assert.ok(shortEst >= 36 && shortEst < 90);
+  assert.ok(longEst > shortEst + 100);
+
+  const webView = openWebView();
+  webView.resize(138);
+  const { html } = webView.prewarm(7, '推导：$$\\frac{a+b}{2}$$');
+  const event = webView.events.find((e) => e.startsWith('prewarm:7:138:360:'));
+  assert.ok(event, 'prewarm should post jobId, height, width, and rendered HTML');
+  assert.equal(event.slice('prewarm:7:138:360:'.length), html);
+  assert.match(html, /class="katex-display"/);
 });

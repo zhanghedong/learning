@@ -39,6 +39,70 @@ export function needsRichMathRendering(text: string): boolean {
   return RICH_MARKER_RE.test(text);
 }
 
+/**
+ * Fast pure-JS height estimate used only for cold, uncached rich replies so
+ * never-seen-before history items reserve realistic space instead of jumping
+ * from a 26px placeholder to 400+px when scrolling up.
+ */
+export function estimateMathMarkdownHeight(content: string, layoutWidth: number): number {
+  if (!content) return 32;
+  const effectiveWidth = Math.max(160, layoutWidth || 340);
+  const text = content.replace(/\r\n/g, '\n').trim();
+  if (!text) return 32;
+
+  let height = 8;
+  // Estimate & strip fenced code blocks first.
+  const withoutFences = text.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n([\s\S]*?)(?:^ {0,3}\1[ \t]*(?=\n|$)|$)/gim, (_, _fence, code: string) => {
+    const lineCount = Math.max(1, code.replace(/\n$/, '').split('\n').length);
+    height += 36 + lineCount * 22;
+    return '\n';
+  });
+
+  // Estimate & strip display math blocks ($$...$$ and \[...\]).
+  const withoutDisplayMath = withoutFences
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex: string) => {
+      const rows = Math.max(1, tex.trim().split(/\\\\|\n/).filter((r) => r.trim()).length);
+      height += 38 + rows * 26;
+      return '\n';
+    })
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex: string) => {
+      const rows = Math.max(1, tex.trim().split(/\\\\|\n/).filter((r) => r.trim()).length);
+      height += 38 + rows * 26;
+      return '\n';
+    });
+
+  const lines = withoutDisplayMath.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) {
+      height += 8;
+      continue;
+    }
+    if (/^#{1,3}\s+/.test(trimmed)) {
+      height += 44;
+      continue;
+    }
+    if (trimmed.includes('|') && /^\|?[\s:-]+\|/.test(trimmed)) {
+      height += 10;
+      continue;
+    }
+    // Strip markdown symbols & compress inline LaTeX to approximate rendered width.
+    const visual = trimmed
+      .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex: string) => 'x'.repeat(Math.max(3, Math.ceil(tex.length * 0.55))))
+      .replace(/(^|[^\\])\$([^$\n]+?)\$/g, (_, pre: string, tex: string) => pre + 'x'.repeat(Math.max(3, Math.ceil(tex.length * 0.55))))
+      .replace(/\*\*|`|^[>\-*+]\s+|^\d+\.\s+/g, '');
+
+    let linePx = 0;
+    for (let c = 0; c < visual.length; c++) {
+      linePx += visual.charCodeAt(c) > 0x2e80 ? 15.5 : 8.6;
+    }
+    const wrappedLines = Math.max(1, Math.ceil(linePx / effectiveWidth));
+    height += wrappedLines * 26.8 + (/^[-*+]\s+|^\d+\.\s+/.test(trimmed) ? 6 : 4);
+  }
+
+  return Math.max(36, Math.ceil(height));
+}
+
 function buildHtmlShell(theme: ThemeColors, preRenderedHtml?: string): string {
   const staticCached = Boolean(preRenderedHtml);
   return `<!DOCTYPE html>
@@ -606,6 +670,45 @@ ${staticCached ? '' : `<script>${KATEX_JS}</script>`}
     scheduleHeight();
   };
 
+  window.__prewarm = function(jobId, md) {
+    if (!root || !window.ReactNativeWebView) return;
+    try {
+      var blocks = renderMarkdownBlocks(md, false, 'none');
+      var html = blocks.join('');
+      root.innerHTML = html;
+      var finish = function() {
+        var bounds = root.getBoundingClientRect();
+        var h = Math.ceil(bounds.height);
+        window.ReactNativeWebView.postMessage('prewarm:' + jobId + ':' + h + ':' + bounds.width + ':' + html);
+      };
+      var pendingImgs = Array.prototype.filter.call(root.querySelectorAll('img'), function(img) {
+        return !img.complete;
+      });
+      if (pendingImgs.length > 0) {
+        var done = false;
+        var once = function() {
+          if (done) return;
+          if (pendingImgs.some(function(img) { return !img.complete; })) return;
+          done = true;
+          setTimeout(finish, 16);
+        };
+        pendingImgs.forEach(function(img) {
+          img.addEventListener('load', once);
+          img.addEventListener('error', once);
+        });
+        setTimeout(function() {
+          if (done) return;
+          done = true;
+          finish();
+        }, 600);
+      } else {
+        setTimeout(finish, 16);
+      }
+    } catch (e) {
+      window.ReactNativeWebView.postMessage('prewarm-error:' + jobId);
+    }
+  };
+
   if (root) {
     root.addEventListener('load', scheduleHeight, true);
     root.addEventListener('error', scheduleHeight, true);
@@ -680,6 +783,11 @@ function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, 
   }));
   const { instance, foreground, active, failed, height } = renderer;
   const reservedHeight = height ?? cachedHeight;
+  const estimatedHeight = useMemo(
+    () => (reservedHeight === null ? estimateMathMarkdownHeight(content, layoutWidth) : reservedHeight),
+    [reservedHeight, content, layoutWidth],
+  );
+  const containerHeight = reservedHeight ?? estimatedHeight;
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -734,14 +842,20 @@ function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, 
   if (failed) return <PlainMarkdownText content={content} theme={theme} />;
 
   return (
-    <View style={styles.richContainer}>
-      {reservedHeight === null ? (
-        <Text style={[styles.plainText, { color: theme.textSecondary }]}>正在排版…</Text>
+    <View style={[styles.richContainer, { height: containerHeight }]}>
+      {height === null ? (
+        <View pointerEvents="none" style={styles.skeletonWrap}>
+          <View style={[styles.skeletonLine, { width: '92%', backgroundColor: theme.bgSubtle }]} />
+          {containerHeight >= 68 ? (
+            <View style={[styles.skeletonLine, { width: '76%', backgroundColor: theme.bgSubtle }]} />
+          ) : null}
+          {containerHeight >= 112 ? (
+            <View style={[styles.skeletonLine, { width: '60%', backgroundColor: theme.bgSubtle }]} />
+          ) : null}
+        </View>
       ) : null}
       <View
-        style={reservedHeight === null
-          ? styles.pendingWebView
-          : { height: reservedHeight, opacity: height === null ? 0 : 1 }}
+        style={[StyleSheet.absoluteFill, { opacity: height === null ? 0 : 1 }]}
         pointerEvents={height === null ? 'none' : 'auto'}
         accessibilityElementsHidden={height === null}
         importantForAccessibility={height === null ? 'no-hide-descendants' : 'auto'}
@@ -902,18 +1016,205 @@ function MarkdownWebView({ source, content, streaming, active, foreground, layou
   );
 }
 
+interface PrewarmMessageItem {
+  id: string;
+  role: string;
+  status?: string;
+  content: string;
+}
+
+interface MathMarkdownPrewarmerProps {
+  messages: PrewarmMessageItem[];
+  theme: ThemeColors;
+  layoutWidth: number;
+  active: boolean;
+  paused: boolean;
+  heightCache: MathMarkdownHeightCache;
+  htmlCache: MathMarkdownHtmlCache;
+}
+
+/**
+ * Single hidden offscreen WebView that pre-renders KaTeX HTML and measures exact
+ * heights for uncached history messages (bottom-to-top, matching upward scroll order)
+ * so scrolling up through days of chat history hits both caches immediately.
+ */
+export const MathMarkdownPrewarmer = React.memo(function MathMarkdownPrewarmer({
+  messages,
+  theme,
+  layoutWidth,
+  active,
+  paused,
+  heightCache,
+  htmlCache,
+}: MathMarkdownPrewarmerProps) {
+  const webViewRef = useRef<WebView>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [source] = useState(() => ({ html: buildHtmlShell(theme) }));
+  const queueRef = useRef<{ cacheKey: string; content: string }[]>([]);
+  const inFlightRef = useRef<{ jobId: number; cacheKey: string } | null>(null);
+  const jobSeqRef = useRef(0);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const layoutWidthRef = useRef(layoutWidth);
+  layoutWidthRef.current = layoutWidth;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+
+  const dispatchNext = useCallback(() => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    if (!loaded || !activeRef.current || pausedRef.current || inFlightRef.current || layoutWidthRef.current <= 0) {
+      return;
+    }
+    while (queueRef.current.length > 0) {
+      const next = queueRef.current.shift()!;
+      const existingHeight = heightCache.get(next.cacheKey);
+      const hasHeight =
+        existingHeight != null && Math.abs(existingHeight.width - layoutWidthRef.current) <= 2;
+      if (hasHeight && htmlCache.has(next.cacheKey)) {
+        continue;
+      }
+      const jobId = ++jobSeqRef.current;
+      inFlightRef.current = { jobId, cacheKey: next.cacheKey };
+      const js = `window.__prewarm(${jobId}, ${JSON.stringify(next.content)}); true;`;
+      webViewRef.current?.injectJavaScript(js);
+      timeoutRef.current = setTimeout(() => {
+        if (inFlightRef.current?.jobId === jobId) {
+          inFlightRef.current = null;
+          dispatchNext();
+        }
+      }, 1200);
+      return;
+    }
+  }, [loaded, heightCache, htmlCache]);
+
+  // Rebuild bottom-to-top uncached queue whenever messages or layoutWidth change.
+  useEffect(() => {
+    if (layoutWidth <= 0) return;
+    const seen = new Set<string>();
+    const pending: { cacheKey: string; content: string }[] = [];
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.role !== 'assistant' || m.status === 'streaming' || !m.content) continue;
+      if (!needsRichMathRendering(m.content)) continue;
+      const cacheKey = m.content.trim();
+      if (!cacheKey || seen.has(cacheKey)) continue;
+      seen.add(cacheKey);
+      const existingHeight = heightCache.get(cacheKey);
+      const hasHeight = existingHeight != null && Math.abs(existingHeight.width - layoutWidth) <= 2;
+      if (hasHeight && htmlCache.has(cacheKey)) continue;
+      pending.push({ cacheKey, content: m.content });
+    }
+    queueRef.current = pending;
+    dispatchNext();
+  }, [messages, layoutWidth, active, paused, loaded, heightCache, htmlCache, dispatchNext]);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      inFlightRef.current = null;
+    };
+  }, []);
+
+  const handleMessage = useCallback((event: WebViewMessageEvent) => {
+    const data = event.nativeEvent.data;
+    if (data.startsWith('prewarm-error:')) {
+      const id = Number(data.slice('prewarm-error:'.length));
+      if (inFlightRef.current?.jobId === id) {
+        inFlightRef.current = null;
+        dispatchNext();
+      }
+      return;
+    }
+    if (!data.startsWith('prewarm:')) return;
+    const c1 = data.indexOf(':', 8);
+    if (c1 === -1) return;
+    const c2 = data.indexOf(':', c1 + 1);
+    if (c2 === -1) return;
+    const c3 = data.indexOf(':', c2 + 1);
+    if (c3 === -1) return;
+    const jobId = Number(data.slice(8, c1));
+    const current = inFlightRef.current;
+    if (!current || current.jobId !== jobId) return;
+    inFlightRef.current = null;
+
+    const measuredHeight = Number(data.slice(c1 + 1, c2));
+    const measuredWidth = Number(data.slice(c2 + 1, c3));
+    const renderedHtml = data.slice(c3 + 1);
+    const width = layoutWidthRef.current;
+    if (
+      Number.isFinite(measuredHeight) &&
+      measuredHeight > 0 &&
+      width > 0 &&
+      measuredWidth > 0 &&
+      Math.abs(width - measuredWidth) <= 6
+    ) {
+      setLruEntry(heightCache, current.cacheKey, { width, height: measuredHeight + 4 }, MAX_CACHED_HEIGHTS);
+    }
+    if (renderedHtml) {
+      setLruEntry(htmlCache, current.cacheKey, renderedHtml, MAX_CACHED_HTML);
+    }
+    dispatchNext();
+  }, [heightCache, htmlCache, dispatchNext]);
+
+  if (layoutWidth <= 0) return null;
+
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.prewarmer, { width: layoutWidth }]}
+    >
+      <SafeWebView
+        ref={webViewRef}
+        originWhitelist={['*']}
+        source={source}
+        onLoad={() => setLoaded(true)}
+        onMessage={handleMessage}
+        scrollEnabled={false}
+        bounces={false}
+        overScrollMode="never"
+        nestedScrollEnabled={false}
+        automaticallyAdjustContentInsets={false}
+        contentInsetAdjustmentBehavior="never"
+        scalesPageToFit={false}
+        textZoom={100}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
+        javaScriptEnabled
+        style={styles.webview}
+      />
+    </View>
+  );
+});
+
 const styles = StyleSheet.create({
   plainText: {
     fontSize: 15.5,
     lineHeight: 26,
   },
-  richContainer: { width: '100%' },
-  pendingWebView: {
+  richContainer: {
+    width: '100%',
+    position: 'relative',
+  },
+  skeletonWrap: {
+    paddingVertical: 6,
+    gap: 12,
+  },
+  skeletonLine: {
+    height: 14,
+    borderRadius: 7,
+    opacity: 0.7,
+  },
+  prewarmer: {
     position: 'absolute',
-    top: 0,
+    top: -100,
     left: 0,
-    right: 0,
-    height: 28,
+    height: 1,
     opacity: 0,
   },
   webview: {
