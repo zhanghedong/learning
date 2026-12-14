@@ -73,6 +73,12 @@ import {
 } from './MathMarkdownView';
 import { TactilePressable } from './TactilePressable';
 import { matchesTutorRequest } from './tutorChatFrame';
+import {
+  canTriggerLoadOlderBatch,
+  mergeTutorHistory,
+  mergeRecoveredSessionMessages,
+  cachedSyncTarget,
+} from './tutorHistoryHelpers';
 import { computeKeyboardHideScrollPlan, tutorBottomTarget, TutorScrollFollow } from './tutorScrollFollow';
 
 // Draft edits should not re-render unchanged history WebViews.
@@ -267,12 +273,12 @@ const MODE_STORAGE_KEY = 'review.tutor.mode.v1';
 // In-memory cache preserves the active conversation across tab switches in the same App launch,
 // while naturally resetting to a fresh session on cold App restart.
 const sessionMemoryCache: {
-  userId: string;
+  scope: string;
   sessionId: string;
   mode: TutorMode | null;
   messages: TutorMessageItem[];
 } = {
-  userId: '',
+  scope: '',
   sessionId: '',
   mode: null,
   messages: [],
@@ -323,21 +329,6 @@ function areTutorMessagesEqual(a: TutorMessageItem[], b: TutorMessageItem[]): bo
     }
   }
   return true;
-}
-
-function mergePreservingLocalKeys(
-  prev: TutorMessageItem[],
-  next: TutorMessageItem[],
-): TutorMessageItem[] {
-  if (prev.length === 0) return next;
-  const keyById = new Map<string, string>();
-  for (const m of prev) {
-    if (m.localKey) keyById.set(m.id, m.localKey);
-  }
-  return next.map((m) => {
-    const existingKey = keyById.get(m.id);
-    return existingKey && !m.localKey ? { ...m, localKey: existingKey } : m;
-  });
 }
 
 const MODE_OPTIONS: { key: TutorMode; title: string; subtitle: string }[] = [
@@ -463,7 +454,15 @@ function getTutorScrollPosition({ nativeEvent }: NativeSyntheticEvent<NativeScro
   };
 }
 
-export function AiTutorTab({
+// Remount on identity changes so outstanding list, search, preview and upload
+// callbacks can only update the instance that initiated them.
+export function AiTutorTab(props: AiTutorTabProps) {
+  const { base, session } = useAuth();
+  const userId = session?.user?.id ?? '';
+  return <ScopedAiTutorTab key={`${base}|${userId}`} {...props} />;
+}
+
+function ScopedAiTutorTab({
   theme,
   isPhone,
   isLandscapePad,
@@ -483,7 +482,8 @@ export function AiTutorTab({
   const base = auth.base;
 
   // Restore active session from memory cache if same user in current App run.
-  const sameCachedUser = Boolean(userId && sessionMemoryCache.userId === userId);
+  const cacheScopeKey = `${base}|${userId}`;
+  const sameCachedUser = Boolean(userId && sessionMemoryCache.scope === cacheScopeKey);
   const [draftMode, setDraftMode] = useState<TutorMode | null>(null);
   const [sessionMode, setSessionMode] = useState<TutorMode | null>(
     () => (sameCachedUser ? sessionMemoryCache.mode : null),
@@ -523,8 +523,9 @@ export function AiTutorTab({
   const [renaming, setRenaming] = useState(false);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [mountedCount, setMountedCount] = useState(INITIAL_MOUNTED_MESSAGES);
+  const loadingOlderRef = useRef(false);
+  const refreshSeqRef = useRef(0);
   const [listWidth, setListWidth] = useState(screenWidth);
-  const cacheScopeKey = `${base}|${userId}`;
   const replyHeights = useMemo<MathMarkdownHeightCache>(
     () => getScopedCache(scopedHeightCaches, cacheScopeKey),
     [cacheScopeKey],
@@ -753,26 +754,17 @@ export function AiTutorTab({
 
   // Sync active session into in-memory cache so switching tabs never loses the ongoing chat.
   useEffect(() => {
-    if (!userId) return;
-    if (sessionMemoryCache.userId && sessionMemoryCache.userId !== userId) {
-      sessionMemoryCache.userId = userId;
-      sessionMemoryCache.sessionId = '';
-      sessionMemoryCache.mode = null;
-      sessionMemoryCache.messages = [];
-      sessionIdRef.current = '';
-      setSessionId('');
-      setSessionMode(null);
-      setMessages([]);
-      return;
+    if (sessionMemoryCache.scope !== cacheScopeKey) {
+      sessionMessagesCache.clear();
+      sessionMemoryCache.scope = cacheScopeKey;
     }
-    sessionMemoryCache.userId = userId;
     sessionMemoryCache.sessionId = sessionId;
     sessionMemoryCache.mode = sessionMode;
     sessionMemoryCache.messages = messages;
-    if (sessionId && messages.length > 0 && !messages.some((m) => m.status === 'streaming')) {
+    if (userId && sessionId && messages.length > 0 && !messages.some((m) => m.status === 'streaming')) {
       saveSessionCache(`${base}|${userId}|${sessionId}`, { mode: sessionMode, messages });
     }
-  }, [base, userId, sessionId, sessionMode, messages]);
+  }, [base, userId, cacheScopeKey, sessionId, sessionMode, messages]);
 
   const finishKeyboardHideScroll = useCallback((settledOffset?: number) => {
     kbScrollActiveRef.current = false;
@@ -873,6 +865,11 @@ export function AiTutorTab({
     },
     [flushPendingDeltas, clearPendingStream],
   );
+
+  // Invalidate outstanding reads before another instance uses the shared cache.
+  useEffect(() => () => {
+    loadSeqRef.current += 1;
+  }, []);
 
   const bottomDockReserve = isLandscapePad
     ? Math.max(12, insets.bottom)
@@ -992,8 +989,9 @@ export function AiTutorTab({
   const refreshSessions = useCallback(async () => {
     if (!token) return;
     try {
+      const seq = ++refreshSeqRef.current;
       const list = await fetchTutorSessions(base, token);
-      setSessions(sortSessions(list));
+      if (seq === refreshSeqRef.current) setSessions(sortSessions(list));
     } catch {
       // Ignore transient network errors when refreshing sidebar list.
     }
@@ -1058,14 +1056,15 @@ export function AiTutorTab({
             listTransition.set(1);
             return;
           }
+          const latestCached = sessionMessagesCache.get(cacheKey) ?? cachedSession;
           const resolvedMode =
-            cachedSession.mode ?? matched?.mode ?? cachedSession.messages[cachedSession.messages.length - 1]?.mode ?? 'socratic';
+            latestCached.mode ?? matched?.mode ?? latestCached.messages[latestCached.messages.length - 1]?.mode ?? 'socratic';
           sessionIdRef.current = id;
           setSessionId(id);
           setSessionMode(resolvedMode);
           setModeMenuOpen(false);
           setMountedCount(INITIAL_MOUNTED_MESSAGES);
-          setMessages(cachedSession.messages);
+          setMessages(latestCached.messages);
           setErrorBanner('');
           setStatusBanner('');
           followSettleUntilRef.current = Date.now() + 900;
@@ -1086,12 +1085,23 @@ export function AiTutorTab({
         // Silently sync from server in the background without disturbing mounted WebViews.
         void fetchTutorMessages(base, token, id)
           .then(({ messages: remoteList, mode: remoteMode }) => {
-            if (loadSeqRef.current !== seq || sessionIdRef.current !== id || streamingMsgIdRef.current) return;
+            const target = cachedSyncTarget({
+              requestSeq: seq,
+              currentSeq: loadSeqRef.current,
+              hasPendingStream: Boolean(streamingMsgIdRef.current),
+              activeId: sessionIdRef.current,
+              requestedId: id,
+            });
+            if (target === 'discard') return;
             const nextMode = remoteMode ?? matched?.mode ?? remoteList[remoteList.length - 1]?.mode ?? 'socratic';
-            saveSessionCache(cacheKey, { mode: nextMode, messages: remoteList });
+            const local = sessionMessagesCache.get(cacheKey) ?? cachedSession;
+            const messages = mergeTutorHistory(local.messages, remoteList);
+            saveSessionCache(cacheKey, { mode: nextMode, messages });
+            // Before the fade timer commits the new id, only warm its cache.
+            if (target === 'cache') return;
             setSessionMode((prev) => (prev === nextMode ? prev : nextMode));
             setMessages((prev) =>
-              areTutorMessagesEqual(prev, remoteList) ? prev : mergePreservingLocalKeys(prev, remoteList),
+              areTutorMessagesEqual(prev, messages) ? prev : mergeTutorHistory(prev, remoteList),
             );
           })
           .catch(() => {
@@ -1170,11 +1180,9 @@ export function AiTutorTab({
     sessionIdRef.current = '';
     setSessionId('');
     setSessionMode(null);
+    loadingOlderRef.current = false;
     setMountedCount(INITIAL_MOUNTED_MESSAGES);
     setMessages([]);
-    sessionMemoryCache.sessionId = '';
-    sessionMemoryCache.mode = null;
-    sessionMemoryCache.messages = [];
     clearPendingStream();
     setComposerNotice('');
     setErrorBanner('');
@@ -1208,6 +1216,17 @@ export function AiTutorTab({
 
     let disposed = false;
     let attempt = 0;
+    let interrupted: { sessionId: string; placeholderId: string; seq: number } | null = null;
+
+    const interruptStream = () => {
+      if (!streamingMsgIdRef.current) return;
+      interrupted = {
+        sessionId: sessionIdRef.current,
+        placeholderId: streamingMsgIdRef.current,
+        seq: loadSeqRef.current,
+      };
+      failPendingStream('答疑连接中断了，可以稍后重新发送。', 'CLIENT_DISCONNECTED');
+    };
 
     const connect = () => {
       if (disposed) return;
@@ -1226,6 +1245,16 @@ export function AiTutorTab({
         if (disposed || wsRef.current !== ws) return;
         attempt = 0;
         setComposerNotice('');
+        const turn = interrupted;
+        if (!turn?.sessionId || turn.seq !== loadSeqRef.current) return;
+        void fetchTutorMessages(base, token, turn.sessionId)
+          .then(({ messages: remote }) => {
+            if (disposed || interrupted !== turn || turn.seq !== loadSeqRef.current ||
+                sessionIdRef.current !== turn.sessionId || streamingMsgIdRef.current) return;
+            setMessages((prev) => mergeRecoveredSessionMessages(prev, remote, turn.placeholderId) ?? prev);
+            void refreshSessions();
+          })
+          .catch(() => {});
       };
 
       ws.onmessage = (event) => {
@@ -1355,9 +1384,7 @@ export function AiTutorTab({
       ws.onclose = () => {
         if (disposed || wsRef.current !== ws) return;
         wsRef.current = null;
-        if (streamingMsgIdRef.current) {
-          failPendingStream('答疑连接中断了，可以稍后重新发送。', 'CLIENT_DISCONNECTED');
-        }
+        interruptStream();
         const delay = Math.min(1000 * 2 ** attempt, 15000);
         attempt++;
         if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
@@ -1398,7 +1425,7 @@ export function AiTutorTab({
             // Ignore close errors on dead socket.
           }
         }
-        failPendingStream('答疑连接中断了，可以稍后重新发送。', 'CLIENT_DISCONNECTED');
+        interruptStream();
         connect();
       }
       lastAppState = nextState;
@@ -1515,6 +1542,9 @@ export function AiTutorTab({
 
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 
+      // A late history response must never overwrite a newer turn.
+      loadSeqRef.current += 1;
+      listTransition.set(1);
       const clientMsgId = makeId('cmsg');
       const userMsgId = makeId('u');
       const assistantPlaceholderId = makeId('a');
@@ -1595,6 +1625,7 @@ export function AiTutorTab({
     [
       inputText,
       pendingImages,
+      listTransition,
       mode,
       resumeScrollFollow,
       scrollToBottom,
@@ -1668,14 +1699,14 @@ export function AiTutorTab({
         await deleteTutorSession(base, token, id);
         sessionMessagesCache.delete(`${base}|${userId}|${id}`);
         patchSessionLists((prev) => prev.filter((s) => s.id !== id));
-        if (sessionId === id) {
+        if (sessionIdRef.current === id) {
           startNewChat();
         }
       } catch (e) {
         Alert.alert('删除失败', e instanceof Error ? e.message : '请稍后重试');
       }
     },
-    [base, userId, token, sessionId, startNewChat, patchSessionLists],
+    [base, userId, token, startNewChat, patchSessionLists],
   );
 
   const handleTogglePinSession = useCallback(
@@ -1822,6 +1853,10 @@ export function AiTutorTab({
   );
 
   const hiddenOlderCountRef = useRef(0);
+  useEffect(() => {
+    loadingOlderRef.current = false;
+  }, [messages.length, mountedCount, sessionId]);
+
   const handleListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetY = e.nativeEvent.contentOffset.y;
     scrollOffsetRef.current = offsetY;
@@ -1829,7 +1864,14 @@ export function AiTutorTab({
     scrollFollow.scroll(getTutorScrollPosition(e));
     if (wasPaused !== scrollFollow.paused) setShowScrollToBottom(scrollFollow.paused);
     // Progressively mount older history as the user nears the top, and never unmount it.
-    if (hiddenOlderCountRef.current > 0 && offsetY < 600) {
+    if (
+      canTriggerLoadOlderBatch({
+        hiddenOlderCount: hiddenOlderCountRef.current,
+        offsetY,
+        inFlight: loadingOlderRef.current,
+      })
+    ) {
+      loadingOlderRef.current = true;
       setMountedCount((prev) => prev + LOAD_MORE_STEP);
     }
   }, [scrollFollow]);
