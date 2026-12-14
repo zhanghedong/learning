@@ -16,6 +16,7 @@ interface MathMarkdownViewProps {
   layoutWidth: number;
   heightCache: MathMarkdownHeightCache;
   htmlCache?: MathMarkdownHtmlCache;
+  onLayoutReady?: () => void;
 }
 
 export type MathMarkdownHeightCache = Map<string, { width: number; height: number }>;
@@ -723,7 +724,7 @@ ${staticCached ? '' : `<script>${KATEX_JS}</script>`}
 </html>`;
 }
 
-export function MathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache, htmlCache }: MathMarkdownViewProps) {
+export function MathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache, htmlCache, onLayoutReady }: MathMarkdownViewProps) {
   const latchedRichRef = useRef(false);
   const rich = useMemo(() => {
     if (streaming || latchedRichRef.current || needsRichMathRendering(content)) {
@@ -751,6 +752,7 @@ export function MathMarkdownView({ content, theme, streaming = false, layoutWidt
       layoutWidth={layoutWidth}
       heightCache={heightCache}
       htmlCache={htmlCache}
+      onLayoutReady={onLayoutReady}
     />
   );
 }
@@ -765,7 +767,7 @@ function PlainMarkdownText({ content, theme }: Pick<MathMarkdownViewProps, 'cont
 
 const RENDER_TIMEOUT_MS = 5000;
 
-function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache, htmlCache }: MathMarkdownViewProps) {
+function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache, htmlCache, onLayoutReady }: MathMarkdownViewProps) {
   const cacheKey = useMemo(() => content.trim(), [content]);
   const [initialStaticHtml] = useState(() => (!streaming ? htmlCache?.get(cacheKey) : undefined));
   const [source] = useState(() => ({ html: buildHtmlShell(theme, initialStaticHtml) }));
@@ -788,6 +790,11 @@ function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, 
     [reservedHeight, content, layoutWidth],
   );
   const containerHeight = reservedHeight ?? estimatedHeight;
+
+  // Report after React commits the measured height (or the plain-text fallback).
+  useEffect(() => {
+    if (failed || height !== null) onLayoutReady?.();
+  }, [failed, height, onLayoutReady]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
