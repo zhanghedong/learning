@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
-  FlatList,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -80,6 +79,168 @@ import { computeKeyboardHideScrollPlan, tutorBottomTarget, TutorScrollFollow } f
 const TutorReply = React.memo(MathMarkdownView);
 const historyScrollAnchor = { minIndexForVisible: 0 };
 const replyHorizontalPadding = 2;
+const INITIAL_MOUNTED_MESSAGES = 30;
+const LOAD_MORE_STEP = 20;
+
+interface TutorMessageRowProps {
+  item: TutorMessageItem;
+  theme: ThemeColors;
+  replyLayoutWidth: number;
+  replyHeights: MathMarkdownHeightCache;
+  replyHtmls: MathMarkdownHtmlCache;
+  active: boolean;
+  isCopied: boolean;
+  streamingStatusBanner: string;
+  retryQuestion?: TutorMessageItem;
+  onPreviewImage: (url: string) => void;
+  onCopy: (item: TutorMessageItem) => void;
+  onFeedback: (item: TutorMessageItem, rating: 1 | -1) => void;
+  onRestoreQuestion: (question: TutorMessageItem) => void;
+}
+
+/**
+ * Memoized chat row so scrolling, composer input, or streaming a new reply
+ * NEVER re-renders already-mounted history messages.
+ */
+const TutorMessageRow = React.memo(function TutorMessageRow({
+  item,
+  theme,
+  replyLayoutWidth,
+  replyHeights,
+  replyHtmls,
+  active,
+  isCopied,
+  streamingStatusBanner,
+  retryQuestion,
+  onPreviewImage,
+  onCopy,
+  onFeedback,
+  onRestoreQuestion,
+}: TutorMessageRowProps) {
+  if (item.role === 'user') {
+    return (
+      <View style={styles.userRow}>
+        <View style={[styles.userBubble, { backgroundColor: theme.subjectChinese }]}>
+          {item.images.length > 0 ? (
+            <View style={styles.thumbGrid}>
+              {item.images.map((url, idx) => (
+                <Pressable key={`${url}-${idx}`} accessibilityRole="button" accessibilityLabel="查看大图" onPress={() => onPreviewImage(url)}>
+                  <Image source={{ uri: url }} style={styles.msgThumb} />
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          {item.content ? (
+            <Text selectable style={styles.userText}>
+              {item.content}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
+
+  const isStreamingThis = item.status === 'streaming';
+  return (
+    <View style={styles.aiRow}>
+      <View style={styles.aiReplyBlock}>
+        {item.content ? (
+          <TutorReply
+            content={item.content}
+            theme={theme}
+            streaming={isStreamingThis}
+            layoutWidth={replyLayoutWidth}
+            heightCache={replyHeights}
+            htmlCache={replyHtmls}
+          />
+        ) : isStreamingThis ? (
+          <TutorThinkingIndicator label={streamingStatusBanner || '正在准备解答…'} theme={theme} active={active} />
+        ) : null}
+
+        {item.attachments.length > 0 ? (
+          <View style={styles.attWrap}>
+            {item.attachments.map((att, idx) => (
+              <Pressable key={`${att.url}-${idx}`} accessibilityRole="button" accessibilityLabel="查看大图" onPress={() => onPreviewImage(att.url)}>
+                <Image source={{ uri: att.url }} style={styles.attImage} resizeMode="contain" />
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        {item.failureMessage ? (
+          <View style={[styles.failureNotice, { backgroundColor: theme.bgSubtle }]}>
+            <Text accessibilityLiveRegion="polite" style={[styles.failureText, { color: theme.textSecondary }]}>
+              {item.failureMessage}
+            </Text>
+            {retryQuestion ? (
+              <TactilePressable onPress={() => onRestoreQuestion(retryQuestion)} accessibilityRole="button" style={styles.retryButton}>
+                <Text style={[styles.retryText, { color: theme.subjectChinese }]}>重新编辑</Text>
+              </TactilePressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {item.content && !item.failureMessage ? (
+          <View style={styles.aiActionRow}>
+            {isStreamingThis ? (
+              <Text numberOfLines={1} style={[styles.inlineStatus, { color: theme.textMuted }]}>
+                {streamingStatusBanner || '正在生成…'}
+              </Text>
+            ) : (
+              <>
+                <Pressable
+                  accessibilityLabel="复制回复"
+                  onPress={() => onCopy(item)}
+                  hitSlop={4}
+                  style={({ pressed }) => [
+                    styles.aiActionBtn,
+                    pressed && { backgroundColor: theme.bgSubtle },
+                  ]}
+                >
+                  <FlatIcon
+                    name={isCopied ? 'check' : 'copy'}
+                    size={15}
+                    color={isCopied ? theme.subjectChinese : theme.textMuted}
+                  />
+                </Pressable>
+                <Pressable
+                  accessibilityLabel="有帮助"
+                  onPress={() => onFeedback(item, 1)}
+                  hitSlop={4}
+                  style={({ pressed }) => [
+                    styles.aiActionBtn,
+                    pressed && { backgroundColor: theme.bgSubtle },
+                  ]}
+                >
+                  <FlatIcon
+                    name="thumbsUp"
+                    size={15}
+                    color={item.feedback === 1 ? theme.subjectChinese : theme.textMuted}
+                  />
+                </Pressable>
+                <Pressable
+                  accessibilityLabel="需改进"
+                  onPress={() => onFeedback(item, -1)}
+                  hitSlop={4}
+                  style={({ pressed }) => [
+                    styles.aiActionBtn,
+                    pressed && { backgroundColor: theme.bgSubtle },
+                  ]}
+                >
+                  <FlatIcon
+                    name="thumbsDown"
+                    size={15}
+                    color={item.feedback === -1 ? theme.stateForgot : theme.textMuted}
+                  />
+                </Pressable>
+              </>
+            )}
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+});
 
 interface AiTutorTabProps {
   theme: ThemeColors;
@@ -361,6 +522,7 @@ export function AiTutorTab({
   const [renameDraft, setRenameDraft] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+  const [mountedCount, setMountedCount] = useState(INITIAL_MOUNTED_MESSAGES);
   const [listWidth, setListWidth] = useState(screenWidth);
   const cacheScopeKey = `${base}|${userId}`;
   const replyHeights = useMemo<MathMarkdownHeightCache>(
@@ -395,7 +557,7 @@ export function AiTutorTab({
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sendAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const listRef = useAnimatedRef<FlatList<TutorMessageItem>>();
+  const listRef = useAnimatedRef<ScrollView>();
   const scrollFollowRef = useRef<TutorScrollFollow | null>(null);
   const scrollFollow = scrollFollowRef.current ??= new TutorScrollFollow();
   const contentHeightRef = useRef<number>(0);
@@ -639,7 +801,7 @@ export function AiTutorTab({
       });
       if (target === null) return;
       scrollOffsetRef.current = target;
-      listRef.current.scrollToOffset({ offset: target, animated: animate });
+      listRef.current.scrollTo({ y: target, animated: animate });
     });
   }, [listRef, scrollFollow]);
 
@@ -902,6 +1064,7 @@ export function AiTutorTab({
           setSessionId(id);
           setSessionMode(resolvedMode);
           setModeMenuOpen(false);
+          setMountedCount(INITIAL_MOUNTED_MESSAGES);
           setMessages(cachedSession.messages);
           setErrorBanner('');
           setStatusBanner('');
@@ -961,6 +1124,7 @@ export function AiTutorTab({
         setSessionId(id);
         setSessionMode(resolvedMode);
         setModeMenuOpen(false);
+        setMountedCount(INITIAL_MOUNTED_MESSAGES);
         setMessages(list);
         setErrorBanner('');
         setStatusBanner('');
@@ -1006,6 +1170,7 @@ export function AiTutorTab({
     sessionIdRef.current = '';
     setSessionId('');
     setSessionMode(null);
+    setMountedCount(INITIAL_MOUNTED_MESSAGES);
     setMessages([]);
     sessionMemoryCache.sessionId = '';
     sessionMemoryCache.mode = null;
@@ -1359,6 +1524,7 @@ export function AiTutorTab({
       lastDeltaSeqRef.current = 0;
 
       const now = Math.floor(Date.now() / 1000);
+      setMountedCount((prev) => prev + 2);
       setMessages((prev) => [
         ...prev,
         {
@@ -1447,7 +1613,8 @@ export function AiTutorTab({
     }
   }, [activeTaskId, failPendingStream]);
 
-  const restoreQuestion = (question: TutorMessageItem) => {
+  const restoreQuestionRef = useRef<(question: TutorMessageItem) => void>(() => {});
+  restoreQuestionRef.current = (question: TutorMessageItem) => {
     if (streamingMsgIdRef.current || inputText.trim() || pendingImages.length) return;
     setInputText(question.content);
     setPendingImages(question.images.map((url) => ({
@@ -1458,6 +1625,9 @@ export function AiTutorTab({
     })));
     setComposerNotice('');
   };
+  const handleRestoreQuestion = useCallback((question: TutorMessageItem) => {
+    restoreQuestionRef.current(question);
+  }, []);
 
   const handleCopyMessage = useCallback(async (item: TutorMessageItem) => {
     if (!item.content) return;
@@ -1651,11 +1821,17 @@ export function AiTutorTab({
     [handleDeleteSession],
   );
 
+  const hiddenOlderCountRef = useRef(0);
   const handleListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+    const offsetY = e.nativeEvent.contentOffset.y;
+    scrollOffsetRef.current = offsetY;
     const wasPaused = scrollFollow.paused;
     scrollFollow.scroll(getTutorScrollPosition(e));
     if (wasPaused !== scrollFollow.paused) setShowScrollToBottom(scrollFollow.paused);
+    // Progressively mount older history as the user nears the top, and never unmount it.
+    if (hiddenOlderCountRef.current > 0 && offsetY < 600) {
+      setMountedCount((prev) => prev + LOAD_MORE_STEP);
+    }
   }, [scrollFollow]);
 
   const handleListScrollEndDrag = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -1802,6 +1978,10 @@ export function AiTutorTab({
   const replyLayoutWidth = Math.max(0, listWidth - 2 * (listHorizontalPadding + replyHorizontalPadding));
   effectiveListPaddingRef.current = effectiveListPaddingBottom;
   nextClosedPaddingRef.current = closedComposerHeight + 28;
+  const hiddenOlderCount = Math.max(0, messages.length - mountedCount);
+  hiddenOlderCountRef.current = hiddenOlderCount;
+  const mountedMessages = hiddenOlderCount > 0 ? messages.slice(hiddenOlderCount) : messages;
+  const canRetryInComposer = !isBusy && !inputText.trim() && pendingImages.length === 0;
 
   return (
     <GestureDetector gesture={drawerPanGesture}>
@@ -1819,19 +1999,11 @@ export function AiTutorTab({
           heightCache={replyHeights}
           htmlCache={replyHtmls}
         />
-        <Animated.FlatList
+        <Animated.ScrollView
           ref={listRef}
-          data={messages}
-          keyExtractor={(item) => item.localKey ?? item.id}
           style={styles.fullList}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
-          // Keep rendered replies mounted across normal up/down scrolling so pulling
-          // to the bottom never remounts WebViews or re-triggers "正在排版…".
-          initialNumToRender={30}
-          windowSize={21}
-          maxToRenderPerBatch={12}
-          removeClippedSubviews={false}
           maintainVisibleContentPosition={historyScrollAnchor}
           scrollEventThrottle={16}
           onScroll={handleListScroll}
@@ -1880,7 +2052,8 @@ export function AiTutorTab({
               paddingBottom: effectiveListPaddingBottom,
             },
           ]}
-          ListEmptyComponent={
+        >
+          {mountedMessages.length === 0 ? (
             <Pressable
               style={styles.emptyWrap}
               onPress={() => {
@@ -1896,138 +2069,34 @@ export function AiTutorTab({
                 有什么题目想一起看看？
               </Text>
             </Pressable>
-          }
-          renderItem={({ item }) => {
-            const isUser = item.role === 'user';
-            if (isUser) {
+          ) : (
+            mountedMessages.map((item) => {
+              const isStreamingThis = item.status === 'streaming';
+              const retryQuestion =
+                item.replyToId && item.failureMessage && canRetryInComposer
+                  ? messages.find((message) => message.id === item.replyToId)
+                  : undefined;
               return (
-                <View style={styles.userRow}>
-                  <View style={[styles.userBubble, { backgroundColor: theme.subjectChinese }]}>
-                    {item.images.length > 0 ? (
-                      <View style={styles.thumbGrid}>
-                        {item.images.map((url, idx) => (
-                          <Pressable key={`${url}-${idx}`} accessibilityRole="button" accessibilityLabel="查看大图" onPress={() => setPreviewImageUrl(url)}>
-                            <Image source={{ uri: url }} style={styles.msgThumb} />
-                          </Pressable>
-                        ))}
-                      </View>
-                    ) : null}
-                    {item.content ? (
-                      <Text selectable style={styles.userText}>
-                        {item.content}
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
+                <TutorMessageRow
+                  key={item.localKey ?? item.id}
+                  item={item}
+                  theme={theme}
+                  replyLayoutWidth={replyLayoutWidth}
+                  replyHeights={replyHeights}
+                  replyHtmls={replyHtmls}
+                  active={active}
+                  isCopied={copiedMsgId === item.id}
+                  streamingStatusBanner={isStreamingThis ? statusBanner : ''}
+                  retryQuestion={retryQuestion}
+                  onPreviewImage={setPreviewImageUrl}
+                  onCopy={handleCopyMessage}
+                  onFeedback={handleFeedback}
+                  onRestoreQuestion={handleRestoreQuestion}
+                />
               );
-            }
-
-            const isStreamingThis = item.status === 'streaming';
-            const isCopied = copiedMsgId === item.id;
-            const question = item.replyToId && item.failureMessage
-              ? messages.find((message) => message.id === item.replyToId)
-              : undefined;
-            return (
-              <View style={styles.aiRow}>
-                <View style={styles.aiReplyBlock}>
-                  {item.content ? (
-                    <TutorReply
-                      content={item.content}
-                      theme={theme}
-                      streaming={isStreamingThis}
-                      layoutWidth={replyLayoutWidth}
-                      heightCache={replyHeights}
-                      htmlCache={replyHtmls}
-                    />
-                  ) : isStreamingThis ? (
-                    <TutorThinkingIndicator label={statusBanner || '正在准备解答…'} theme={theme} active={active} />
-                  ) : null}
-
-                  {item.attachments.length > 0 ? (
-                    <View style={styles.attWrap}>
-                      {item.attachments.map((att, idx) => (
-                        <Pressable key={`${att.url}-${idx}`} accessibilityRole="button" accessibilityLabel="查看大图" onPress={() => setPreviewImageUrl(att.url)}>
-                          <Image source={{ uri: att.url }} style={styles.attImage} resizeMode="contain" />
-                        </Pressable>
-                      ))}
-                    </View>
-                  ) : null}
-
-                  {item.failureMessage ? (
-                    <View style={[styles.failureNotice, { backgroundColor: theme.bgSubtle }]}>
-                      <Text accessibilityLiveRegion="polite" style={[styles.failureText, { color: theme.textSecondary }]}>
-                        {item.failureMessage}
-                      </Text>
-                      {question && !isBusy && !inputText.trim() && pendingImages.length === 0 ? (
-                        <TactilePressable onPress={() => restoreQuestion(question)} accessibilityRole="button" style={styles.retryButton}>
-                          <Text style={[styles.retryText, { color: theme.subjectChinese }]}>重新编辑</Text>
-                        </TactilePressable>
-                      ) : null}
-                    </View>
-                  ) : null}
-
-                  {item.content && !item.failureMessage ? (
-                    <View style={styles.aiActionRow}>
-                      {isStreamingThis ? (
-                        <Text numberOfLines={1} style={[styles.inlineStatus, { color: theme.textMuted }]}>
-                          {statusBanner || '正在生成…'}
-                        </Text>
-                      ) : (
-                        <>
-                          <Pressable
-                            accessibilityLabel="复制回复"
-                            onPress={() => void handleCopyMessage(item)}
-                            hitSlop={4}
-                            style={({ pressed }) => [
-                              styles.aiActionBtn,
-                              pressed && { backgroundColor: theme.bgSubtle },
-                            ]}
-                          >
-                            <FlatIcon
-                              name={isCopied ? 'check' : 'copy'}
-                              size={15}
-                              color={isCopied ? theme.subjectChinese : theme.textMuted}
-                            />
-                          </Pressable>
-                          <Pressable
-                            accessibilityLabel="有帮助"
-                            onPress={() => void handleFeedback(item, 1)}
-                            hitSlop={4}
-                            style={({ pressed }) => [
-                              styles.aiActionBtn,
-                              pressed && { backgroundColor: theme.bgSubtle },
-                            ]}
-                          >
-                            <FlatIcon
-                              name="thumbsUp"
-                              size={15}
-                              color={item.feedback === 1 ? theme.subjectChinese : theme.textMuted}
-                            />
-                          </Pressable>
-                          <Pressable
-                            accessibilityLabel="需改进"
-                            onPress={() => void handleFeedback(item, -1)}
-                            hitSlop={4}
-                            style={({ pressed }) => [
-                              styles.aiActionBtn,
-                              pressed && { backgroundColor: theme.bgSubtle },
-                            ]}
-                          >
-                            <FlatIcon
-                              name="thumbsDown"
-                              size={15}
-                              color={item.feedback === -1 ? theme.stateForgot : theme.textMuted}
-                            />
-                          </Pressable>
-                        </>
-                      )}
-                    </View>
-                  ) : null}
-                </View>
-              </View>
-            );
-          }}
-        />
+            })
+          )}
+        </Animated.ScrollView>
         </Animated.View>
 
         {/* Smooth Top Gradient Scrim: fades cleanly above the floating action buttons */}
