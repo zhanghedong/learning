@@ -67,6 +67,7 @@ import { getTabletBottomDockTop } from './FloatingNav';
 import { ImageCropModal, type CropSourceImage } from './ImageCropModal';
 import { TutorImagePreview } from './TutorImagePreview';
 import {
+  MathMarkdownPrewarmer,
   MathMarkdownView,
   type MathMarkdownHeightCache,
   type MathMarkdownHtmlCache,
@@ -1809,6 +1810,15 @@ export function AiTutorTab({
         <Animated.View style={[styles.mainPane, mainPaneAnimStyle]}>
         {/* Full-screen Edge-to-Edge Messages List with smooth session-switch fade */}
         <Animated.View style={[styles.fullList, listTransitionAnimStyle]}>
+        <MathMarkdownPrewarmer
+          messages={messages}
+          theme={theme}
+          layoutWidth={replyLayoutWidth}
+          active={active}
+          paused={isBusy}
+          heightCache={replyHeights}
+          htmlCache={replyHtmls}
+        />
         <Animated.FlatList
           ref={listRef}
           data={messages}
