@@ -896,6 +896,8 @@ function MarkdownWebView({ source, content, streaming, active, foreground, layou
   const renderRequest = useRef(0);
   const lastInjectAt = useRef(0);
   const throttleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reportHtmlRef = useRef(reportHtml);
+  reportHtmlRef.current = reportHtml;
   const prevNonContent = useRef({ streaming, foreground, loadCount: 0, layoutWidth });
   const [loadCount, setLoadCount] = useState(0);
   const [confirmedForeground, setConfirmedForeground] = useState<number | null>(null);
@@ -918,7 +920,7 @@ function MarkdownWebView({ source, content, streaming, active, foreground, layou
       }
       lastInjectAt.current = Date.now();
       const requestId = ++renderRequest.current;
-      const js = `window.__render(${JSON.stringify(visibleContent)}, ${streaming}, ${foreground}, ${requestId}, ${JSON.stringify(pendingMath)}, ${reportHtml ? 'true' : 'false'}); true;`;
+      const js = `window.__render(${JSON.stringify(visibleContent)}, ${streaming}, ${foreground}, ${requestId}, ${JSON.stringify(pendingMath)}, ${reportHtmlRef.current ? 'true' : 'false'}); true;`;
       webViewRef.current?.injectJavaScript(js);
     };
 
@@ -945,7 +947,7 @@ function MarkdownWebView({ source, content, streaming, active, foreground, layou
         throttleTimer.current = null;
       }
     };
-  }, [active, visibleContent, pendingMath, streaming, foreground, loadCount, layoutWidth, reportHtml]);
+  }, [active, visibleContent, pendingMath, streaming, foreground, loadCount, layoutWidth]);
 
   useEffect(() => {
     if (!active || confirmedForeground === foreground) return;
