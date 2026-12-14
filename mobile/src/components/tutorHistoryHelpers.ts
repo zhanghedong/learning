@@ -75,3 +75,30 @@ export function mergeTutorHistory(prev: TutorMessageItem[], remote: TutorMessage
   }
   return mergePreservingLocalKeys(prev, remote);
 }
+
+// One gate per cold load. Rows can finish before the parent's effect starts,
+// and duplicate height reports must not release another row's reservation.
+export function createHistoryLayoutGate(ids: string[]) {
+  const pending = new Set(ids);
+  let notify: (() => void) | undefined;
+
+  return {
+    ready(id: string) {
+      if (pending.delete(id) && pending.size === 0) notify?.();
+    },
+    wait(onReady: () => void, timeoutMs: number) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const cancel = () => {
+        notify = undefined;
+        clearTimeout(timer);
+      };
+      notify = () => {
+        cancel();
+        onReady();
+      };
+      if (pending.size === 0) notify();
+      else timer = setTimeout(notify, timeoutMs);
+      return cancel;
+    },
+  };
+}

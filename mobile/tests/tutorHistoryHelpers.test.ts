@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { TutorMessageItem } from '../src/api/tutorApi.ts';
 import {
   canTriggerLoadOlderBatch,
+  createHistoryLayoutGate,
   mergePreservingLocalKeys,
   mergeRecoveredSessionMessages,
   cachedSyncTarget,
@@ -125,4 +126,36 @@ test('background recovery and cached reload keep a failed turn when only older r
   assert.equal(recovered[4], later);
   assert.equal(recovered[3].id, 'reply');
   assert.equal(recovered[3].localKey, failed.id);
+});
+
+test('cold history waits for all distinct rich replies, including early measurements', () => {
+  let reveals = 0;
+  const gate = createHistoryLayoutGate(['first', 'second']);
+  gate.ready('second');
+  gate.wait(() => reveals++, 1800);
+  gate.ready('second');
+  gate.ready('stale');
+  assert.equal(reveals, 0);
+  gate.ready('first');
+  gate.ready('first');
+  assert.equal(reveals, 1);
+  createHistoryLayoutGate([]).wait(() => reveals++, 1800);
+  assert.equal(reveals, 2);
+});
+
+test('switching cancels a pending reveal and a stalled renderer releases only once', async () => {
+  const events: string[] = [];
+  const old = createHistoryLayoutGate(['old']);
+  const cancel = old.wait(() => events.push('old'), 0);
+  cancel();
+  old.ready('old');
+  const current = createHistoryLayoutGate(['slow']);
+  await new Promise<void>((resolve) => {
+    current.wait(() => {
+      events.push('current');
+      resolve();
+    }, 0);
+  });
+  current.ready('slow');
+  assert.deepEqual(events, ['current']);
 });

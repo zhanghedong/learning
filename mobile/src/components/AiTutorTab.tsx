@@ -68,6 +68,7 @@ import { TutorImagePreview } from './TutorImagePreview';
 import {
   MathMarkdownPrewarmer,
   MathMarkdownView,
+  needsRichMathRendering,
   type MathMarkdownHeightCache,
   type MathMarkdownHtmlCache,
 } from './MathMarkdownView';
@@ -75,6 +76,7 @@ import { TactilePressable } from './TactilePressable';
 import { matchesTutorRequest } from './tutorChatFrame';
 import {
   canTriggerLoadOlderBatch,
+  createHistoryLayoutGate,
   mergeTutorHistory,
   mergeRecoveredSessionMessages,
   cachedSyncTarget,
@@ -98,6 +100,7 @@ interface TutorMessageRowProps {
   isCopied: boolean;
   streamingStatusBanner: string;
   retryQuestion?: TutorMessageItem;
+  onReplyReady: (id: string) => void;
   onPreviewImage: (url: string) => void;
   onCopy: (item: TutorMessageItem) => void;
   onFeedback: (item: TutorMessageItem, rating: 1 | -1) => void;
@@ -118,11 +121,13 @@ const TutorMessageRow = React.memo(function TutorMessageRow({
   isCopied,
   streamingStatusBanner,
   retryQuestion,
+  onReplyReady,
   onPreviewImage,
   onCopy,
   onFeedback,
   onRestoreQuestion,
 }: TutorMessageRowProps) {
+  const reportReady = useCallback(() => onReplyReady(item.id), [item.id, onReplyReady]);
   if (item.role === 'user') {
     return (
       <View style={styles.userRow}>
@@ -158,6 +163,7 @@ const TutorMessageRow = React.memo(function TutorMessageRow({
             layoutWidth={replyLayoutWidth}
             heightCache={replyHeights}
             htmlCache={replyHtmls}
+            onLayoutReady={reportReady}
           />
         ) : isStreamingThis ? (
           <TutorThinkingIndicator label={streamingStatusBanner || '正在准备解答…'} theme={theme} active={active} />
@@ -524,6 +530,9 @@ function ScopedAiTutorTab({
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [mountedCount, setMountedCount] = useState(INITIAL_MOUNTED_MESSAGES);
   const loadingOlderRef = useRef(false);
+  const [loadingHistory, setLoadingHistory] = useState<string | null>(null);
+  const historyGate = useRef<ReturnType<typeof createHistoryLayoutGate> | null>(null);
+  const onReplyReady = useCallback((id: string) => historyGate.current?.ready(id), []);
   const refreshSeqRef = useRef(0);
   const [listWidth, setListWidth] = useState(screenWidth);
   const replyHeights = useMemo<MathMarkdownHeightCache>(
@@ -1023,10 +1032,38 @@ function ScopedAiTutorTab({
     );
   }, [drawerProgress]);
 
+  // The actual rows render under the skeleton. Even if a WebView stalls, let
+  // the user read the other rows and leave that reply's own placeholder visible.
+  useEffect(() => {
+    if (!loadingHistory || loadingHistory !== sessionId || !historyGate.current) return;
+    const seq = loadSeqRef.current;
+    let frame: number | undefined;
+    const cancel = historyGate.current.wait(() => {
+      frame = requestAnimationFrame(() => {
+        if (loadSeqRef.current !== seq) return;
+        listRef.current?.scrollToEnd({ animated: false });
+        frame = requestAnimationFrame(() => {
+          if (loadSeqRef.current !== seq) return;
+          historyGate.current = null;
+          setLoadingHistory(null);
+        });
+      });
+    }, 1800);
+    return () => {
+      cancel();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, [loadingHistory, sessionId, listRef]);
+
   const loadSession = useCallback(
     async (id: string) => {
       if (!token) return;
       if (id === sessionIdRef.current || streamingMsgIdRef.current) {
+        if (loadingHistory && id === sessionIdRef.current) {
+          loadSeqRef.current += 1;
+          setLoadingHistory(null);
+          listTransition.set(1);
+        }
         closeDrawer();
         return;
       }
@@ -1041,6 +1078,8 @@ function ScopedAiTutorTab({
       const matched =
         sessions.find((s) => s.id === id) ?? searchResults?.find((s) => s.id === id);
 
+      setLoadingHistory(cachedSession ? null : id);
+      historyGate.current = null;
       if (cachedSession) {
         // Instant swap from in-memory session cache; cached KaTeX HTML + heights prevent
         // re-rendering LaTeX or flashing "正在排版…".
@@ -1110,21 +1149,13 @@ function ScopedAiTutorTab({
         return;
       }
 
-      listTransition.set(
-        withTiming(0, {
-          duration: 160,
-          easing: Easing.inOut(Easing.quad),
-          reduceMotion: ReduceMotion.System,
-        }),
-      );
+      // Keep native WebViews visible to the renderer behind the opaque overlay.
+      listTransition.set(1);
       try {
-        // Never swap content before the fade-out has finished, otherwise the old/new list flashes.
-        const [{ messages: list, mode: storedMode }] = await Promise.all([
-          fetchTutorMessages(base, token, id),
-          new Promise<void>((resolve) => setTimeout(resolve, 170)),
-        ]);
+        const { messages: list, mode: storedMode } = await fetchTutorMessages(base, token, id);
         if (loadSeqRef.current !== seq) return;
         if (streamingMsgIdRef.current) {
+          setLoadingHistory(null);
           listTransition.set(1);
           return;
         }
@@ -1135,26 +1166,19 @@ function ScopedAiTutorTab({
         setSessionMode(resolvedMode);
         setModeMenuOpen(false);
         setMountedCount(INITIAL_MOUNTED_MESSAGES);
+        historyGate.current = createHistoryLayoutGate(
+          list.slice(-INITIAL_MOUNTED_MESSAGES)
+            .filter((item) => item.role === 'assistant' && needsRichMathRendering(item.content))
+            .map((item) => item.id),
+        );
         setMessages(list);
         setErrorBanner('');
         setStatusBanner('');
         followSettleUntilRef.current = Date.now() + 1800;
         resumeScrollFollow();
-        scrollToBottom();
-        // Give the list / math WebViews time to lay out and settle at the bottom, then fade in.
-        const revealDelay = list.length > 0 ? 230 : 40;
-        fadeTimerRef.current = setTimeout(() => {
-          if (loadSeqRef.current !== seq) return;
-          listTransition.set(
-            withTiming(1, {
-              duration: 280,
-              easing: Easing.inOut(Easing.quad),
-              reduceMotion: ReduceMotion.System,
-            }),
-          );
-        }, revealDelay);
       } catch (e) {
         if (loadSeqRef.current !== seq) return;
+        setLoadingHistory(null);
         listTransition.set(
           withTiming(1, {
             duration: 160,
@@ -1165,7 +1189,7 @@ function ScopedAiTutorTab({
         setErrorBanner(e instanceof Error ? e.message : '加载历史会话失败');
       }
     },
-    [base, userId, token, sessions, searchResults, resumeScrollFollow, scrollToBottom, closeDrawer, listTransition],
+    [base, userId, token, loadingHistory, sessions, searchResults, resumeScrollFollow, scrollToBottom, closeDrawer, listTransition],
   );
 
   const startNewChat = useCallback(() => {
@@ -1176,6 +1200,7 @@ function ScopedAiTutorTab({
       clearTimeout(fadeTimerRef.current);
       fadeTimerRef.current = null;
     }
+    setLoadingHistory(null);
     listTransition.set(0);
     sessionIdRef.current = '';
     setSessionId('');
@@ -1865,7 +1890,7 @@ function ScopedAiTutorTab({
     if (wasPaused !== scrollFollow.paused) setShowScrollToBottom(scrollFollow.paused);
     // Progressively mount older history as the user nears the top, and never unmount it.
     if (
-      canTriggerLoadOlderBatch({
+      !loadingHistory && canTriggerLoadOlderBatch({
         hiddenOlderCount: hiddenOlderCountRef.current,
         offsetY,
         inFlight: loadingOlderRef.current,
@@ -1874,7 +1899,7 @@ function ScopedAiTutorTab({
       loadingOlderRef.current = true;
       setMountedCount((prev) => prev + LOAD_MORE_STEP);
     }
-  }, [scrollFollow]);
+  }, [scrollFollow, loadingHistory]);
 
   const handleListScrollEndDrag = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const position = getTutorScrollPosition(e);
@@ -2002,7 +2027,7 @@ function ScopedAiTutorTab({
   const isBusy = Boolean(activeTaskId) || Boolean(streamingMsgIdRef.current);
   const modeLocked = Boolean(sessionId) || isBusy;
   const imageUploadFailed = pendingImages.some((img) => img.error);
-  const canSend = !imageUploadFailed && Boolean(inputText.trim() || pendingImages.some((p) => p.viewUrl));
+  const canSend = !loadingHistory && !imageUploadFailed && Boolean(inputText.trim() || pendingImages.some((p) => p.viewUrl));
   const composerExpanded =
     keyboardOpen || inputFocused || inputText.length > 0 || pendingImages.length > 0;
   const composerOverlayHeight =
@@ -2037,12 +2062,15 @@ function ScopedAiTutorTab({
           theme={theme}
           layoutWidth={replyLayoutWidth}
           active={active}
-          paused={isBusy}
+          paused={isBusy || Boolean(loadingHistory)}
           heightCache={replyHeights}
           htmlCache={replyHtmls}
         />
         <Animated.ScrollView
           ref={listRef}
+          pointerEvents={loadingHistory ? 'none' : 'auto'}
+          accessibilityElementsHidden={Boolean(loadingHistory)}
+          importantForAccessibility={loadingHistory ? 'no-hide-descendants' : 'auto'}
           style={styles.fullList}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
@@ -2056,14 +2084,14 @@ function ScopedAiTutorTab({
             setListWidth((prev) => (Math.abs(prev - width) > 0.5 ? width : prev));
             if (listHeightRef.current === height) return;
             listHeightRef.current = height;
-            if (messages.length > 0 && (Boolean(streamingMsgIdRef.current) || Date.now() < followSettleUntilRef.current)) {
+            if (!loadingHistory && messages.length > 0 && (Boolean(streamingMsgIdRef.current) || Date.now() < followSettleUntilRef.current)) {
               scrollToBottom();
             }
           }}
           onContentSizeChange={(_w, h) => {
             if (contentHeightRef.current === h) return;
             contentHeightRef.current = h;
-            if (messages.length === 0) return;
+            if (loadingHistory || messages.length === 0) return;
             const now = Date.now();
             const animateOpening = !reduceMotionRef.current && now < kbOpeningUntilRef.current;
             const shouldAutoFollow =
@@ -2130,6 +2158,7 @@ function ScopedAiTutorTab({
                   isCopied={copiedMsgId === item.id}
                   streamingStatusBanner={isStreamingThis ? statusBanner : ''}
                   retryQuestion={retryQuestion}
+                  onReplyReady={onReplyReady}
                   onPreviewImage={setPreviewImageUrl}
                   onCopy={handleCopyMessage}
                   onFeedback={handleFeedback}
@@ -2140,6 +2169,34 @@ function ScopedAiTutorTab({
           )}
         </Animated.ScrollView>
         </Animated.View>
+
+        {loadingHistory ? (
+          <View
+            accessible
+            accessibilityLabel="正在加载聊天记录"
+            accessibilityState={{ busy: true }}
+            style={[StyleSheet.absoluteFill, {
+              backgroundColor: theme.bgPaper,
+              paddingHorizontal: listHorizontalPadding,
+              paddingTop: insets.top + 76,
+              paddingBottom: effectiveListPaddingBottom,
+              overflow: 'hidden',
+              gap: 32,
+            }]}
+          >
+            {[0, 1].map((turn) => (
+              <View key={turn} style={{ gap: 14 }}>
+                <View style={{
+                  alignSelf: 'flex-end', width: turn ? '46%' : '62%', height: 46,
+                  backgroundColor: theme.subjectChineseBg, borderRadius: 18, marginBottom: 10,
+                }} />
+                {(['92%', '78%', '86%', '48%'] as const).map((width) => (
+                  <View key={width} style={{ height: 13, width, borderRadius: 7, backgroundColor: theme.bgInset }} />
+                ))}
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {/* Smooth Top Gradient Scrim: fades cleanly above the floating action buttons */}
         <View
