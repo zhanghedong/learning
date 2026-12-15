@@ -69,6 +69,7 @@ func (s *Server) learningRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/content/textbooks/{id}", s.wrap(s.adminGetTextbook))
 	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/nodes", s.wrap(s.adminUpsertNode))
 	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/items", s.wrap(s.adminUpsertItem))
+	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/cards/{cardId}/status", s.wrap(s.adminSetCardStatus))
 	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/publish", s.wrap(s.adminPublishTextbook))
 	mux.HandleFunc("POST /api/v1/admin/content/textbooks/{id}/status", s.wrap(s.adminSetTextbookStatus))
 	mux.HandleFunc("POST /api/v1/admin/content/seed-demo", s.wrap(s.adminSeedDemo))
@@ -1257,6 +1258,70 @@ func (s *Server) adminSetTextbookStatus(w http.ResponseWriter, r *http.Request) 
 		"id":        textbookID,
 		"status":    in.Status,
 		"updatedAt": now,
+	})
+}
+
+func (s *Server) adminSetCardStatus(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.parentPrincipal(r); err != nil {
+		return err
+	}
+	textbookID := r.PathValue("id")
+	cardID := r.PathValue("cardId")
+	var in struct {
+		Archived *bool `json:"archived"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return err
+	}
+	if in.Archived == nil {
+		return bad("缺少 archived 参数")
+	}
+	archived := *in.Archived
+	archivedInt := 0
+	if archived {
+		archivedInt = 1
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	res, err := tx.ExecContext(r.Context(), `
+		UPDATE learning_cards SET archived=?, updated_at=? WHERE textbook_id=? AND id=?
+	`, archivedInt, now, textbookID, cardID)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return &apiError{404, "not_found", "卡片不存在"}
+	}
+	if _, err := tx.ExecContext(r.Context(), `
+		UPDATE learning_textbooks SET updated_at=? WHERE id=?
+	`, now, textbookID); err != nil {
+		return err
+	}
+	var activeCount int
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT COUNT(*) FROM learning_cards WHERE textbook_id=? AND archived=0
+	`, textbookID).Scan(&activeCount); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return send(w, 200, map[string]any{
+		"id":              cardID,
+		"textbookId":      textbookID,
+		"archived":        archived,
+		"activeCardCount": activeCount,
+		"updatedAt":       now,
 	})
 }
 

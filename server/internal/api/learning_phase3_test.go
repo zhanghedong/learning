@@ -170,4 +170,63 @@ func TestPhase3WeeklyReportAndLegacyMigration(t *testing.T) {
 	if !strings.Contains(cat2.Body.String(), `"tb_pep_cn_8a"`) {
 		t.Fatalf("re-published textbook should appear in student catalog: %s", cat2.Body.String())
 	}
+
+	// 6. Admin card archive / unarchive toggle
+	if rec := doJSON(t, h, "POST", "/api/v1/admin/content/textbooks/tb_pep_cn_8a/cards/cd_cn8a_1/status", studentToken, map[string]bool{"archived": true}); rec.Code != 403 {
+		t.Fatalf("expected 403 for student toggling card status, got %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, "POST", "/api/v1/admin/content/textbooks/tb_pep_cn_8a/cards/cd_cn8a_1/status", parentToken, map[string]any{}); rec.Code != 400 {
+		t.Fatalf("expected 400 for missing archived field, got %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, "POST", "/api/v1/admin/content/textbooks/tb_pep_cn_8a/cards/nonexistent/status", parentToken, map[string]bool{"archived": true}); rec.Code != 404 {
+		t.Fatalf("expected 404 for unknown card, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	archRec := doJSON(t, h, "POST", "/api/v1/admin/content/textbooks/tb_pep_cn_8a/cards/cd_cn8a_1/status", parentToken, map[string]bool{"archived": true})
+	if archRec.Code != 200 {
+		t.Fatalf("archive card failed: %d %s", archRec.Code, archRec.Body.String())
+	}
+	var archOut struct {
+		ID              string `json:"id"`
+		Archived        bool   `json:"archived"`
+		ActiveCardCount int    `json:"activeCardCount"`
+	}
+	if err := json.Unmarshal(archRec.Body.Bytes(), &archOut); err != nil {
+		t.Fatalf("decode archive card response: %v", err)
+	}
+	if archOut.ID != "cd_cn8a_1" || !archOut.Archived || archOut.ActiveCardCount != 2 {
+		t.Fatalf("unexpected archive card response: %+v", archOut)
+	}
+
+	pubAfterArch := doJSON(t, h, "POST", "/api/v1/admin/content/textbooks/tb_pep_cn_8a/publish", parentToken, nil)
+	if pubAfterArch.Code != 200 {
+		t.Fatalf("publish after card archive failed: %d %s", pubAfterArch.Code, pubAfterArch.Body.String())
+	}
+	contentAfterArch := doJSON(t, h, "GET", "/api/v1/learning/content?textbookId=tb_pep_cn_8a", studentToken, nil)
+	if contentAfterArch.Code != 200 {
+		t.Fatalf("get content after archive failed: %d %s", contentAfterArch.Code, contentAfterArch.Body.String())
+	}
+	if strings.Contains(contentAfterArch.Body.String(), `"cd_cn8a_1"`) {
+		t.Fatalf("archived card should not appear in published snapshot: %s", contentAfterArch.Body.String())
+	}
+
+	unarchRec := doJSON(t, h, "POST", "/api/v1/admin/content/textbooks/tb_pep_cn_8a/cards/cd_cn8a_1/status", parentToken, map[string]bool{"archived": false})
+	if unarchRec.Code != 200 {
+		t.Fatalf("unarchive card failed: %d %s", unarchRec.Code, unarchRec.Body.String())
+	}
+	if err := json.Unmarshal(unarchRec.Body.Bytes(), &archOut); err != nil {
+		t.Fatalf("decode unarchive card response: %v", err)
+	}
+	if archOut.Archived || archOut.ActiveCardCount != 3 {
+		t.Fatalf("unexpected unarchive card response: %+v", archOut)
+	}
+
+	pubAfterUnarch := doJSON(t, h, "POST", "/api/v1/admin/content/textbooks/tb_pep_cn_8a/publish", parentToken, nil)
+	if pubAfterUnarch.Code != 200 {
+		t.Fatalf("publish after card unarchive failed: %d %s", pubAfterUnarch.Code, pubAfterUnarch.Body.String())
+	}
+	contentAfterUnarch := doJSON(t, h, "GET", "/api/v1/learning/content?textbookId=tb_pep_cn_8a", studentToken, nil)
+	if !strings.Contains(contentAfterUnarch.Body.String(), `"cd_cn8a_1"`) {
+		t.Fatalf("re-published card should appear in published snapshot: %s", contentAfterUnarch.Body.String())
+	}
 }
