@@ -18,10 +18,11 @@
     ],
     "ios": {
       "icon": "./assets/icon.png",
-      "buildNumber": "26",
+      "buildNumber": "27",
       "supportsTablet": true,
       "isTabletOnly": false,
       "bundleIdentifier": "me.studynote.review",
+      "appleTeamId": "NV68YN2K8C",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "CADisableMinimumFrameDurationOnPhone": true,
@@ -45,7 +46,12 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-image-picker",
         {
