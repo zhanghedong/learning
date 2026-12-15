@@ -103,6 +103,7 @@
     const changedTab = state.activeTab !== tab;
     state.activeTab = tab;
     if (changedTab) {
+      closeQuickReview();
       draftRequest++;
       for (const [key, id] of Object.entries(ADMIN_TABS)) {
         $(id).classList.toggle('hidden', key !== tab);
@@ -436,6 +437,7 @@
       return;
     }
     if (state.selectedId !== book.id) {
+      closeQuickReview();
       state.selectedId = book.id;
       state.draft = null;
       $('editorPane').innerHTML = '<p style="color:var(--text-secondary);">正在读取教材…</p>';
@@ -458,8 +460,8 @@
     const p = c.prompt || {};
     const a = c.answer || {};
     if (c.templateType === 'english') {
-      const head = [a.word, a.pos, a.phonetic].filter(Boolean).join('  ');
-      const sub = [p.zh, a.example].filter(Boolean).join(' · ');
+      const head = [a.word || a.en, a.pos, a.phonetic].filter(Boolean).join('  ');
+      const sub = [p.zh || p.word || p.en, a.zh || a.meaning, a.example].filter(Boolean).join(' · ');
       return { head: head || p.zh || c.id, sub };
     }
     if (c.templateType === 'word') {
@@ -475,6 +477,94 @@
     const head = p.question || c.id;
     const sub = [a.answer, a.detail].filter(Boolean).join(' · ');
     return { head, sub: sub.slice(0, 140) + (sub.length > 140 ? '…' : '') };
+  }
+
+  let quickReviewCleanup = null;
+
+  function closeQuickReview() {
+    if (quickReviewCleanup) {
+      quickReviewCleanup();
+      quickReviewCleanup = null;
+    }
+    const root = $('quickReviewRoot');
+    if (root) root.innerHTML = '';
+  }
+
+  function renderQuickCardDetail(c, unitName) {
+    const p = c.prompt || {};
+    const a = c.answer || {};
+    let frontHtml = '';
+    let backHtml = '';
+
+    if (c.templateType === 'word') {
+      frontHtml = `
+        <div class="review-card-primary">${esc(p.pinyin || '（无拼音）')}</div>
+        ${p.hint ? `<div class="review-card-secondary">${esc(p.hint)}</div>` : ''}
+        ${p.meta ? `<div class="review-card-secondary" style="font-size:12.5px;color:var(--text-muted);">${esc(p.meta)}</div>` : ''}
+      `;
+      backHtml = `
+        <div class="review-card-answer-main">${esc(a.hanzi || '（无汉字）')}</div>
+        ${a.meaning ? `<div class="review-card-secondary">${esc(a.meaning)}</div>` : ''}
+        ${a.example ? `<div class="review-card-example">${esc(a.example)}</div>` : ''}
+      `;
+    } else if (c.templateType === 'english') {
+      const frontMain = p.word || p.en || p.zh || '（无正面内容）';
+      const backWord = a.word || a.en || '';
+      const phoneticLine = [a.pos, a.phonetic].filter(Boolean).join('  ');
+      const backZh = a.zh || a.meaning || '';
+      frontHtml = `
+        <div class="review-card-primary">${esc(frontMain)}</div>
+        ${p.meta ? `<div class="review-card-secondary" style="font-size:12.5px;color:var(--text-muted);">${esc(p.meta)}</div>` : ''}
+      `;
+      backHtml = `
+        ${backWord ? `<div class="review-card-answer-main">${esc(backWord)}</div>` : ''}
+        ${phoneticLine ? `<div class="review-card-secondary">${esc(phoneticLine)}</div>` : ''}
+        ${backZh ? `<div class="review-card-secondary" style="color:var(--text-primary);">${esc(backZh)}</div>` : ''}
+        ${a.example ? `<div class="review-card-example">${esc(a.example)}</div>` : ''}
+      `;
+    } else if (c.templateType === 'poem') {
+      const lines = Array.isArray(p.lines) ? p.lines : [];
+      frontHtml = `
+        <div class="review-card-primary">${esc(p.title || '（无标题）')}</div>
+        ${p.author ? `<div class="review-card-secondary">${esc(p.author)}</div>` : ''}
+        ${p.meta ? `<div class="review-card-secondary" style="font-size:12.5px;color:var(--text-muted);">${esc(p.meta)}</div>` : ''}
+      `;
+      backHtml = `
+        ${lines.length > 0 ? `<div class="review-poem-lines">${lines.map((line) => `<div>${esc(line)}</div>`).join('')}</div>` : '<div class="review-card-secondary">（无正文）</div>'}
+        ${a.keywordNote ? `<div class="review-card-example">${esc(a.keywordNote)}</div>` : ''}
+      `;
+    } else {
+      frontHtml = `
+        <div class="review-card-primary">${esc(p.question || '（无题目）')}</div>
+        ${p.hint ? `<div class="review-card-secondary">${esc(p.hint)}</div>` : ''}
+        ${p.meta ? `<div class="review-card-secondary" style="font-size:12.5px;color:var(--text-muted);">${esc(p.meta)}</div>` : ''}
+      `;
+      backHtml = `
+        <div class="review-card-answer-main" style="font-size:20px;white-space:pre-wrap;">${esc(a.answer || '（无答案）')}</div>
+        ${a.detail ? `<div class="review-card-example">${esc(a.detail)}</div>` : ''}
+      `;
+    }
+
+    return `
+      <div class="review-card-sheet ${c.archived ? 'is-archived' : ''}">
+        <div class="review-card-meta">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge ${c.archived ? 'badge-archived' : 'badge-good'}">${c.archived ? '已下架' : '已上架'}</span>
+            ${unitName ? `<span class="badge badge-neutral">${esc(unitName)}</span>` : ''}
+          </div>
+          <span style="font-size:12px;color:var(--text-muted);">${esc(c.templateType)} · ${esc(c.id)}</span>
+        </div>
+        <div class="review-card-front">
+          <div class="review-card-section-label">正面</div>
+          ${frontHtml}
+        </div>
+        <div class="review-card-divider"></div>
+        <div class="review-card-back">
+          <div class="review-card-section-label">背面 / 答案</div>
+          ${backHtml}
+        </div>
+      </div>
+    `;
   }
 
   function renderBookList() {
@@ -516,7 +606,17 @@
     const tb = d.textbook;
     const nodes = d.nodes || [];
     const nodeMap = new Map(nodes.map((n) => [n.id, n.title]));
-    const cards = (d.cards || []).filter((c) => !c.archived);
+    const allCards = d.cards || [];
+    const getCounts = () => {
+      let active = 0;
+      let archived = 0;
+      for (const c of allCards) {
+        if (c.archived) archived++;
+        else active++;
+      }
+      return { active, archived, total: allCards.length };
+    };
+    const initialCounts = getCounts();
     const isArchived = tb.status === 'archived';
 
     $('editorPane').innerHTML = `
@@ -535,11 +635,12 @@
             <button class="btn btn-primary" type="submit" style="min-height:36px;padding:0 14px;font-size:13px;">保存</button>
             <button class="btn btn-soft" id="cancelEditTitleBtn" type="button" style="min-height:36px;padding:0 12px;font-size:13px;">取消</button>
           </form>
-          <p style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">
-            共 ${nodes.length} 个章节 · 有效卡片：${cards.length} 张
+          <p id="bookMetaSummary" style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">
+            共 ${nodes.length} 个章节 · 已上架：${initialCounts.active} 张${initialCounts.archived > 0 ? ` · 已下架：${initialCounts.archived} 张` : ''}
           </p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary" id="quickReviewBtn" type="button" ${allCards.length === 0 ? 'disabled' : ''}>快速过卡</button>
           <button class="btn btn-soft" id="toggleEditToolsBtn" type="button">+ 新增 / 批量导入</button>
           <button class="btn ${isArchived ? 'btn-primary' : 'btn-soft'}" id="toggleStatusBtn" type="button" ${isArchived && tb.publishedVersion === 0 ? 'disabled' : ''}>
             ${isArchived ? '重新上架' : '下架教材'}
@@ -611,7 +712,12 @@
 
       <!-- Immediately Visible Readable Card Browser -->
       <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
-        <h3 id="cardListHeading" style="font-size:15px;margin-right:auto;">当前有效卡片（${cards.length}）</h3>
+        <h3 id="cardListHeading" style="font-size:15px;margin-right:auto;">卡片列表（${initialCounts.total}）</h3>
+        <select id="filterStatusSelect" style="height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-paper);font-size:13px;">
+          <option value="all">全部状态</option>
+          <option value="active">仅已上架</option>
+          <option value="archived">仅已下架</option>
+        </select>
         <select id="filterNodeSelect" style="height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-paper);font-size:13px;">
           <option value="">全部章节 (${nodes.length})</option>
           ${nodes.map((n) => `<option value="${esc(n.id)}">${esc(n.title)}</option>`).join('')}
@@ -621,16 +727,272 @@
       <div id="cardListContainer"></div>
     `;
 
+    function updateBookSummaryCounts() {
+      const counts = getCounts();
+      const summaryEl = $('bookMetaSummary');
+      if (summaryEl) {
+        summaryEl.textContent = `共 ${nodes.length} 个章节 · 已上架：${counts.active} 张${counts.archived > 0 ? ` · 已下架：${counts.archived} 张` : ''}`;
+      }
+      tb.cardCount = counts.active;
+      const bookInList = state.books.find((b) => b.id === tb.id);
+      if (bookInList) {
+        bookInList.cardCount = counts.active;
+        renderBookList();
+      }
+    }
+
+    async function setCardArchived(card, nextArchived) {
+      const res = await apiFetch(`/api/v1/admin/content/textbooks/${encodeURIComponent(tb.id)}/cards/${encodeURIComponent(card.id)}/status`, {
+        method: 'POST',
+        body: { archived: nextArchived },
+      });
+      card.archived = Boolean(res.archived);
+      updateBookSummaryCounts();
+      renderCardRows();
+      return res;
+    }
+
+    async function publishCurrentTextbook() {
+      const res = await apiFetch(`/api/v1/admin/content/textbooks/${encodeURIComponent(tb.id)}/publish`, { method: 'POST' });
+      showFlash(`发布成功！版本 v${res.version}，共 ${res.cardCount} 张卡，SHA-256: ${res.sha256.slice(0, 12)}…`);
+      closeQuickReview();
+      await loadBooks();
+    }
+
+    function openQuickReview(initialOptions = {}) {
+      closeQuickReview();
+      const root = $('quickReviewRoot');
+      if (!root) return;
+
+      const qr = {
+        nodeId: initialOptions.nodeId ?? $('filterNodeSelect').value ?? '',
+        status: initialOptions.status ?? $('filterStatusSelect').value ?? 'all',
+        index: 0,
+        autoNext: true,
+        busy: false,
+        sessionChanges: 0,
+      };
+
+      const getFiltered = () => allCards.filter((c) => {
+        if (qr.nodeId && c.nodeId !== qr.nodeId) return false;
+        if (qr.status === 'active' && c.archived) return false;
+        if (qr.status === 'archived' && !c.archived) return false;
+        return true;
+      });
+
+      if (initialOptions.startCardId) {
+        const initList = getFiltered();
+        const foundIdx = initList.findIndex((c) => c.id === initialOptions.startCardId);
+        if (foundIdx >= 0) qr.index = foundIdx;
+      }
+
+      async function handleToggle(nextArchived) {
+        if (qr.busy) return;
+        const list = getFiltered();
+        const cur = list[qr.index];
+        if (!cur || cur.archived === nextArchived) return;
+        qr.busy = true;
+        renderModal();
+        try {
+          await setCardArchived(cur, nextArchived);
+          qr.sessionChanges++;
+          const nextList = getFiltered();
+          if (nextList.length === 0) {
+            qr.index = 0;
+          } else if (qr.status === 'all') {
+            if (qr.autoNext && qr.index < nextList.length - 1) qr.index++;
+          } else {
+            // Card left the filtered view; clamp so the next card slides into place
+            if (qr.index >= nextList.length) qr.index = nextList.length - 1;
+          }
+        } catch (err) {
+          showFlash(err.message, true);
+        } finally {
+          qr.busy = false;
+          renderModal();
+        }
+      }
+
+      function step(delta) {
+        const list = getFiltered();
+        if (list.length === 0) return;
+        const next = Math.max(0, Math.min(list.length - 1, qr.index + delta));
+        if (next !== qr.index) {
+          qr.index = next;
+          renderModal();
+        }
+      }
+
+      function onKeyDown(e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeQuickReview();
+          return;
+        }
+        const tag = e.target?.tagName;
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          step(-1);
+        } else if (e.key === 'ArrowRight' || e.key === ' ') {
+          e.preventDefault();
+          step(1);
+        } else if (e.key === 'd' || e.key === 'D' || e.key === 'Backspace') {
+          e.preventDefault();
+          handleToggle(true);
+        } else if (e.key === 'u' || e.key === 'U') {
+          e.preventDefault();
+          handleToggle(false);
+        }
+      }
+
+      document.addEventListener('keydown', onKeyDown);
+      quickReviewCleanup = () => {
+        document.removeEventListener('keydown', onKeyDown);
+      };
+
+      function renderModal() {
+        const list = getFiltered();
+        if (qr.index >= list.length) qr.index = Math.max(0, list.length - 1);
+        const cur = list[qr.index] || null;
+        const counts = getCounts();
+        const pct = list.length > 0 ? Math.round(((qr.index + 1) / list.length) * 100) : 0;
+
+        root.innerHTML = `
+          <div class="review-modal-backdrop" id="qrBackdrop" role="dialog" aria-modal="true" aria-label="快速过卡">
+            <div class="review-modal">
+              <div class="review-modal-header">
+                <div>
+                  <div class="review-modal-title">快速过卡 · ${esc(tb.title)}</div>
+                  <div class="review-modal-sub">
+                    已上架 ${counts.active} 张 · 已下架 ${counts.archived} 张${qr.sessionChanges > 0 ? ` · 本次已调整 ${qr.sessionChanges} 张（发布后同步到学生端）` : ''}
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <button class="btn ${qr.sessionChanges > 0 ? 'btn-good' : 'btn-soft'}" id="qrPublishBtn" type="button" style="min-height:34px;padding:0 12px;font-size:13px;" ${counts.active === 0 || qr.busy ? 'disabled' : ''}>
+                    发布新版本 (v${tb.publishedVersion + 1})
+                  </button>
+                  <button class="btn btn-soft" id="qrCloseBtn" type="button" style="min-height:34px;padding:0 12px;font-size:13px;">关闭</button>
+                </div>
+              </div>
+
+              <div class="review-modal-toolbar">
+                <select id="qrNodeSelect" class="review-modal-select" aria-label="按章节筛选">
+                  <option value="">全部章节 (${nodes.length})</option>
+                  ${nodes.map((n) => `<option value="${esc(n.id)}" ${qr.nodeId === n.id ? 'selected' : ''}>${esc(n.title)}</option>`).join('')}
+                </select>
+                <select id="qrStatusSelect" class="review-modal-select" aria-label="按状态筛选">
+                  <option value="all" ${qr.status === 'all' ? 'selected' : ''}>全部卡片 (${allCards.length})</option>
+                  <option value="active" ${qr.status === 'active' ? 'selected' : ''}>仅已上架 (${counts.active})</option>
+                  <option value="archived" ${qr.status === 'archived' ? 'selected' : ''}>仅已下架 (${counts.archived})</option>
+                </select>
+                <div style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary);">
+                  ${list.length > 0 ? `
+                    <span>第</span>
+                    <input id="qrJumpInput" class="review-jump-input" type="number" min="1" max="${list.length}" value="${qr.index + 1}" aria-label="跳转到第几张" />
+                    <span>/ ${list.length} 张</span>
+                  ` : '<span>0 / 0 张</span>'}
+                </div>
+              </div>
+
+              <div class="review-progress-track">
+                <div class="review-progress-fill" style="width:${pct}%;"></div>
+              </div>
+
+              <div class="review-modal-body">
+                ${cur
+                  ? renderQuickCardDetail(cur, nodeMap.get(cur.nodeId) || '')
+                  : `<div class="review-card-sheet" style="align-items:center;justify-content:center;text-align:center;">
+                      <div style="font-size:16px;font-weight:600;color:var(--text-primary);">当前筛选条件下没有卡片</div>
+                      <div style="font-size:13.5px;color:var(--text-secondary);">可切换上方章节或状态筛选继续查看。</div>
+                    </div>`}
+              </div>
+
+              <div class="review-modal-footer">
+                <div class="review-modal-actions">
+                  <button class="btn btn-soft" id="qrPrevBtn" type="button" ${!cur || qr.index <= 0 || qr.busy ? 'disabled' : ''}>← 上一张</button>
+                  <div class="review-modal-actions-center">
+                    ${cur ? (cur.archived
+                      ? `<button class="btn btn-good" id="qrUnarchiveBtn" type="button" ${qr.busy ? 'disabled' : ''}>重新上架</button>`
+                      : `<button class="btn btn-danger-soft" id="qrArchiveBtn" type="button" ${qr.busy ? 'disabled' : ''}>下架此卡</button>`
+                    ) : ''}
+                    <button class="btn btn-primary" id="qrNextBtn" type="button" ${!cur || qr.index >= list.length - 1 || qr.busy ? 'disabled' : ''}>
+                      ${cur && !cur.archived ? '保留 · 下一张 →' : '下一张 →'}
+                    </button>
+                  </div>
+                </div>
+                <div class="review-modal-hints">
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-secondary);">
+                    <input id="qrAutoNextCheck" type="checkbox" ${qr.autoNext ? 'checked' : ''} style="width:15px;height:15px;" />
+                    <span>上下架后自动下一张</span>
+                  </label>
+                  <span>快捷键：← / → 切卡 · Space 下一张 · D 下架 · U 上架 · Esc 关闭</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        $('qrBackdrop').addEventListener('click', (e) => {
+          if (e.target === $('qrBackdrop')) closeQuickReview();
+        });
+        $('qrCloseBtn').addEventListener('click', closeQuickReview);
+        $('qrPublishBtn').addEventListener('click', async () => {
+          try {
+            await publishCurrentTextbook();
+          } catch (err) {
+            showFlash(err.message, true);
+          }
+        });
+        $('qrNodeSelect').addEventListener('change', (e) => {
+          qr.nodeId = e.target.value;
+          qr.index = 0;
+          renderModal();
+        });
+        $('qrStatusSelect').addEventListener('change', (e) => {
+          qr.status = e.target.value;
+          qr.index = 0;
+          renderModal();
+        });
+        const jumpInput = $('qrJumpInput');
+        if (jumpInput) {
+          jumpInput.addEventListener('change', () => {
+            const target = Number(jumpInput.value);
+            if (!Number.isFinite(target)) return;
+            qr.index = Math.max(0, Math.min(list.length - 1, Math.floor(target) - 1));
+            renderModal();
+          });
+        }
+        $('qrPrevBtn').addEventListener('click', () => step(-1));
+        $('qrNextBtn').addEventListener('click', () => step(1));
+        const archiveBtn = $('qrArchiveBtn');
+        if (archiveBtn) archiveBtn.addEventListener('click', () => handleToggle(true));
+        const unarchiveBtn = $('qrUnarchiveBtn');
+        if (unarchiveBtn) unarchiveBtn.addEventListener('click', () => handleToggle(false));
+        $('qrAutoNextCheck').addEventListener('change', (e) => {
+          qr.autoNext = e.target.checked;
+        });
+      }
+
+      renderModal();
+    }
+
     function renderCardRows() {
       const nodeFilter = $('filterNodeSelect').value;
+      const statusFilter = $('filterStatusSelect').value;
       const kw = $('filterCardSearch').value.trim().toLowerCase();
-      const filtered = cards.filter((c) => {
+      const filtered = allCards.filter((c) => {
         if (nodeFilter && c.nodeId !== nodeFilter) return false;
+        if (statusFilter === 'active' && c.archived) return false;
+        if (statusFilter === 'archived' && !c.archived) return false;
         if (!kw) return true;
         const r = formatCardReadable(c);
         return (r.head + ' ' + r.sub + ' ' + c.id).toLowerCase().includes(kw);
       });
-      $('cardListHeading').textContent = `当前有效卡片（显示 ${filtered.length} / ${cards.length}）`;
+      const counts = getCounts();
+      $('cardListHeading').textContent = `卡片列表（显示 ${filtered.length} / 共 ${counts.total}，已上架 ${counts.active}）`;
       const container = $('cardListContainer');
       if (filtered.length === 0) {
         container.innerHTML = '<p style="color:var(--text-secondary);font-size:13.5px;padding:12px 0;">暂无匹配卡片。</p>';
@@ -640,20 +1002,55 @@
         const r = formatCardReadable(c);
         const unitName = nodeMap.get(c.nodeId) || '';
         return `
-          <div class="list-item">
+          <div class="list-item ${c.archived ? 'card-archived' : ''}">
             <div style="min-width:0;flex:1;">
-              <div style="font-weight:600;font-size:14.5px;color:var(--text-primary);">
-                <span style="color:var(--text-muted);font-weight:500;margin-right:6px;">#${idx + 1}</span>${esc(r.head)}
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-weight:600;font-size:14.5px;color:var(--text-primary);">
+                  <span style="color:var(--text-muted);font-weight:500;margin-right:6px;">#${idx + 1}</span>${esc(r.head)}
+                </span>
+                <span class="badge ${c.archived ? 'badge-archived' : 'badge-good'}">${c.archived ? '已下架' : '已上架'}</span>
               </div>
               ${r.sub ? `<div style="font-size:13px;color:var(--text-secondary);margin-top:4px;line-height:1.5;">${esc(r.sub)}</div>` : ''}
             </div>
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
-              ${unitName ? `<span class="badge badge-neutral">${esc(unitName)}</span>` : ''}
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+                ${unitName ? `<span class="badge badge-neutral">${esc(unitName)}</span>` : ''}
+                <button class="btn btn-soft" type="button" data-card-review="${esc(c.id)}" style="min-height:28px;padding:0 10px;font-size:12px;">过卡</button>
+                <button class="btn ${c.archived ? 'btn-good' : 'btn-danger-soft'}" type="button" data-card-toggle="${esc(c.id)}" style="min-height:28px;padding:0 10px;font-size:12px;">
+                  ${c.archived ? '上架' : '下架'}
+                </button>
+              </div>
               <span style="font-size:11px;color:var(--text-muted);">${esc(c.templateType)} · ${esc(c.id)}</span>
             </div>
           </div>
         `;
       }).join('');
+
+      container.querySelectorAll('[data-card-review]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          openQuickReview({
+            nodeId: $('filterNodeSelect').value,
+            status: $('filterStatusSelect').value,
+            startCardId: btn.dataset.cardReview,
+          });
+        });
+      });
+
+      container.querySelectorAll('[data-card-toggle]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const card = allCards.find((item) => item.id === btn.dataset.cardToggle);
+          if (!card) return;
+          btn.disabled = true;
+          try {
+            const nextArchived = !card.archived;
+            await setCardArchived(card, nextArchived);
+            showFlash(nextArchived ? '已下架该卡片（发布新版本后同步到学生端）' : '已重新上架该卡片（发布新版本后同步到学生端）');
+          } catch (err) {
+            btn.disabled = false;
+            showFlash(err.message, true);
+          }
+        });
+      });
     }
     applyChapterFilter = () => {
       const chapter = state.contentRoute.book === tb.id ? state.contentRoute.chapter : '';
@@ -662,6 +1059,13 @@
     };
     applyChapterFilter();
 
+    $('quickReviewBtn').addEventListener('click', () => {
+      openQuickReview({
+        nodeId: $('filterNodeSelect').value,
+        status: $('filterStatusSelect').value,
+      });
+    });
+    $('filterStatusSelect').addEventListener('change', renderCardRows);
     $('filterNodeSelect').addEventListener('change', (e) => {
       navigateAdmin('content', { ...state.contentRoute, book: tb.id, chapter: e.target.value });
     });
@@ -736,7 +1140,7 @@
     });
 
     $('exportTemplateBtn').addEventListener('click', () => {
-      const tpl = cards.map((c) => ({
+      const tpl = allCards.filter((c) => !c.archived).map((c) => ({
         itemId: c.itemId,
         cardId: c.id,
         nodeId: c.nodeId,
@@ -805,9 +1209,7 @@
 
     $('publishBtn').addEventListener('click', async () => {
       try {
-        const res = await apiFetch(`/api/v1/admin/content/textbooks/${encodeURIComponent(tb.id)}/publish`, { method: 'POST' });
-        showFlash(`发布成功！版本 v${res.version}，共 ${res.cardCount} 张卡，SHA-256: ${res.sha256.slice(0, 12)}…`);
-        await loadBooks();
+        await publishCurrentTextbook();
       } catch (err) {
         showFlash(err.message, true);
       }
@@ -1181,6 +1583,7 @@
   });
 
   $('logoutBtn').addEventListener('click', async () => {
+    closeQuickReview();
     try { await apiFetch('/api/v1/auth/logout', { method: 'POST' }); } catch {}
     clearStoredSession();
     state.token = '';
