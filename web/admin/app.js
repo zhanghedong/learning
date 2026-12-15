@@ -103,7 +103,7 @@
     const changedTab = state.activeTab !== tab;
     state.activeTab = tab;
     if (changedTab) {
-      closeQuickReview();
+      closeBookModal(false);
       draftRequest++;
       for (const [key, id] of Object.entries(ADMIN_TABS)) {
         $(id).classList.toggle('hidden', key !== tab);
@@ -402,12 +402,10 @@
       btn.addEventListener('click', () => {
         const subject = btn.dataset.subjectTab;
         if (subject === state.contentRoute.subject) return;
-        const selected = state.books.find((book) => book.id === state.selectedId);
-        const keepBook = selected && (subject === 'all' || selected.subjectId === subject);
         navigateAdmin('content', {
           subject,
-          book: keepBook ? selected.id : '',
-          chapter: keepBook ? state.contentRoute.chapter : '',
+          book: '',
+          chapter: '',
         });
       });
     });
@@ -425,22 +423,60 @@
   let applyChapterFilter;
   let draftRequest = 0;
 
+  function syncBodyScrollLock() {
+    const bookOpen = $('bookModalBackdrop') && !$('bookModalBackdrop').classList.contains('hidden');
+    const quickOpen = Boolean($('quickReviewRoot')?.innerHTML.trim());
+    document.body.style.overflow = (bookOpen || quickOpen) ? 'hidden' : '';
+  }
+
+  function closeBookModal(updateRoute = false) {
+    closeQuickReview();
+    const backdrop = $('bookModalBackdrop');
+    if (backdrop) backdrop.classList.add('hidden');
+    state.selectedId = '';
+    state.draft = null;
+    syncBodyScrollLock();
+    if (updateRoute && state.activeTab === 'content' && state.contentRoute.book) {
+      navigateAdmin('content', { ...state.contentRoute, book: '', chapter: '' });
+    } else if (state.activeTab === 'content' && state.booksLoaded) {
+      renderBookList();
+    }
+  }
+
   async function renderContentSelection(reload = false) {
     renderSubjectTabs();
     const visibleBooks = getFilteredBooks();
-    const book = visibleBooks.find((item) => item.id === state.contentRoute.book) || visibleBooks[0];
+    const requestedBookId = state.contentRoute.book;
+    const book = requestedBookId
+      ? (visibleBooks.find((item) => item.id === requestedBookId) || state.books.find((item) => item.id === requestedBookId))
+      : null;
     if (!book) {
+      closeQuickReview();
+      const backdrop = $('bookModalBackdrop');
+      if (backdrop) backdrop.classList.add('hidden');
       state.selectedId = '';
       state.draft = null;
+      syncBodyScrollLock();
       renderBookList();
-      $('editorPane').innerHTML = '<p style="color:var(--text-secondary);">当前学科下暂无教材，可点击「新建教材」添加。</p>';
       return;
     }
+    const backdrop = $('bookModalBackdrop');
+    if (backdrop) backdrop.classList.remove('hidden');
+    syncBodyScrollLock();
     if (state.selectedId !== book.id) {
       closeQuickReview();
       state.selectedId = book.id;
       state.draft = null;
-      $('editorPane').innerHTML = '<p style="color:var(--text-secondary);">正在读取教材…</p>';
+      $('editorPane').innerHTML = `
+        <div class="book-modal-header" style="display:flex;justify-content:space-between;align-items:center;">
+          <h2 style="font-size:18px;margin:0;">${esc(book.title)}</h2>
+          <button class="btn btn-soft" id="closeBookModalBtn" type="button" style="min-height:34px;padding:0 12px;font-size:13px;">关闭</button>
+        </div>
+        <div class="book-modal-body">
+          <p style="color:var(--text-secondary);">正在读取教材卡片…</p>
+        </div>
+      `;
+      $('closeBookModalBtn')?.addEventListener('click', () => closeBookModal(true));
     }
     renderBookList();
     if (reload || !state.draft) await loadDraft(book.id);
@@ -488,6 +524,7 @@
     }
     const root = $('quickReviewRoot');
     if (root) root.innerHTML = '';
+    syncBodyScrollLock();
   }
 
   function renderQuickCardDetail(c, unitName) {
@@ -571,7 +608,7 @@
     const list = $('bookList');
     const visibleBooks = getFilteredBooks();
     if (visibleBooks.length === 0) {
-      list.innerHTML = '<div class="card" style="color:var(--text-secondary);font-size:13.5px;">该学科下暂无教材。</div>';
+      list.innerHTML = '<div class="card" style="grid-column:1 / -1;color:var(--text-secondary);font-size:14px;text-align:center;padding:36px 20px;">当前学科下暂无教材，可点击上方「+ 新建教材」添加。</div>';
       return;
     }
     list.innerHTML = visibleBooks.map((b) => {
@@ -582,20 +619,30 @@
           ? `<span class="badge badge-good">已上架 v${b.publishedVersion}</span>`
           : '<span class="badge badge-neutral">草稿</span>';
       return `
-        <div class="book-row ${b.id === state.selectedId ? 'selected' : ''}" data-book-id="${esc(b.id)}" style="${isArchived ? 'opacity:0.68;' : ''}">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <div class="book-card ${b.id === state.selectedId ? 'selected' : ''} ${isArchived ? 'is-archived' : ''}" data-book-id="${esc(b.id)}" tabindex="0" role="button">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="badge badge-${esc(b.subjectId)}">${esc(stageName(b.stage))} · ${esc(b.gradeLabel || '通用')}</span>
             ${statusBadge}
           </div>
-          <div style="font-weight:600;font-size:15px;">${esc(b.title)}</div>
-          <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">${b.cardCount} 张有效卡片</div>
+          <div style="font-weight:700;font-size:16px;line-height:1.45;color:var(--text-primary);">${esc(b.title)}</div>
+          ${b.publisher ? `<div style="font-size:12.5px;color:var(--text-muted);">${esc(b.publisher)}</div>` : ''}
+          <div class="book-card-footer">
+            <span>${b.cardCount} 张有效卡片</span>
+            <span class="book-card-action">管理卡片 →</span>
+          </div>
         </div>
       `;
     }).join('');
     list.querySelectorAll('[data-book-id]').forEach((el) => {
-      el.addEventListener('click', () => {
-        if (state.selectedId === el.dataset.bookId) return;
+      const openBook = () => {
         navigateAdmin('content', { ...state.contentRoute, book: el.dataset.bookId, chapter: '' });
+      };
+      el.addEventListener('click', openBook);
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openBook();
+        }
       });
     });
   }
@@ -620,36 +667,40 @@
     const isArchived = tb.status === 'archived';
 
     $('editorPane').innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
-        <div>
-          <span class="badge badge-${esc(tb.subjectId)}">${esc(stageName(tb.stage))} · ${esc(tb.gradeLabel || '通用')}</span>
-          <span class="badge ${isArchived ? 'badge-neutral' : 'badge-good'}" style="margin-left:6px;">
-            ${isArchived ? '已下架（学生端隐藏）' : tb.publishedVersion > 0 ? `已上架 · v${tb.publishedVersion}` : '草稿'}
-          </span>
-          <div id="titleViewRow" style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
-            <h2 style="font-size:20px;margin:0;">${esc(tb.title)}</h2>
-            <button class="btn btn-soft" id="editTitleBtn" type="button" style="min-height:30px;padding:0 10px;font-size:12.5px;">编辑标题</button>
+      <div class="book-modal-header">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+          <div>
+            <span class="badge badge-${esc(tb.subjectId)}">${esc(stageName(tb.stage))} · ${esc(tb.gradeLabel || '通用')}</span>
+            <span class="badge ${isArchived ? 'badge-neutral' : 'badge-good'}" style="margin-left:6px;">
+              ${isArchived ? '已下架（学生端隐藏）' : tb.publishedVersion > 0 ? `已上架 · v${tb.publishedVersion}` : '草稿'}
+            </span>
+            <div id="titleViewRow" style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;">
+              <h2 style="font-size:20px;margin:0;">${esc(tb.title)}</h2>
+              <button class="btn btn-soft" id="editTitleBtn" type="button" style="min-height:30px;padding:0 10px;font-size:12.5px;">编辑标题</button>
+            </div>
+            <form id="editTitleForm" class="hidden" style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;">
+              <input id="editTitleInput" type="text" required value="${esc(tb.title)}" style="height:36px;min-width:260px;flex:1;padding:0 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-paper);font-size:15px;font-weight:600;" />
+              <button class="btn btn-primary" type="submit" style="min-height:36px;padding:0 14px;font-size:13px;">保存</button>
+              <button class="btn btn-soft" id="cancelEditTitleBtn" type="button" style="min-height:36px;padding:0 12px;font-size:13px;">取消</button>
+            </form>
+            <p id="bookMetaSummary" style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">
+              共 ${nodes.length} 个章节 · 已上架：${initialCounts.active} 张${initialCounts.archived > 0 ? ` · 已下架：${initialCounts.archived} 张` : ''}
+            </p>
           </div>
-          <form id="editTitleForm" class="hidden" style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;">
-            <input id="editTitleInput" type="text" required value="${esc(tb.title)}" style="height:36px;min-width:260px;flex:1;padding:0 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-paper);font-size:15px;font-weight:600;" />
-            <button class="btn btn-primary" type="submit" style="min-height:36px;padding:0 14px;font-size:13px;">保存</button>
-            <button class="btn btn-soft" id="cancelEditTitleBtn" type="button" style="min-height:36px;padding:0 12px;font-size:13px;">取消</button>
-          </form>
-          <p id="bookMetaSummary" style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">
-            共 ${nodes.length} 个章节 · 已上架：${initialCounts.active} 张${initialCounts.archived > 0 ? ` · 已下架：${initialCounts.archived} 张` : ''}
-          </p>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-primary" id="quickReviewBtn" type="button" ${allCards.length === 0 ? 'disabled' : ''}>快速过卡</button>
-          <button class="btn btn-soft" id="toggleEditToolsBtn" type="button">+ 新增 / 批量导入</button>
-          <button class="btn ${isArchived ? 'btn-primary' : 'btn-soft'}" id="toggleStatusBtn" type="button" ${isArchived && tb.publishedVersion === 0 ? 'disabled' : ''}>
-            ${isArchived ? '重新上架' : '下架教材'}
-          </button>
-          <button class="btn btn-good" id="publishBtn" type="button">发布新版本 (v${tb.publishedVersion + 1})</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-primary" id="quickReviewBtn" type="button" ${allCards.length === 0 ? 'disabled' : ''}>快速过卡</button>
+            <button class="btn btn-soft" id="toggleEditToolsBtn" type="button">+ 新增 / 批量导入</button>
+            <button class="btn ${isArchived ? 'btn-primary' : 'btn-soft'}" id="toggleStatusBtn" type="button" ${isArchived && tb.publishedVersion === 0 ? 'disabled' : ''}>
+              ${isArchived ? '重新上架' : '下架教材'}
+            </button>
+            <button class="btn btn-good" id="publishBtn" type="button">发布新版本 (v${tb.publishedVersion + 1})</button>
+            <button class="btn btn-soft" id="closeBookModalBtn" type="button">关闭</button>
+          </div>
         </div>
       </div>
 
-      <!-- Collapsible Editing & Batch Import Tools -->
+      <div class="book-modal-body">
+        <!-- Collapsible Editing & Batch Import Tools -->
       <div id="editToolsPanel" class="hidden" style="margin-bottom:18px;">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
           <form id="addNodeForm" style="padding:14px;background:var(--bg-paper);border-radius:12px;border:1px solid var(--border);">
@@ -725,7 +776,10 @@
         <input id="filterCardSearch" type="text" placeholder="搜索词条 / 释义…" style="height:36px;width:200px;padding:0 10px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-paper);font-size:13px;" />
       </div>
       <div id="cardListContainer"></div>
+      </div>
     `;
+
+    $('closeBookModalBtn').addEventListener('click', () => closeBookModal(true));
 
     function updateBookSummaryCounts() {
       const counts = getCounts();
@@ -977,6 +1031,7 @@
       }
 
       renderModal();
+      syncBodyScrollLock();
     }
 
     function renderCardRows() {
@@ -1583,7 +1638,7 @@
   });
 
   $('logoutBtn').addEventListener('click', async () => {
-    closeQuickReview();
+    closeBookModal(false);
     try { await apiFetch('/api/v1/auth/logout', { method: 'POST' }); } catch {}
     clearStoredSession();
     state.token = '';
@@ -1615,6 +1670,21 @@
   }
 
   $('toggleCreateBookBtn').addEventListener('click', () => $('createBookForm').classList.toggle('hidden'));
+  $('cancelCreateBookBtn')?.addEventListener('click', () => $('createBookForm').classList.add('hidden'));
+
+  $('bookModalBackdrop')?.addEventListener('click', (e) => {
+    if (e.target === $('bookModalBackdrop')) closeBookModal(true);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (quickReviewCleanup) return;
+    const backdrop = $('bookModalBackdrop');
+    if (!backdrop || backdrop.classList.contains('hidden')) return;
+    if (document.activeElement?.id === 'editTitleInput') return;
+    e.preventDefault();
+    closeBookModal(true);
+  });
 
   $('createBookForm').addEventListener('submit', async (e) => {
     e.preventDefault();

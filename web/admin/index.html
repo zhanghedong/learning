@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Review 家长内容与激励后台</title>
-  <link rel="stylesheet" href="./styles/tokens.css?v=5" />
+  <link rel="stylesheet" href="./styles/tokens.css?v=6" />
 </head>
 <body>
   <header class="topbar">
@@ -50,52 +50,50 @@
 
     <!-- Tab 1: Content Management -->
     <section id="tabContent" class="hidden">
-      <div class="content-grid">
-        <aside id="subjectFilterTabs" class="subject-tabs" aria-label="学科过滤"></aside>
-
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-            <h2 style="font-size:16px;">教材与课外专栏</h2>
-            <button class="btn btn-primary" id="toggleCreateBookBtn" type="button" style="min-height:34px;padding:0 12px;font-size:13px;">新建教材</button>
-          </div>
-
-          <form id="createBookForm" class="card hidden" style="margin-bottom:14px;padding:16px;">
-            <div class="field">
-              <label>科目</label>
-              <select id="bookSubject">
-                <option value="chinese">语文字词</option>
-                <option value="poem">古诗文</option>
-                <option value="english">英语单词</option>
-                <option value="extra">课外拓展</option>
-              </select>
-            </div>
-            <div class="field">
-              <label>学段</label>
-              <select id="bookStage">
-                <option value="primary">小学</option>
-                <option value="junior" selected>初中</option>
-                <option value="senior">高中</option>
-                <option value="extra">课外拓展</option>
-              </select>
-            </div>
-            <div class="field">
-              <label>年级 / 标签</label>
-              <input id="bookGrade" placeholder="如：八年级上 / 四年级下 / 课外" />
-            </div>
-            <div class="field">
-              <label>教材名称</label>
-              <input id="bookTitle" required placeholder="如：人教版语文八年级上·读读写写" />
-            </div>
-            <button class="btn btn-primary" type="submit" style="width:100%;">保存草稿</button>
-          </form>
-
-          <div id="bookList"></div>
-        </div>
-
-        <div id="editorPane" class="card">
-          <p style="color:var(--text-secondary);">请在左侧选择一本教材，或点击右上角「初始化示例教材」快速创建首版内容。</p>
-        </div>
+      <div class="content-toolbar">
+        <nav id="subjectFilterTabs" class="subject-tabs" aria-label="学科过滤"></nav>
+        <button class="btn btn-primary" id="toggleCreateBookBtn" type="button" style="min-height:38px;padding:0 16px;font-size:13.5px;flex-shrink:0;">+ 新建教材</button>
       </div>
+
+      <form id="createBookForm" class="card hidden" style="margin-bottom:18px;padding:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <h3 style="font-size:16px;">新建教材草稿</h3>
+          <button class="btn btn-soft" id="cancelCreateBookBtn" type="button" style="min-height:32px;padding:0 12px;font-size:12.5px;">收起</button>
+        </div>
+        <div class="create-book-grid">
+          <div class="field">
+            <label>科目</label>
+            <select id="bookSubject">
+              <option value="chinese">语文字词</option>
+              <option value="poem">古诗文</option>
+              <option value="english">英语单词</option>
+              <option value="extra">课外拓展</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>学段</label>
+            <select id="bookStage">
+              <option value="primary">小学</option>
+              <option value="junior" selected>初中</option>
+              <option value="senior">高中</option>
+              <option value="extra">课外拓展</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>年级 / 标签</label>
+            <input id="bookGrade" placeholder="如：八年级上 / 四年级下 / 课外" />
+          </div>
+          <div class="field">
+            <label>教材名称</label>
+            <input id="bookTitle" required placeholder="如：人教版语文八年级上·读读写写" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+          <button class="btn btn-primary" type="submit" style="min-width:140px;">保存草稿</button>
+        </div>
+      </form>
+
+      <div id="bookList" class="book-grid"></div>
     </section>
 
     <!-- Tab 2: Feedback Management -->
@@ -323,7 +321,10 @@
     </section>
   </main>
 
+  <div id="bookModalBackdrop" class="book-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="教材卡片管理">
+    <div id="editorPane" class="book-modal"></div>
+  </div>
   <div id="quickReviewRoot"></div>
-  <script src="./app.js?v=17"></script>
+  <script src="./app.js?v=18"></script>
 </body>
 </html>
