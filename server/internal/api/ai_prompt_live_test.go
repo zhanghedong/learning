@@ -262,7 +262,7 @@ func readLivePromptBridgeResult(t *testing.T, ctx context.Context, bridge *webso
 	t.Helper()
 	result.Provider, result.Model = "isolated-magpie-bridge", "codex/gpt-6.2-sol"
 	if result.Mode == aiModeChat {
-		result.Model = "openrouter/meta/muse-ember-1.1:free"
+		result.Model = "openrouter/meta/muse-ember-1.1"
 	}
 	frame := aiWorkerOutbound{
 		Type: "task.dispatch", TaskID: "regression_" + randomToken()[:16], Mode: result.Mode,

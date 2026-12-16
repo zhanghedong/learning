@@ -50,7 +50,7 @@ func (s *Server) legacyModelPlans(settings aiRoutingSettings) aiModelPlans {
 		tutor = aiModelPlan{aiModelRoute{aiPlatformKuaipao, s.config.AIDirect.KuaipaoModel, configured.TutorImages}, mini}
 	}
 	chat := aiModelPlan{Primary: mini}
-	if settings.Chat == aiRouteServerFirst && configured.Chat {
+	if settings.Chat == aiRouteServerFirst && configured.Chat && s.config.AIDirect.OpenRouterModel != "" {
 		chat = aiModelPlan{aiModelRoute{aiPlatformOpenRouter, s.config.AIDirect.OpenRouterModel, false}, mini}
 	}
 	return aiModelPlans{aiModeSocratic: tutor, aiModeExplain: tutor, aiModeChat: chat}
@@ -76,8 +76,12 @@ func (s *Server) platformOptions() map[string]aiPlatformOptions {
 	cfg := s.config.AIDirect
 	configured := s.configuredAIDirect()
 	mini := s.aiHub.workerModelOptions()
+	openRouterModels := []aiModelOption{}
+	if cfg.OpenRouterModel != "" {
+		openRouterModels = append(openRouterModels, aiModelOption{cfg.OpenRouterModel, false})
+	}
 	return map[string]aiPlatformOptions{
-		aiPlatformOpenRouter: {configured.Chat, s.config.OSS != nil, []aiModelOption{{cfg.OpenRouterModel, false}}},
+		aiPlatformOpenRouter: {configured.Chat, s.config.OSS != nil, openRouterModels},
 		aiPlatformKuaipao:    {configured.Tutor, configured.TutorImages, []aiModelOption{{cfg.KuaipaoModel, configured.TutorImages}}},
 		aiRouteMacMini:       {true, true, mini},
 	}

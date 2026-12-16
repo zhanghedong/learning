@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const magpieChatModel = "openrouter/meta/muse-ember-1.1:free"
+const magpieChatModel = "openrouter/meta/muse-ember-1.1"
 
 type magpieChatRunner struct {
 	endpoint string
@@ -92,13 +92,17 @@ func (r *magpieChatRunner) streamChat(ctx context.Context, task ServerFrame, onS
 		return err
 	}
 	messages = append(messages, current)
+	model := strings.TrimSpace(task.Model)
+	if model == "" {
+		model = magpieChatModel
+	}
 	request := struct {
 		Model       string        `json:"model"`
 		Messages    []chatMessage `json:"messages"`
 		MaxTokens   int           `json:"max_tokens"`
 		Stream      bool          `json:"stream"`
 		Temperature *float64      `json:"temperature,omitempty"`
-	}{Model: magpieChatModel, Messages: messages, MaxTokens: 4096, Stream: true}
+	}{Model: model, Messages: messages, MaxTokens: 4096, Stream: true}
 	if task.SummaryRetry {
 		temperature := 0.2
 		request.Temperature = &temperature

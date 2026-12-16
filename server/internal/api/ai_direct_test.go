@@ -47,7 +47,7 @@ func TestAIServerFirstRoutesIndependentlyWithoutWorker(t *testing.T) {
 		}
 		switch r.URL.String() {
 		case openRouterChatURL:
-			if r.Header.Get("Authorization") != "Bearer test-chat" || string(data["model"]) != `"`+openRouterDefaultChatModel+`"` ||
+			if r.Header.Get("Authorization") != "Bearer test-chat" || string(data["model"]) != `"chat-model"` ||
 				!strings.Contains(string(data["messages"]), "hello") || string(data["stream"]) != "true" {
 				t.Error("incorrect direct chat request")
 			}
@@ -64,7 +64,7 @@ func TestAIServerFirstRoutesIndependentlyWithoutWorker(t *testing.T) {
 		}
 	})}
 	ts, f, student, parent := setupAITestServerWithDirect(t, AIDirectConfig{
-		OpenRouterKey: "test-chat", KuaipaoURL: tutorEndpoint, KuaipaoKey: "test-tutor", KuaipaoModel: "tutor-model",
+		OpenRouterKey: "test-chat", OpenRouterModel: "chat-model", KuaipaoURL: tutorEndpoint, KuaipaoKey: "test-tutor", KuaipaoModel: "tutor-model",
 	}, client)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -132,7 +132,7 @@ func TestAIDirectFallbackPreservesTaskAndProtectsVisibleText(t *testing.T) {
 			return aiTestResponse(http.StatusBadRequest, "")
 		}
 	})}
-	ts, f, student, parent := setupAITestServerWithDirect(t, AIDirectConfig{OpenRouterKey: "test-chat"}, client)
+	ts, f, student, parent := setupAITestServerWithDirect(t, AIDirectConfig{OpenRouterKey: "test-chat", OpenRouterModel: "chat-model"}, client)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	worker, _, err := websocket.Dial(ctx, wsURL(ts, "/api/v1/ai/worker/ws"), &websocket.DialOptions{

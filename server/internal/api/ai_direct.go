@@ -16,7 +16,6 @@ import (
 )
 
 const openRouterChatURL = "https://openrouter.ai/api/v1/chat/completions"
-const openRouterDefaultChatModel = "meta/muse-ember-1.1:free"
 
 type AIDirectConfig struct {
 	OpenRouterKey, OpenRouterModel       string
@@ -27,9 +26,6 @@ type AIDirectConfig struct {
 func (cfg *AIDirectConfig) validate() error {
 	cfg.OpenRouterKey = strings.TrimSpace(cfg.OpenRouterKey)
 	cfg.OpenRouterModel = strings.TrimSpace(cfg.OpenRouterModel)
-	if cfg.OpenRouterModel == "" {
-		cfg.OpenRouterModel = openRouterDefaultChatModel
-	}
 	cfg.KuaipaoURL = strings.TrimSpace(cfg.KuaipaoURL)
 	cfg.KuaipaoKey = strings.TrimSpace(cfg.KuaipaoKey)
 	cfg.KuaipaoModel = strings.TrimSpace(cfg.KuaipaoModel)

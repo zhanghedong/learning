@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -396,7 +397,7 @@ func (w *Worker) runnerForTask(task ServerFrame) EngineRunner {
 		}) {
 			return nil
 		}
-		if task.Model == magpieChatModel {
+		if task.Model == magpieChatModel || strings.HasPrefix(task.Model, "openrouter/") {
 			return w.chat
 		}
 		return w.byName["magpie"]
