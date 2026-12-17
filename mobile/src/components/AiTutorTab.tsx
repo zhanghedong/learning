@@ -73,7 +73,7 @@ import {
   type MathMarkdownHtmlCache,
 } from './MathMarkdownView';
 import { TactilePressable } from './TactilePressable';
-import { matchesTutorRequest } from './tutorChatFrame';
+import { formatTutorElapsed, matchesTutorRequest, resolveTutorSessionTitle } from './tutorChatFrame';
 import {
   canTriggerLoadOlderBatch,
   createHistoryLayoutGate,
@@ -99,6 +99,7 @@ interface TutorMessageRowProps {
   active: boolean;
   isCopied: boolean;
   streamingStatusBanner: string;
+  streamingStartedAt: number;
   retryQuestion?: TutorMessageItem;
   onReplyReady: (id: string) => void;
   onPreviewImage: (url: string) => void;
@@ -120,6 +121,7 @@ const TutorMessageRow = React.memo(function TutorMessageRow({
   active,
   isCopied,
   streamingStatusBanner,
+  streamingStartedAt,
   retryQuestion,
   onReplyReady,
   onPreviewImage,
@@ -164,9 +166,15 @@ const TutorMessageRow = React.memo(function TutorMessageRow({
             heightCache={replyHeights}
             htmlCache={replyHtmls}
             onLayoutReady={reportReady}
+            onPreviewImage={onPreviewImage}
           />
         ) : isStreamingThis ? (
-          <TutorThinkingIndicator label={streamingStatusBanner || '正在准备解答…'} theme={theme} active={active} />
+          <TutorThinkingIndicator
+            label={streamingStatusBanner || '正在准备解答…'}
+            startedAt={streamingStartedAt}
+            theme={theme}
+            active={active}
+          />
         ) : null}
 
         {item.attachments.length > 0 ? (
@@ -195,9 +203,12 @@ const TutorMessageRow = React.memo(function TutorMessageRow({
         {item.content && !item.failureMessage ? (
           <View style={styles.aiActionRow}>
             {isStreamingThis ? (
-              <Text numberOfLines={1} style={[styles.inlineStatus, { color: theme.textMuted }]}>
-                {streamingStatusBanner || '正在生成…'}
-              </Text>
+              <TutorStreamingStatus
+                label={streamingStatusBanner || '正在生成…'}
+                startedAt={streamingStartedAt}
+                theme={theme}
+                active={active}
+              />
             ) : (
               <>
                 <Pressable
@@ -406,7 +417,37 @@ function tutorFailureMessage(code: string): string {
   }
 }
 
-function TutorThinkingIndicator({ label, theme, active }: { label: string; theme: ThemeColors; active: boolean }) {
+function useTutorElapsedText(startedAt: number, active: boolean): string {
+  const fallbackStartRef = useRef(startedAt || Date.now());
+  const origin = startedAt || fallbackStartRef.current;
+  const [elapsedSec, setElapsedSec] = useState(() => Math.max(0, Math.floor((Date.now() - origin) / 1000)));
+
+  useEffect(() => {
+    const sync = () => {
+      const next = Math.max(0, Math.floor((Date.now() - origin) / 1000));
+      setElapsedSec((prev) => (prev === next ? prev : next));
+    };
+    sync();
+    if (!active) return;
+    const timer = setInterval(sync, 500);
+    return () => clearInterval(timer);
+  }, [origin, active]);
+
+  return formatTutorElapsed(elapsedSec * 1000);
+}
+
+function TutorThinkingIndicator({
+  label,
+  startedAt,
+  theme,
+  active,
+}: {
+  label: string;
+  startedAt: number;
+  theme: ThemeColors;
+  active: boolean;
+}) {
+  const elapsedText = useTutorElapsedText(startedAt, active);
   const reduceMotion = useReducedMotion();
   const pulse = useSharedValue(0);
 
@@ -448,6 +489,33 @@ function TutorThinkingIndicator({ label, theme, active }: { label: string; theme
       </Animated.View>
       <Text accessibilityLiveRegion="polite" style={[styles.thinkingText, { color: theme.textSecondary }]}>
         {label}
+      </Text>
+      <Text style={[styles.thinkingElapsed, { color: theme.textMuted }]}>
+        {elapsedText}
+      </Text>
+    </View>
+  );
+}
+
+function TutorStreamingStatus({
+  label,
+  startedAt,
+  theme,
+  active,
+}: {
+  label: string;
+  startedAt: number;
+  theme: ThemeColors;
+  active: boolean;
+}) {
+  const elapsedText = useTutorElapsedText(startedAt, active);
+  return (
+    <View style={styles.inlineStatusRow}>
+      <Text numberOfLines={1} style={[styles.inlineStatus, { color: theme.textMuted }]}>
+        {label}
+      </Text>
+      <Text style={[styles.inlineStatusElapsed, { color: theme.textMuted }]}>
+        {elapsedText}
       </Text>
     </View>
   );
@@ -559,6 +627,7 @@ function ScopedAiTutorTab({
 
   const [activeTaskId, setActiveTaskId] = useState<string>('');
   const [statusBanner, setStatusBanner] = useState<string>('');
+  const [streamingStartedAt, setStreamingStartedAt] = useState<number>(0);
   const [errorBanner, setErrorBanner] = useState<string>('');
   const [composerNotice, setComposerNotice] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState<string>('');
@@ -712,7 +781,7 @@ function ScopedAiTutorTab({
   const scrollBtnAnimStyle = useAnimatedStyle(() => {
     const p = scrollBtnAnim.get();
     return {
-      opacity: p,
+      opacity: p * 0.84,
       transform: [{ translateY: -keyboardLift.get() + (1 - p) * 10 }, { scale: 0.86 + 0.14 * p }],
     };
   });
@@ -734,8 +803,17 @@ function ScopedAiTutorTab({
     transform: [{ translateX: drawerProgress.get() * drawerWidth }],
   }));
 
-  const leftDrawerAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: (drawerProgress.get() - 1) * drawerWidth }],
+  const leftDrawerAnimStyle = useAnimatedStyle(() => {
+    const p = drawerProgress.get();
+    return {
+      opacity: p > 0.002 ? 1 : 0,
+      shadowOpacity: p * 0.16,
+      transform: [{ translateX: (p - 1) * drawerWidth - (p <= 0.002 ? 32 : 0) }],
+    };
+  });
+
+  const drawerOverlayAnimStyle = useAnimatedStyle(() => ({
+    opacity: drawerProgress.get() > 0.002 ? 1 : 0,
   }));
 
   const drawerBackdropAnimStyle = useAnimatedStyle(() => ({
@@ -849,6 +927,7 @@ function ScopedAiTutorTab({
     lastDeltaSeqRef.current = 0;
     setActiveTaskId('');
     setStatusBanner('');
+    setStreamingStartedAt(0);
   }, [clearSendAckTimer, clearDeltaBuffer]);
 
   const failPendingStream = useCallback(
@@ -1617,6 +1696,7 @@ function ScopedAiTutorTab({
       setErrorBanner('');
       setComposerNotice('');
       setStatusBanner('正在发送问题…');
+      setStreamingStartedAt(Date.now());
       Keyboard.dismiss();
 
       try {
@@ -1818,7 +1898,7 @@ function ScopedAiTutorTab({
           // Fall back to local title matching if the network request fails.
           if (searchSeqRef.current === seq) {
             const needle = trimmedQuery.toLowerCase();
-            setSearchResults(sessions.filter((s) => s.title.toLowerCase().includes(needle)));
+            setSearchResults(sessions.filter((s) => resolveTutorSessionTitle(s).toLowerCase().includes(needle)));
           }
         })
         .finally(() => {
@@ -1862,7 +1942,7 @@ function ScopedAiTutorTab({
   const confirmDeleteFromContext = useCallback(
     (item: TutorSessionItem) => {
       setContextSession(null);
-      Alert.alert('删除会话', `确定要删除「${item.title}」吗？`, [
+      Alert.alert('删除会话', `确定要删除「${resolveTutorSessionTitle(item)}」吗？`, [
         { text: '取消', style: 'cancel' },
         {
           text: '删除',
@@ -2157,6 +2237,7 @@ function ScopedAiTutorTab({
                   active={active}
                   isCopied={copiedMsgId === item.id}
                   streamingStatusBanner={isStreamingThis ? statusBanner : ''}
+                  streamingStartedAt={isStreamingThis ? streamingStartedAt : 0}
                   retryQuestion={retryQuestion}
                   onReplyReady={onReplyReady}
                   onPreviewImage={setPreviewImageUrl}
@@ -2333,7 +2414,7 @@ function ScopedAiTutorTab({
           style={[
             styles.scrollBottomWrap,
             scrollBtnAnimStyle,
-            { bottom: baseComposerHeight + 12 },
+            { bottom: baseComposerHeight - 4 },
           ]}
         >
           <TactilePressable
@@ -2346,9 +2427,20 @@ function ScopedAiTutorTab({
             }}
             style={[
               styles.scrollBottomBtn,
-              { backgroundColor: theme.bgSurface, borderColor: theme.border },
+              {
+                backgroundColor: isDark ? 'rgba(30, 32, 31, 0.72)' : 'rgba(255, 255, 255, 0.76)',
+                borderColor: theme.border,
+              },
             ]}
           >
+            {Platform.OS === 'ios' ? (
+              <BlurView
+                pointerEvents="none"
+                intensity={32}
+                tint={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
             <FlatIcon name="arrowDown" size={18} color={theme.textPrimary} />
           </TactilePressable>
         </Animated.View>
@@ -2622,9 +2714,11 @@ function ScopedAiTutorTab({
         </Animated.View>
 
       {/* Left Slide-Over Drawer for Recent Sessions — 1:1 swipeable in-tree overlay */}
-      <View
+      <Animated.View
         pointerEvents={drawerInteractive ? 'auto' : 'none'}
-        style={styles.drawerOverlay}
+        accessibilityElementsHidden={!drawerInteractive}
+        importantForAccessibility={drawerInteractive ? 'auto' : 'no-hide-descendants'}
+        style={[styles.drawerOverlay, drawerOverlayAnimStyle]}
       >
         <Animated.View style={[styles.drawerBackdropFill, drawerBackdropAnimStyle]}>
           <Pressable
@@ -2708,7 +2802,7 @@ function ScopedAiTutorTab({
                       ]}
                       numberOfLines={1}
                     >
-                      {s.title}
+                      {resolveTutorSessionTitle(s)}
                     </Text>
                     {s.pinned ? (
                       <FlatIcon
@@ -2734,7 +2828,7 @@ function ScopedAiTutorTab({
 
           </View>
         </Animated.View>
-      </View>
+      </Animated.View>
 
       {/* Long-Press Session Context Menu (ChatGPT / iOS UIContextMenu style: Preview Card + Frosted Action Menu) */}
       <Modal
@@ -2791,7 +2885,7 @@ function ScopedAiTutorTab({
                   style={[styles.ctxPreviewTitle, { color: theme.textPrimary }]}
                   numberOfLines={2}
                 >
-                  {contextSession.title}
+                  {resolveTutorSessionTitle(contextSession)}
                 </Text>
                 <View style={[styles.ctxPreviewDivider, { backgroundColor: theme.border }]} />
                 <ScrollView
@@ -2891,7 +2985,7 @@ function ScopedAiTutorTab({
                       const target = contextSession;
                       setContextSession(null);
                       setRenameTarget(target);
-                      setRenameDraft(target.title);
+                      setRenameDraft(resolveTutorSessionTitle(target));
                     }}
                     style={({ pressed }) => [
                       styles.ctxMenuItem,
@@ -3022,13 +3116,14 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     width: '100%',
-    maxWidth: 960,
-    alignSelf: 'center',
     position: 'relative',
     overflow: 'hidden',
   },
   mainPane: {
     flex: 1,
+    width: '100%',
+    maxWidth: 960,
+    alignSelf: 'center',
     position: 'relative',
   },
   fullList: {
@@ -3083,10 +3178,11 @@ const styles = StyleSheet.create({
     height: 38,
     borderRadius: 19,
     borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
     elevation: 4,
@@ -3218,6 +3314,11 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 20,
   },
+  thinkingElapsed: {
+    fontSize: 12.5,
+    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
+  },
   failureNotice: {
     alignSelf: 'flex-start',
     marginTop: spacing.xs,
@@ -3246,10 +3347,20 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     fontSize: 13.5,
   },
+  inlineStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginLeft: 6,
+    flexShrink: 1,
+  },
   inlineStatus: {
     fontSize: 12,
     flexShrink: 1,
-    marginLeft: 6,
+  },
+  inlineStatusElapsed: {
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
   attWrap: {
     marginTop: 10,
@@ -3476,6 +3587,7 @@ const styles = StyleSheet.create({
   drawerOverlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 50,
+    overflow: 'hidden',
   },
   drawerBackdropFill: {
     ...StyleSheet.absoluteFill,
@@ -3488,7 +3600,6 @@ const styles = StyleSheet.create({
     left: 0,
     paddingHorizontal: 16,
     shadowColor: '#000',
-    shadowOpacity: 0.16,
     shadowRadius: 18,
     shadowOffset: { width: 4, height: 0 },
     elevation: 12,

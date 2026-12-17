@@ -17,6 +17,7 @@ interface MathMarkdownViewProps {
   heightCache: MathMarkdownHeightCache;
   htmlCache?: MathMarkdownHtmlCache;
   onLayoutReady?: () => void;
+  onPreviewImage?: (url: string) => void;
 }
 
 export type MathMarkdownHeightCache = Map<string, { width: number; height: number }>;
@@ -33,7 +34,7 @@ function setLruEntry<V>(cache: Map<string, V>, key: string, value: V, maxSize: n
   }
 }
 
-const RICH_MARKER_RE = /(\$\$|\\\[|\\\(|(?<!\\)\$[^$\n]+?\$|\*\*|```|^ {0,3}~{3,}|`[^`]+`|^#{1,3}\s|^[-*+]\s|^\d+\.\s|^>\s|^\|.+\||^\s*(?:<\?xml[^\n]*\?>\s*)?<svg(?=[\s>/]|$))/im;
+const RICH_MARKER_RE = /(\$\$|\\\[|\\\(|(?<!\\)\$[^$\n]+?\$|\*\*|```|^ {0,3}~{3,}|`[^`]+`|^#{1,3}\s|^[-*+]\s|^\d+\.\s|^>\s|^\|.+\||!\[[^\]]*\]\(https?:\/\/[^)\s]+\)|^\s*(?:<\?xml[^\n]*\?>\s*)?<svg(?=[\s>/]|$))/im;
 
 export function needsRichMathRendering(text: string): boolean {
   if (!text) return false;
@@ -255,6 +256,8 @@ tbody tr:nth-child(even) td {
   background: var(--code-bg);
   border: 1px solid var(--border);
   overflow: hidden;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .svg-figure img {
   width: 100%;
@@ -263,6 +266,17 @@ tbody tr:nth-child(even) td {
   object-fit: contain;
   display: block;
   margin: 0 auto;
+}
+.md-image {
+  max-width: 100%;
+  height: auto;
+  max-height: 360px;
+  object-fit: contain;
+  display: block;
+  margin: 10px auto;
+  border-radius: 10px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .svg-pending {
   margin: 10px 0;
@@ -327,6 +341,12 @@ ${staticCached ? '' : `<script>${KATEX_JS}</script>`}
     // Inline code
     s = s.replace(/\`([^\`]+)\`/g, function(_, code) {
       return stash('<code>' + escHtml(code) + '</code>');
+    });
+    // Markdown images ![alt](https://...)
+    s = s.replace(/!\\[([^\\]]*)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, function(_, alt, url) {
+      var safeAlt = escHtml(alt || '答疑图片').replace(/"/g, '&quot;');
+      var safeUrl = escHtml(url).replace(/"/g, '&quot;');
+      return stash('<img class="md-image" alt="' + safeAlt + '" src="' + safeUrl + '">');
     });
     // \\( ... \\)
     s = s.replace(/\\\\\\(([\\s\\S]+?)\\\\\\)/g, function(_, tex) {
@@ -713,6 +733,25 @@ ${staticCached ? '' : `<script>${KATEX_JS}</script>`}
   if (root) {
     root.addEventListener('load', scheduleHeight, true);
     root.addEventListener('error', scheduleHeight, true);
+    root.addEventListener('click', function(event) {
+      var target = event && event.target;
+      var img = null;
+      if (target && typeof target.closest === 'function') {
+        img = target.closest('img');
+        if (!img) {
+          var figure = target.closest('.svg-figure');
+          if (figure && typeof figure.querySelector === 'function') {
+            img = figure.querySelector('img');
+          }
+        }
+      } else if (target && target.tagName && String(target.tagName).toUpperCase() === 'IMG') {
+        img = target;
+      }
+      if (!img || !window.ReactNativeWebView) return;
+      var src = typeof img.getAttribute === 'function' ? img.getAttribute('src') : img.src;
+      if (!src || !/^(?:https?:\\/\\/|data:image\\/svg\\+xml,)/i.test(src)) return;
+      window.ReactNativeWebView.postMessage('image:' + foreground + ':' + requestId + ':' + src);
+    });
     if (typeof ResizeObserver !== 'undefined') {
       var ro = new ResizeObserver(scheduleHeight);
       ro.observe(root);
@@ -724,7 +763,7 @@ ${staticCached ? '' : `<script>${KATEX_JS}</script>`}
 </html>`;
 }
 
-export function MathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache, htmlCache, onLayoutReady }: MathMarkdownViewProps) {
+export function MathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache, htmlCache, onLayoutReady, onPreviewImage }: MathMarkdownViewProps) {
   const latchedRichRef = useRef(false);
   const rich = useMemo(() => {
     if (streaming || latchedRichRef.current || needsRichMathRendering(content)) {
@@ -753,6 +792,7 @@ export function MathMarkdownView({ content, theme, streaming = false, layoutWidt
       heightCache={heightCache}
       htmlCache={htmlCache}
       onLayoutReady={onLayoutReady}
+      onPreviewImage={onPreviewImage}
     />
   );
 }
@@ -767,7 +807,7 @@ function PlainMarkdownText({ content, theme }: Pick<MathMarkdownViewProps, 'cont
 
 const RENDER_TIMEOUT_MS = 5000;
 
-function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache, htmlCache, onLayoutReady }: MathMarkdownViewProps) {
+function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, heightCache, htmlCache, onLayoutReady, onPreviewImage }: MathMarkdownViewProps) {
   const cacheKey = useMemo(() => content.trim(), [content]);
   const [initialStaticHtml] = useState(() => (!streaming ? htmlCache?.get(cacheKey) : undefined));
   const [source] = useState(() => ({ html: buildHtmlShell(theme, initialStaticHtml) }));
@@ -879,6 +919,7 @@ function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, 
           onFailure={recoverWebView}
           onHeight={updateHeight}
           onHtml={handleRenderedHtml}
+          onPreviewImage={onPreviewImage}
         />
       </View>
     </View>
@@ -887,7 +928,7 @@ function RichMathMarkdownView({ content, theme, streaming = false, layoutWidth, 
 
 const STREAM_RENDER_THROTTLE_MS = 100;
 
-function MarkdownWebView({ source, content, streaming, active, foreground, layoutWidth, reportHtml, onFailure, onHeight, onHtml }: {
+function MarkdownWebView({ source, content, streaming, active, foreground, layoutWidth, reportHtml, onFailure, onHeight, onHtml, onPreviewImage }: {
   source: { html: string };
   content: string;
   streaming: boolean;
@@ -898,6 +939,7 @@ function MarkdownWebView({ source, content, streaming, active, foreground, layou
   onFailure: () => void;
   onHeight: (height: number, width: number) => void;
   onHtml: (html: string) => void;
+  onPreviewImage?: (url: string) => void;
 }) {
   const webViewRef = useRef<WebView>(null);
   const renderRequest = useRef(0);
@@ -982,6 +1024,10 @@ function MarkdownWebView({ source, content, streaming, active, foreground, layou
     }
     if (type === 'html') {
       if (payload) onHtml(payload);
+      return;
+    }
+    if (type === 'image') {
+      if (payload) onPreviewImage?.(payload);
       return;
     }
     if (type === 'height') {

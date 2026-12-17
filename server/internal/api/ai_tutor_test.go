@@ -515,3 +515,94 @@ func TestAISessionPinRenameSoftDelete(t *testing.T) {
 		t.Fatalf("expected deleted_at > 0, got %d", deletedAt)
 	}
 }
+
+func TestDeriveSessionTitleFromReply(t *testing.T) {
+	cases := []struct {
+		name  string
+		reply string
+		want  string
+	}{
+		{
+			name:  "markdown heading",
+			reply: "### 二次函数顶点坐标\n已知 $y = x^2 - 4x + 3$",
+			want:  "二次函数顶点坐标",
+		},
+		{
+			name:  "skips generic greeting opener to next line",
+			reply: "好的，我们一起来看这道题！\n已知 $\\triangle ABC$ 中，$\\angle A = 60^\\circ$，求证 $AB = AC$。",
+			want:  "已知 △ABC 中，∠A = 60°，求证 AB…",
+		},
+		{
+			name:  "strips bold and latex fractions",
+			reply: "**题目解析**：解方程 $\\frac{x+1}{2} = 3$",
+			want:  "题目解析：解方程 x+1/2 = 3",
+		},
+		{
+			name:  "skips svg block before text",
+			reply: "```svg\n<svg><circle cx=\"10\" cy=\"10\" r=\"5\"/></svg>\n```\n根据串联电路规律可知总电阻相加。",
+			want:  "根据串联电路规律可知总电阻相加",
+		},
+		{
+			name:  "svg only returns empty",
+			reply: "<svg><rect width=\"10\" height=\"10\"/></svg>",
+			want:  "",
+		},
+	}
+	for _, tc := range cases {
+		if got := deriveSessionTitleFromReply(tc.reply); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestImageSessionTitleAutoExtractedOnListAndPersist(t *testing.T) {
+	_, f, studentToken, _ := setupAITestServer(t)
+	var studentID string
+	if err := f.db.QueryRow(`SELECT id FROM users WHERE role='student' LIMIT 1`).Scan(&studentID); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+
+	// Seed a historical image-only session still titled "图片提问" and a user-renamed session.
+	if _, err := f.db.Exec(
+		`INSERT INTO ai_sessions(id, user_id, title, mode, created_at, updated_at) VALUES
+		 ('sess_img', ?, '图片提问', 'explain', ?, ?),
+		 ('sess_custom', ?, '我的物理错题', 'explain', ?, ?)`,
+		studentID, now-20, now-20, studentID, now-10, now-10,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(
+		`INSERT INTO ai_messages(id, session_id, user_id, role, content, images_json, mode, status, created_at) VALUES
+		 ('m1', 'sess_img', ?, 'user', '', '["https://img.example/1.jpg"]', 'explain', 'completed', ?),
+		 ('m2', 'sess_img', ?, 'assistant', ?, '[]', 'explain', 'completed', ?),
+		 ('m3', 'sess_custom', ?, 'assistant', ?, '[]', 'explain', 'completed', ?)`,
+		studentID, now-20,
+		studentID, "好的，我们一起来看这道题！\n### 勾股定理求斜边长\n已知两直角边为 3 和 4。", now-19,
+		studentID, "### 牛顿第二定律\n合外力等于质量乘以加速度。", now-10,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	res := f.request("GET", "/api/v1/ai/sessions", studentToken, nil, 200)
+	sessions := res["sessions"].([]any)
+	titles := map[string]string{}
+	for _, raw := range sessions {
+		item := raw.(map[string]any)
+		titles[item["id"].(string)] = item["title"].(string)
+	}
+	if titles["sess_img"] != "勾股定理求斜边长" {
+		t.Fatalf("expected sess_img title upgraded to 勾股定理求斜边长, got %q", titles["sess_img"])
+	}
+	if titles["sess_custom"] != "我的物理错题" {
+		t.Fatalf("expected custom title preserved, got %q", titles["sess_custom"])
+	}
+
+	var persisted string
+	if err := f.db.QueryRow(`SELECT title FROM ai_sessions WHERE id='sess_img'`).Scan(&persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted != "勾股定理求斜边长" {
+		t.Fatalf("expected upgraded title persisted in DB, got %q", persisted)
+	}
+}
