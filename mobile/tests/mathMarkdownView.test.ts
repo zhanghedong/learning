@@ -13,6 +13,7 @@ const compiled = ts.transpileModule(`${component}\nexport { buildHtmlShell };`, 
 const componentExports = {} as {
   buildHtmlShell(theme: object, preRenderedHtml?: string): string;
   estimateMathMarkdownHeight(content: string, layoutWidth: number): number;
+  needsRichMathRendering(text: string): boolean;
 };
 runInNewContext(compiled, {
   exports: componentExports,
@@ -35,7 +36,7 @@ function openWebView(failRendering = false, preRenderedHtml?: string) {
   const frames = new Map<number, () => void>();
   const timers = new Map<number, () => void>();
   let resize = () => {};
-  const resourceEvents = new Map<string, () => void>();
+  const resourceEvents = new Map<string, (event?: unknown) => void>();
   const root = {
     get innerHTML() { return html; },
     set innerHTML(value: string) {
@@ -44,7 +45,7 @@ function openWebView(failRendering = false, preRenderedHtml?: string) {
     },
     getBoundingClientRect: () => ({ height, width: 360 }),
     querySelectorAll: () => images,
-    addEventListener: (event: string, callback: () => void) => resourceEvents.set(event, callback),
+    addEventListener: (event: string, callback: (event?: unknown) => void) => resourceEvents.set(event, callback),
     hasChildNodes() {
       if (failRendering) throw new Error('render failed');
       return Boolean(this.innerHTML);
@@ -89,8 +90,8 @@ function openWebView(failRendering = false, preRenderedHtml?: string) {
       height = nextHeight;
       resize();
     },
-    resourceEvent(event: string) {
-      resourceEvents.get(event)?.();
+    resourceEvent(event: string, payload?: unknown) {
+      resourceEvents.get(event)?.(payload);
     },
     render(content: string, streaming = false, foreground = 0, settle = true, pendingMath = 'none', reportHtml = false) {
       runInContext(
@@ -371,4 +372,46 @@ test('estimateMathMarkdownHeight scales with content and __prewarm returns heigh
   assert.ok(event, 'prewarm should post jobId, height, width, and rendered HTML');
   assert.equal(event.slice('prewarm:7:138:360:'.length), html);
   assert.match(html, /class="katex-display"/);
+});
+
+test('renders markdown images and forwards taps on AI images and SVGs to preview', () => {
+  assert.equal(componentExports.needsRichMathRendering('如图：![示意图](https://cdn.example.com/a.png)'), true);
+  assert.equal(componentExports.needsRichMathRendering('普通文本回复'), false);
+
+  const webView = openWebView();
+  const { html } = webView.render('请看配图：![函数图像](https://cdn.example.com/graph.png?v=1&k=2)', false, 3);
+  assert.match(html, /<img class="md-image" alt="函数图像" src="https:\/\/cdn\.example\.com\/graph\.png\?v=1&amp;k=2">/);
+
+  // Disallowed schemes must not render as images
+  const unsafe = webView.render('![bad](javascript:alert(1))', false, 3);
+  assert.doesNotMatch(unsafe.html, /<img/);
+
+  // Tapping an https image posts image:<foreground>:<requestId>:<src>
+  webView.events.length = 0;
+  webView.resourceEvent('click', {
+    target: {
+      closest: (sel: string) => (sel === 'img' ? { getAttribute: () => 'https://cdn.example.com/graph.png?v=1&k=2' } : null),
+    },
+  });
+  assert.deepEqual(webView.events, ['image:3:2:https://cdn.example.com/graph.png?v=1&k=2']);
+
+  // Tapping an SVG figure card posts the SVG data URI
+  const svgUri = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3C%2Fsvg%3E';
+  webView.events.length = 0;
+  webView.resourceEvent('click', {
+    target: {
+      closest: (sel: string) => (sel === '.svg-figure' ? { querySelector: () => ({ getAttribute: () => svgUri }) } : null),
+    },
+  });
+  assert.deepEqual(webView.events, [`image:3:2:${svgUri}`]);
+
+  // Tapping an unsafe scheme or non-image element posts nothing
+  webView.events.length = 0;
+  webView.resourceEvent('click', {
+    target: {
+      closest: (sel: string) => (sel === 'img' ? { getAttribute: () => 'javascript:alert(1)' } : null),
+    },
+  });
+  webView.resourceEvent('click', { target: { closest: () => null } });
+  assert.deepEqual(webView.events, []);
 });

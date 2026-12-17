@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -387,7 +388,14 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 		`UPDATE ai_task_runs SET assistant_message_id=?, engine_used=?, worker_id=?, status='completed', ttft_ms=?, duration_ms=?, finished_at=? WHERE id=?`,
 		assistantMsgID, task.engineUsed, task.workerID, ttftMs, durationMs, now, task.taskID,
 	)
-	_, _ = s.db.ExecContext(ctx, `UPDATE ai_sessions SET updated_at=? WHERE id=?`, now, task.sessionID)
+	if derived := deriveSessionTitleFromReply(content); derived != "" {
+		_, _ = s.db.ExecContext(ctx,
+			`UPDATE ai_sessions SET title=CASE WHEN title=? THEN ? ELSE title END, updated_at=? WHERE id=?`,
+			defaultImageSessionTitle, derived, now, task.sessionID,
+		)
+	} else {
+		_, _ = s.db.ExecContext(ctx, `UPDATE ai_sessions SET updated_at=? WHERE id=?`, now, task.sessionID)
+	}
 
 	slog.Info("ai task completed", "task_id", task.taskID, "engine", task.engineUsed, "model", task.activeRoute.Model, "worker_id", task.workerID, "ttft_ms", ttftMs, "duration_ms", durationMs)
 	s.aiHub.sendToUser(task.userID, aiClientOutbound{
@@ -564,6 +572,26 @@ func (s *Server) aiListSessions(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	for i := range items {
+		if items[i].Title != defaultImageSessionTitle {
+			continue
+		}
+		var firstReply string
+		_ = s.db.QueryRowContext(r.Context(),
+			`SELECT content FROM ai_messages WHERE session_id=? AND role='assistant' AND status='completed' AND content != '' ORDER BY created_at ASC, rowid ASC LIMIT 1`,
+			items[i].ID,
+		).Scan(&firstReply)
+		if firstReply == "" {
+			firstReply = items[i].Preview
+		}
+		if derived := deriveSessionTitleFromReply(firstReply); derived != "" {
+			items[i].Title = derived
+			_, _ = s.db.ExecContext(r.Context(),
+				`UPDATE ai_sessions SET title=? WHERE id=? AND title=?`,
+				derived, items[i].ID, defaultImageSessionTitle,
+			)
+		}
 	}
 	return send(w, 200, map[string]any{"sessions": items})
 }
@@ -760,16 +788,120 @@ func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
+const defaultImageSessionTitle = "图片提问"
+
+var (
+	replySVGBlockRe       = regexp.MustCompile(`(?is)<svg\b[^>]*>.*?</svg\s*>`)
+	replyFencedBlockRe    = regexp.MustCompile("(?ms)^ {0,3}(?:`{3,}|~{3,})[^\\n]*\\n.*?(?:^ {0,3}(?:`{3,}|~{3,})[ \\t]*$|\\z)")
+	replyMarkdownImageRe  = regexp.MustCompile(`!\[[^\]]*\]\([^)\s]+\)`)
+	replyMarkdownLinkRe   = regexp.MustCompile(`\[([^\]]+)\]\([^)\s]+\)`)
+	replyRuleOrTableSepRe = regexp.MustCompile(`^[\s|:\-*_]+$`)
+	replyMathDelimOnlyRe  = regexp.MustCompile(`^(?:\$\$|\\\[|\\\])$`)
+	replyLinePrefixRe     = regexp.MustCompile(`^(?:#{1,6}\s+|>\s*|[-*+•]\s+|\d+[.)、]\s*)+`)
+	replyLatexTextRe      = regexp.MustCompile(`\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^{}]*)\}`)
+	replyLatexFracRe      = regexp.MustCompile(`\\(?:d?frac)\{([^{}]*)\}\{([^{}]*)\}`)
+	replyLatexCmdRe       = regexp.MustCompile(`\\[a-zA-Z]+`)
+	replyGreetingPrefixRe = regexp.MustCompile(`^(?:好的|好呀|没问题|当然可以|你好|同学你好|太好了|太棒了|收到)[，,！!。、\s]*`)
+	replyLeadInPrefixRe   = regexp.MustCompile(`^(?:我们一起来看(?:看)?|我们先来看(?:看)?|让我们来看(?:看)?)[：:，,\s]*`)
+	replyGenericOpenerRe  = regexp.MustCompile(`^(?:这道题|这一题|这个题|本题|题目|如图|看图|图片)[。！!？?：:，,\s]*$`)
+	replySpacesRe         = regexp.MustCompile(`\s+`)
+)
+
 func deriveSessionTitle(text string) string {
 	text = strings.TrimSpace(strings.ReplaceAll(text, "\n", " "))
 	if text == "" {
-		return "图片提问"
+		return defaultImageSessionTitle
 	}
 	runes := []rune(text)
 	if len(runes) > 24 {
 		return string(runes[:24]) + "…"
 	}
 	return text
+}
+
+func deriveSessionTitleFromReply(content string) string {
+	cleaned := strings.ReplaceAll(content, "\r\n", "\n")
+	cleaned = replyFencedBlockRe.ReplaceAllString(cleaned, "\n")
+	cleaned = replySVGBlockRe.ReplaceAllString(cleaned, "\n")
+	cleaned = replyMarkdownImageRe.ReplaceAllString(cleaned, " ")
+
+	var fallback string
+	for _, rawLine := range strings.Split(cleaned, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || replyRuleOrTableSepRe.MatchString(line) || replyMathDelimOnlyRe.MatchString(line) {
+			continue
+		}
+		line = cleanReplyTitleLine(line)
+		if line == "" {
+			continue
+		}
+		if fallback == "" {
+			fallback = line
+		}
+		// Skip pure filler opener lines like "好的，我们一起来看这道题！" when a more informative line follows.
+		if replyGenericOpenerRe.MatchString(line) || len([]rune(line)) < 4 {
+			continue
+		}
+		return truncateSessionTitle(line)
+	}
+	if fallback != "" && len([]rune(fallback)) >= 2 {
+		return truncateSessionTitle(fallback)
+	}
+	return ""
+}
+
+func cleanReplyTitleLine(line string) string {
+	s := replyLinePrefixRe.ReplaceAllString(line, "")
+	s = replyMarkdownLinkRe.ReplaceAllString(s, "$1")
+	s = strings.NewReplacer("**", "", "__", "", "`", "").Replace(s)
+	s = replyLatexTextRe.ReplaceAllString(s, "$1")
+	s = replyLatexFracRe.ReplaceAllString(s, "$1/$2")
+	s = strings.NewReplacer(
+		`\times`, "×",
+		`\div`, "÷",
+		`\cdot`, "·",
+		`\pm`, "±",
+		`\leq`, "≤",
+		`\le`, "≤",
+		`\geq`, "≥",
+		`\ge`, "≥",
+		`\neq`, "≠",
+		`\ne`, "≠",
+		`\angle `, "∠",
+		`\angle`, "∠",
+		`\triangle `, "△",
+		`\triangle`, "△",
+		`^\circ`, "°",
+		`\circ`, "°",
+		`\degree`, "°",
+		`$$`, "",
+		`\(`, "",
+		`\)`, "",
+		`\[`, "",
+		`\]`, "",
+		`$`, "",
+	).Replace(s)
+	s = replyLatexCmdRe.ReplaceAllString(s, "")
+	s = strings.NewReplacer("{", "", "}", "", "*", "").Replace(s)
+	s = replySpacesRe.ReplaceAllString(s, " ")
+	s = strings.TrimSpace(s)
+
+	if stripped := strings.TrimSpace(replyGreetingPrefixRe.ReplaceAllString(s, "")); stripped != "" {
+		s = stripped
+	}
+	if stripped := strings.TrimSpace(replyLeadInPrefixRe.ReplaceAllString(s, "")); stripped != "" {
+		s = stripped
+	}
+	s = strings.Trim(s, " \t：:，,。、-—")
+	return strings.TrimSpace(s)
+}
+
+func truncateSessionTitle(s string) string {
+	runes := []rune(s)
+	if len(runes) > 24 {
+		return string(runes[:24]) + "…"
+	}
+	return s
 }
 
 func cleanStringSlice(in []string, maxItems int) []string {

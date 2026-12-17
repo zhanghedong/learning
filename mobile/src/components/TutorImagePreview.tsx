@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Download, Minus, Plus, X } from 'lucide-react-native';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -15,15 +15,79 @@ import {
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { clamp, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { scheduleOnUI } from 'react-native-worklets';
-import { boundImageOffset, pinchImageOffset } from './tutorImageZoom';
+import {
+  boundImageOffset,
+  isDownloadableImageUri,
+  isSvgDataUri,
+  parseSvgIntrinsicSize,
+  pinchImageOffset,
+} from './tutorImageZoom';
 
 const MAX_ZOOM = 10;
 
+function buildSvgPreviewHtml(uri: string): string {
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #FFFFFF;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    padding: 12px;
+  }
+</style>
+</head>
+<body>
+  <img id="svg" alt="答疑示意图" />
+  <script>
+    (function() {
+      var img = document.getElementById('svg');
+      img.onload = function() {
+        var w = img.naturalWidth || 400;
+        var h = img.naturalHeight || 300;
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage('size:' + w + ':' + h);
+        }
+      };
+      img.onerror = function() {
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage('error');
+        }
+      };
+      img.src = ${JSON.stringify(uri)};
+    })();
+  </script>
+</body>
+</html>`;
+}
+
 export function TutorImagePreview({ uri, onClose }: { uri: string; onClose: () => void }) {
+  const isSvg = isSvgDataUri(uri);
+  const canDownload = isDownloadableImageUri(uri);
+  const svgSource = useMemo(() => (isSvg ? { html: buildSvgPreviewHtml(uri) } : null), [isSvg, uri]);
   const reduceMotion = useReducedMotion();
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
-  const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
+  const [imageSize, setImageSize] = useState(() =>
+    (isSvg ? parseSvgIntrinsicSize(uri) ?? { width: 0, height: 0 } : { width: 0, height: 0 }),
+  );
   const [loadFailed, setLoadFailed] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState('');
   const [downloading, setDownloading] = useState(false);
@@ -103,6 +167,21 @@ export function TutorImagePreview({ uri, onClose }: { uri: string; onClose: () =
     });
   }
 
+  const handleSvgMessage = useCallback((event: WebViewMessageEvent) => {
+    const data = event.nativeEvent.data;
+    if (data === 'error') {
+      setLoadFailed(true);
+      return;
+    }
+    if (!data.startsWith('size:')) return;
+    const [, rawW, rawH] = data.split(':');
+    const width = Number(rawW);
+    const height = Number(rawH);
+    if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+      setImageSize((prev) => (prev.width > 0 && prev.height > 0 ? prev : { width, height }));
+    }
+  }, []);
+
   async function downloadImage() {
     if (download.current) return;
     const controller = new AbortController();
@@ -112,7 +191,7 @@ export function TutorImagePreview({ uri, onClose }: { uri: string; onClose: () =
     let temporaryDirectory: Directory | undefined;
     try {
       // Chat messages contain remote attachment URLs, never paths into local storage.
-      if (!/^https?:\/\//i.test(uri)) throw new Error('Unsupported chat image URL');
+      if (!isDownloadableImageUri(uri)) throw new Error('Unsupported chat image URL');
       temporaryDirectory = new Directory(Paths.cache, `tutor-image-${Date.now()}`);
       temporaryDirectory.create();
       // The native downloader uses response headers and the URL to name a file in a directory.
@@ -163,15 +242,39 @@ export function TutorImagePreview({ uri, onClose }: { uri: string; onClose: () =
                 onLayout={({ nativeEvent: { layout: { width, height } } }) => setViewport({ width, height })}
               >
                 <Animated.View style={[{ width: fit ? fittedWidth : viewport.width, height: fit ? fittedHeight : viewport.height }, transforms]}>
-                  <Image
-                    source={{ uri }}
-                    resizeMode="contain"
-                    style={styles.image}
-                    accessible={fit > 0}
-                    accessibilityLabel="聊天图片"
-                    onLoad={({ nativeEvent: { source: { width, height } } }) => setImageSize({ width, height })}
-                    onError={() => setLoadFailed(true)}
-                  />
+                  {svgSource ? (
+                    <View
+                      pointerEvents="none"
+                      accessible={fit > 0}
+                      accessibilityLabel="答疑示意图"
+                      style={[styles.image, styles.svgCard]}
+                    >
+                      <WebView
+                        originWhitelist={['*']}
+                        source={svgSource}
+                        onMessage={handleSvgMessage}
+                        onError={() => setLoadFailed(true)}
+                        scrollEnabled={false}
+                        bounces={false}
+                        overScrollMode="never"
+                        scalesPageToFit={false}
+                        showsVerticalScrollIndicator={false}
+                        showsHorizontalScrollIndicator={false}
+                        javaScriptEnabled
+                        style={styles.svgWebView}
+                      />
+                    </View>
+                  ) : (
+                    <Image
+                      source={{ uri }}
+                      resizeMode="contain"
+                      style={styles.image}
+                      accessible={fit > 0}
+                      accessibilityLabel="聊天图片"
+                      onLoad={({ nativeEvent: { source: { width, height } } }) => setImageSize({ width, height })}
+                      onError={() => setLoadFailed(true)}
+                    />
+                  )}
                 </Animated.View>
                 {fit === 0 ? (
                   <View style={styles.loading}>
@@ -188,17 +291,19 @@ export function TutorImagePreview({ uri, onClose }: { uri: string; onClose: () =
                 <Pressable accessibilityRole="button" accessibilityLabel="放大图片" disabled={!fit} onPress={() => changeZoom(1.5)} style={styles.iconButton}>
                   <Plus size={22} color={fit ? '#FFFFFF' : '#909096'} />
                 </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="下载图片"
-                  accessibilityHint={Platform.OS === 'android' ? '选择保存文件夹' : '打开系统保存菜单'}
-                  accessibilityState={{ busy: downloading, disabled: downloading }}
-                  disabled={downloading}
-                  onPress={() => void downloadImage()}
-                  style={styles.iconButton}
-                >
-                  {downloading ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Download size={20} color="#FFFFFF" />}
-                </Pressable>
+                {canDownload ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="下载图片"
+                    accessibilityHint={Platform.OS === 'android' ? '选择保存文件夹' : '打开系统保存菜单'}
+                    accessibilityState={{ busy: downloading, disabled: downloading }}
+                    disabled={downloading}
+                    onPress={() => void downloadImage()}
+                    style={styles.iconButton}
+                  >
+                    {downloading ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Download size={20} color="#FFFFFF" />}
+                  </Pressable>
+                ) : null}
               </View>
               <Text accessibilityLiveRegion="polite" style={styles.status}>{downloadStatus}</Text>
             </View>
@@ -214,6 +319,8 @@ const styles = StyleSheet.create({
   header: { alignItems: 'flex-end', paddingHorizontal: 16, paddingVertical: 8 },
   viewport: { flex: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   image: { width: '100%', height: '100%' },
+  svgCard: { backgroundColor: '#FFFFFF', borderRadius: 12, overflow: 'hidden' },
+  svgWebView: { flex: 1, backgroundColor: '#FFFFFF' },
   loading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   footer: { alignItems: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, gap: 4 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
