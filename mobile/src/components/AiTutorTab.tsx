@@ -344,6 +344,14 @@ function areTutorMessagesEqual(a: TutorMessageItem[], b: TutorMessageItem[]): bo
     ) {
       return false;
     }
+    for (let j = 0; j < ma.images.length; j++) {
+      if (ma.images[j] !== mb.images[j]) return false;
+    }
+    for (let j = 0; j < ma.attachments.length; j++) {
+      if (ma.attachments[j].kind !== mb.attachments[j].kind || ma.attachments[j].url !== mb.attachments[j].url) {
+        return false;
+      }
+    }
   }
   return true;
 }

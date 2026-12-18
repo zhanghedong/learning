@@ -65,6 +65,82 @@ func (c *OSSConfig) signOSSURLWithACL(method, objectKey, contentType, acl string
 	return fmt.Sprintf("https://%s.%s/%s?%s", c.Bucket, c.Endpoint, escapeOSSKey(objectKey), q.Encode())
 }
 
+// ossReadSignExpiry returns a bucketed expiration timestamp 48–72 hours in the
+// future so repeated reads within the same UTC day produce identical signed URLs
+// (keeping client image caches warm) while staying valid on every visit.
+func ossReadSignExpiry(now time.Time) time.Time {
+	return now.UTC().Truncate(24 * time.Hour).Add(72 * time.Hour)
+}
+
+func (c *OSSConfig) extractObjectKey(rawURL string) (string, bool) {
+	if c == nil || rawURL == "" {
+		return "", false
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme != "https" || u.User != nil {
+		return "", false
+	}
+	if !strings.EqualFold(u.Host, c.Bucket+"."+c.Endpoint) {
+		return "", false
+	}
+	key, ok := strings.CutPrefix(u.Path, "/")
+	if !ok || key == "" {
+		return "", false
+	}
+	for _, seg := range strings.Split(key, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", false
+		}
+	}
+	return key, true
+}
+
+func isOwnedTutorImageKey(userID, key string) bool {
+	return userID != "" && strings.HasPrefix(key, "tutor/"+userID+"/")
+}
+
+func isTutorAttachmentKey(userID, key string) bool {
+	return strings.HasPrefix(key, "tutor/out/") || isOwnedTutorImageKey(userID, key)
+}
+
+func (c *OSSConfig) resignReadURL(rawURL string, allowed func(key string) bool, now time.Time) string {
+	if c == nil || c.PublicBaseURL != "" {
+		return rawURL
+	}
+	key, ok := c.extractObjectKey(rawURL)
+	if !ok || !allowed(key) {
+		return rawURL
+	}
+	return c.signOSSURL(http.MethodGet, key, "", ossReadSignExpiry(now))
+}
+
+func (s *Server) resignTutorImageURLs(userID string, urls []string, now time.Time) []string {
+	if s.config.OSS == nil || s.config.OSS.PublicBaseURL != "" || len(urls) == 0 {
+		return urls
+	}
+	out := make([]string, len(urls))
+	for i, raw := range urls {
+		out[i] = s.config.OSS.resignReadURL(raw, func(key string) bool {
+			return isOwnedTutorImageKey(userID, key)
+		}, now)
+	}
+	return out
+}
+
+func (s *Server) resignTutorAttachments(userID string, attachments []aiAttachment, now time.Time) []aiAttachment {
+	if s.config.OSS == nil || s.config.OSS.PublicBaseURL != "" || len(attachments) == 0 {
+		return attachments
+	}
+	out := make([]aiAttachment, len(attachments))
+	for i, att := range attachments {
+		att.URL = s.config.OSS.resignReadURL(att.URL, func(key string) bool {
+			return isTutorAttachmentKey(userID, key)
+		}, now)
+		out[i] = att
+	}
+	return out
+}
+
 func escapeOSSKey(key string) string {
 	parts := strings.Split(key, "/")
 	for i, p := range parts {
@@ -119,7 +195,7 @@ func (s *Server) aiPresignUpload(w http.ResponseWriter, r *http.Request) error {
 	if s.config.OSS.PublicBaseURL != "" {
 		viewURL = s.config.OSS.PublicBaseURL + "/" + escapeOSSKey(objectKey)
 	} else {
-		viewURL = s.config.OSS.signOSSURL(http.MethodGet, objectKey, "", now.Add(7*24*time.Hour))
+		viewURL = s.config.OSS.signOSSURL(http.MethodGet, objectKey, "", ossReadSignExpiry(now))
 	}
 
 	return send(w, 200, map[string]any{
