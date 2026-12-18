@@ -68,11 +68,13 @@ func run() error {
 	}
 	if os.Getenv("OSS_BUCKET") != "" {
 		config.OSS = &api.OSSConfig{
-			Endpoint:        os.Getenv("OSS_ENDPOINT"),
-			Bucket:          os.Getenv("OSS_BUCKET"),
-			AccessKeyID:     os.Getenv("OSS_ACCESS_KEY_ID"),
-			AccessKeySecret: os.Getenv("OSS_ACCESS_KEY_SECRET"),
-			PublicBaseURL:   os.Getenv("OSS_PUBLIC_BASE_URL"),
+			Endpoint:           os.Getenv("OSS_ENDPOINT"),
+			InternalEndpoint:   os.Getenv("OSS_INTERNAL_ENDPOINT"),
+			Bucket:             os.Getenv("OSS_BUCKET"),
+			AccessKeyID:        os.Getenv("OSS_ACCESS_KEY_ID"),
+			AccessKeySecret:    os.Getenv("OSS_ACCESS_KEY_SECRET"),
+			PublicBaseURL:      os.Getenv("OSS_PUBLIC_BASE_URL"),
+			APKDownloadBaseURL: os.Getenv("OSS_APK_DOWNLOAD_BASE_URL"),
 		}
 	}
 	if os.Getenv("ALIBABA_APP_KEY") != "" {

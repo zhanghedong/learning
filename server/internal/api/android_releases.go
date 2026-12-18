@@ -247,7 +247,7 @@ func (s *Server) publishAndroidRelease(ctx context.Context, apk string, release 
 	if retry {
 		return manifest.androidRelease, nil
 	}
-	if s.config.OSS != nil {
+	if s.config.OSS != nil && s.config.OSS.canServeAPK() {
 		ossKey, err := uploadAndroidAPKToOSS(ctx, s.config.OSS, destination, release.VersionCode)
 		if err != nil {
 			return release, err
@@ -273,6 +273,25 @@ func (s *Server) publishAndroidRelease(ctx context.Context, apk string, release 
 	return release, os.Rename(staged.Name(), filepath.Join(dir, "latest.json"))
 }
 
+func (c *OSSConfig) canServeAPK() bool {
+	return c != nil && (c.APKDownloadBaseURL != "" || c.PublicBaseURL != "")
+}
+
+func (c *OSSConfig) apkUploadBaseURL() string {
+	ep := c.InternalEndpoint
+	if ep == "" {
+		ep = c.Endpoint
+	}
+	return fmt.Sprintf("https://%s.%s", c.Bucket, ep)
+}
+
+func (c *OSSConfig) apkDownloadURL(ossKey string, expiresAt time.Time) string {
+	if c.APKDownloadBaseURL != "" {
+		return c.signOSSURLWithBase(c.APKDownloadBaseURL, http.MethodGet, ossKey, "", "", expiresAt)
+	}
+	return c.PublicBaseURL + "/" + escapeOSSKey(ossKey)
+}
+
 func uploadAndroidAPKToOSS(ctx context.Context, oss *OSSConfig, apkPath string, versionCode int) (string, error) {
 	file, err := os.Open(apkPath)
 	if err != nil {
@@ -284,7 +303,7 @@ func uploadAndroidAPKToOSS(ctx context.Context, oss *OSSConfig, apkPath string, 
 		return "", err
 	}
 	ossKey := fmt.Sprintf("downloads/android/review-%d.apk", versionCode)
-	putURL := oss.signOSSURL(http.MethodPut, ossKey, androidAPKContentType, time.Now().UTC().Add(10*time.Minute))
+	putURL := oss.signOSSURLWithBase(oss.apkUploadBaseURL(), http.MethodPut, ossKey, androidAPKContentType, "", time.Now().UTC().Add(10*time.Minute))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, putURL, file)
 	if err != nil {
 		return "", err
@@ -331,14 +350,9 @@ func (s *Server) downloadAndroidAPK(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if s.config.OSS != nil {
+	if s.config.OSS != nil && s.config.OSS.canServeAPK() {
 		if rel, ok := s.findAndroidRelease(versionCode); ok && rel.OSSKey != "" {
-			var target string
-			if s.config.OSS.PublicBaseURL != "" {
-				target = s.config.OSS.PublicBaseURL + "/" + escapeOSSKey(rel.OSSKey)
-			} else {
-				target = s.config.OSS.signOSSURL(http.MethodGet, rel.OSSKey, "", time.Now().UTC().Add(androidOSSDownloadTTL))
-			}
+			target := s.config.OSS.apkDownloadURL(rel.OSSKey, time.Now().UTC().Add(androidOSSDownloadTTL))
 			w.Header().Set("Cache-Control", "no-store")
 			http.Redirect(w, r, target, http.StatusFound)
 			return

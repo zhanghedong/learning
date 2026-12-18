@@ -14,20 +14,25 @@ import (
 )
 
 type OSSConfig struct {
-	Endpoint        string // e.g. oss-cn-hangzhou.aliyuncs.com
-	Bucket          string
-	AccessKeyID     string
-	AccessKeySecret string
-	PublicBaseURL   string // optional custom domain / CDN; if empty, signs private GET URL
+	Endpoint           string // e.g. oss-cn-hangzhou.aliyuncs.com
+	InternalEndpoint   string // optional intranet endpoint for fast ECS->OSS uploads
+	Bucket             string
+	AccessKeyID        string
+	AccessKeySecret    string
+	PublicBaseURL      string // optional custom domain / CDN; if empty, signs private GET URL
+	APKDownloadBaseURL string // optional custom CNAME domain required by Aliyun OSS for .apk downloads
 }
 
 func (c *OSSConfig) validate() error {
 	c.Endpoint = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(c.Endpoint, "https://"), "http://"))
 	c.Endpoint = strings.TrimSuffix(c.Endpoint, "/")
+	c.InternalEndpoint = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(c.InternalEndpoint, "https://"), "http://"))
+	c.InternalEndpoint = strings.TrimSuffix(c.InternalEndpoint, "/")
 	c.Bucket = strings.TrimSpace(c.Bucket)
 	c.AccessKeyID = strings.TrimSpace(c.AccessKeyID)
 	c.AccessKeySecret = strings.TrimSpace(c.AccessKeySecret)
 	c.PublicBaseURL = strings.TrimSuffix(strings.TrimSpace(c.PublicBaseURL), "/")
+	c.APKDownloadBaseURL = strings.TrimSuffix(strings.TrimSpace(c.APKDownloadBaseURL), "/")
 	if c.Endpoint == "" || c.Bucket == "" || c.AccessKeyID == "" || c.AccessKeySecret == "" {
 		return errors.New("OSS_ENDPOINT, OSS_BUCKET, OSS_ACCESS_KEY_ID, OSS_ACCESS_KEY_SECRET must all be set")
 	}
@@ -40,6 +45,11 @@ func (c *OSSConfig) signOSSURL(method, objectKey, contentType string, expiresAt 
 }
 
 func (c *OSSConfig) signOSSURLWithACL(method, objectKey, contentType, acl string, expiresAt time.Time) string {
+	baseURL := fmt.Sprintf("https://%s.%s", c.Bucket, c.Endpoint)
+	return c.signOSSURLWithBase(baseURL, method, objectKey, contentType, acl, expiresAt)
+}
+
+func (c *OSSConfig) signOSSURLWithBase(baseURL, method, objectKey, contentType, acl string, expiresAt time.Time) string {
 	exp := strconv.FormatInt(expiresAt.Unix(), 10)
 	canonicalResource := "/" + c.Bucket + "/" + objectKey
 	stringToSign := strings.Join([]string{
@@ -62,7 +72,7 @@ func (c *OSSConfig) signOSSURLWithACL(method, objectKey, contentType, acl string
 	q.Set("Expires", exp)
 	q.Set("Signature", sig)
 
-	return fmt.Sprintf("https://%s.%s/%s?%s", c.Bucket, c.Endpoint, escapeOSSKey(objectKey), q.Encode())
+	return fmt.Sprintf("%s/%s?%s", strings.TrimSuffix(baseURL, "/"), escapeOSSKey(objectKey), q.Encode())
 }
 
 // ossReadSignExpiry returns a bucketed expiration timestamp 48–72 hours in the
