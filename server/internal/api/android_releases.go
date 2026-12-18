@@ -22,8 +22,10 @@ import (
 )
 
 const (
-	maxAPKSize           = 200 << 20
-	androidSigningDigest = "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c"
+	maxAPKSize            = 200 << 20
+	androidSigningDigest  = "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c"
+	androidAPKContentType = "application/vnd.android.package-archive"
+	androidOSSDownloadTTL = 30 * time.Minute
 )
 
 var (
@@ -31,6 +33,8 @@ var (
 	androidSigners       = regexp.MustCompile(`(?m)^Signer #([0-9]+) certificate SHA-256 digest: ([0-9a-fA-F]{64})\r?$`)
 	androidBuildRevision = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	androidSigningScheme = regexp.MustCompile(`(?m)^Verified using v(2|3|3\.1) scheme \([^\r\n]*\): true\r?$`)
+	androidAPKFilename   = regexp.MustCompile(`^review-([1-9][0-9]*)\.apk$`)
+	androidOSSHTTPClient = &http.Client{Timeout: 5 * time.Minute}
 )
 
 type androidRelease struct {
@@ -39,6 +43,7 @@ type androidRelease struct {
 	Notes       string `json:"notes"`
 	Revision    string `json:"revision,omitempty"`
 	SHA256      string `json:"sha256,omitempty"`
+	OSSKey      string `json:"ossKey,omitempty"`
 	PublishedAt string `json:"publishedAt,omitempty"`
 }
 
@@ -50,6 +55,7 @@ type androidReleaseManifest struct {
 func (s *Server) androidReleaseRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/android-releases", s.wrap(s.adminListAndroidReleases))
 	mux.HandleFunc("POST /api/v1/admin/android-releases", s.wrap(s.adminPublishAndroidRelease))
+	mux.HandleFunc("GET /downloads/android/{file}", s.downloadAndroidAPK)
 }
 
 func (s *Server) readAndroidManifest() (androidReleaseManifest, error) {
@@ -241,6 +247,13 @@ func (s *Server) publishAndroidRelease(ctx context.Context, apk string, release 
 	if retry {
 		return manifest.androidRelease, nil
 	}
+	if s.config.OSS != nil {
+		ossKey, err := uploadAndroidAPKToOSS(ctx, s.config.OSS, destination, release.VersionCode)
+		if err != nil {
+			return release, err
+		}
+		release.OSSKey = ossKey
+	}
 	// An interrupted publication can reuse this immutable APK on the next upload.
 	if manifest.VersionCode > 0 {
 		manifest.Previous = append([]androidRelease{manifest.androidRelease}, manifest.Previous...)
@@ -258,6 +271,87 @@ func (s *Server) publishAndroidRelease(ctx context.Context, apk string, release 
 		return release, err
 	}
 	return release, os.Rename(staged.Name(), filepath.Join(dir, "latest.json"))
+}
+
+func uploadAndroidAPKToOSS(ctx context.Context, oss *OSSConfig, apkPath string, versionCode int) (string, error) {
+	file, err := os.Open(apkPath)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	ossKey := fmt.Sprintf("downloads/android/review-%d.apk", versionCode)
+	putURL := oss.signOSSURL(http.MethodPut, ossKey, androidAPKContentType, time.Now().UTC().Add(10*time.Minute))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, putURL, file)
+	if err != nil {
+		return "", err
+	}
+	req.ContentLength = info.Size()
+	req.Header.Set("Content-Type", androidAPKContentType)
+	req.Header.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="review-%d.apk"`, versionCode))
+	resp, err := androidOSSHTTPClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("upload android apk to oss: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return "", fmt.Errorf("upload android apk to oss: status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return ossKey, nil
+}
+
+func (s *Server) findAndroidRelease(versionCode int) (androidRelease, bool) {
+	manifest, err := s.readAndroidManifest()
+	if err != nil {
+		return androidRelease{}, false
+	}
+	if manifest.VersionCode == versionCode {
+		return manifest.androidRelease, true
+	}
+	for _, prev := range manifest.Previous {
+		if prev.VersionCode == versionCode {
+			return prev, true
+		}
+	}
+	return androidRelease{}, false
+}
+
+func (s *Server) downloadAndroidAPK(w http.ResponseWriter, r *http.Request) {
+	match := androidAPKFilename.FindStringSubmatch(r.PathValue("file"))
+	if match == nil || s.config.AndroidReleaseDir == "" {
+		http.NotFound(w, r)
+		return
+	}
+	versionCode, err := strconv.Atoi(match[1])
+	if err != nil || versionCode < 1 {
+		http.NotFound(w, r)
+		return
+	}
+	if s.config.OSS != nil {
+		if rel, ok := s.findAndroidRelease(versionCode); ok && rel.OSSKey != "" {
+			var target string
+			if s.config.OSS.PublicBaseURL != "" {
+				target = s.config.OSS.PublicBaseURL + "/" + escapeOSSKey(rel.OSSKey)
+			} else {
+				target = s.config.OSS.signOSSURL(http.MethodGet, rel.OSSKey, "", time.Now().UTC().Add(androidOSSDownloadTTL))
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
+	}
+	localPath := filepath.Join(s.config.AndroidReleaseDir, fmt.Sprintf("review-%d.apk", versionCode))
+	if _, err := os.Stat(localPath); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", androidAPKContentType)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="review-%d.apk"`, versionCode))
+	http.ServeFile(w, r, localPath)
 }
 
 func androidAPKMatches(path, digest string) (bool, error) {

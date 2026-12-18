@@ -117,6 +117,131 @@ func TestAndroidReleaseUploadAndHistory(t *testing.T) {
 	}
 }
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (fn roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
+
+func TestAndroidReleaseOSSUploadAndRedirectDownload(t *testing.T) {
+	f := setup(t)
+	f.s.config.AndroidReleaseDir, f.s.config.AndroidBuildTools = t.TempDir(), t.TempDir()
+	f.s.config.OSS = &OSSConfig{
+		Endpoint:        "oss-cn-hangzhou.aliyuncs.com",
+		Bucket:          "zhujian-tutor-assets",
+		AccessKeyID:     "test-ak",
+		AccessKeySecret: "test-sk",
+	}
+	dir, tools := f.s.config.AndroidReleaseDir, f.s.config.AndroidBuildTools
+
+	parent := "oss-release-parent@example.com"
+	if err := CreateUserWithRole(context.Background(), f.db, parent, "test-password-123", false, "parent"); err != nil {
+		t.Fatal(err)
+	}
+	token := f.login(parent, "test-password-123")["token"].(string)
+
+	legacy := []byte(`{"versionCode":5,"versionName":"0.1.4","notes":"已有版本"}`)
+	if err := os.WriteFile(filepath.Join(dir, "latest.json"), legacy, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "review-5.apk"), []byte("legacy-apk-bytes"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	verifiedOutput := "#!/bin/sh\ncat <<'EOF'\nVerified using v2 scheme (APK Signature Scheme v2): true\nSigner #1 certificate SHA-256 digest: " + androidSigningDigest + "\nEOF\n"
+	if err := os.WriteFile(filepath.Join(tools, "apksigner"), []byte(verifiedOutput), 0755); err != nil {
+		t.Fatal(err)
+	}
+	aapt := "#!/bin/sh\nprintf \"package: name='me.studynote.review' versionCode='10' versionName='0.1.9'\\n\"\n"
+	if err := os.WriteFile(filepath.Join(tools, "aapt"), []byte(aapt), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	revision := strings.Repeat("cd", 20)
+	var apk bytes.Buffer
+	archive := zip.NewWriter(&apk)
+	cfg, err := archive.Create("assets/app.config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = json.NewEncoder(cfg).Encode(map[string]any{
+		"extra": map[string]any{"buildRevision": revision, "defaultApiUrl": "https://review.studynote.me"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err = archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var uploadedURL, uploadedCT, uploadedCD string
+	var uploadedBody []byte
+	prevClient := androidOSSHTTPClient
+	androidOSSHTTPClient = &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method != http.MethodPut {
+				t.Fatalf("expected PUT to OSS, got %s", req.Method)
+			}
+			uploadedURL = req.URL.String()
+			uploadedCT = req.Header.Get("Content-Type")
+			uploadedCD = req.Header.Get("Content-Disposition")
+			var err error
+			uploadedBody, err = io.ReadAll(req.Body)
+			if err != nil {
+				return nil, err
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader("")),
+				Header:     make(http.Header),
+			}, nil
+		}),
+	}
+	t.Cleanup(func() { androidOSSHTTPClient = prevClient })
+
+	uploadAndroidTestAPK(t, f, token, bytes.NewReader(apk.Bytes()), 200)
+
+	if !strings.HasPrefix(uploadedURL, "https://zhujian-tutor-assets.oss-cn-hangzhou.aliyuncs.com/downloads/android/review-10.apk?") {
+		t.Fatalf("unexpected OSS PUT URL: %s", uploadedURL)
+	}
+	if uploadedCT != androidAPKContentType || uploadedCD != `attachment; filename="review-10.apk"` {
+		t.Fatalf("unexpected OSS headers: ct=%q cd=%q", uploadedCT, uploadedCD)
+	}
+	if !bytes.Equal(uploadedBody, apk.Bytes()) {
+		t.Fatalf("uploaded OSS body mismatch")
+	}
+
+	latest, err := f.s.readAndroidManifest()
+	if err != nil || latest.OSSKey != "downloads/android/review-10.apk" {
+		t.Fatalf("expected ossKey in manifest, got %+v, %v", latest, err)
+	}
+
+	// Downloading review-10.apk should 302 redirect to a signed OSS GET URL
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/downloads/android/review-10.apk", nil))
+	if rec.Code != http.StatusFound {
+		t.Fatalf("expected 302 redirect for OSS-backed APK, got %d", rec.Code)
+	}
+	loc := rec.Header().Get("Location")
+	if !strings.HasPrefix(loc, "https://zhujian-tutor-assets.oss-cn-hangzhou.aliyuncs.com/downloads/android/review-10.apk?") ||
+		!strings.Contains(loc, "OSSAccessKeyId=test-ak") || !strings.Contains(loc, "Signature=") {
+		t.Fatalf("unexpected redirect location: %s", loc)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("expected Cache-Control: no-store, got %q", rec.Header().Get("Cache-Control"))
+	}
+
+	// Legacy release without ossKey should fall back to serving local disk file
+	legacyRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(legacyRec, httptest.NewRequest(http.MethodGet, "/downloads/android/review-5.apk", nil))
+	if legacyRec.Code != http.StatusOK || legacyRec.Body.String() != "legacy-apk-bytes" {
+		t.Fatalf("expected local fallback 200, got %d %q", legacyRec.Code, legacyRec.Body.String())
+	}
+
+	// Invalid filename should 404
+	badRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(badRec, httptest.NewRequest(http.MethodGet, "/downloads/android/not-valid.apk", nil))
+	if badRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for invalid filename, got %d", badRec.Code)
+	}
+}
+
 func TestAndroidPublishSignedReleaseAPK(t *testing.T) {
 	apk, tools := os.Getenv("REVIEW_TEST_RELEASE_APK"), os.Getenv("REVIEW_TEST_ANDROID_BUILD_TOOLS")
 	if apk == "" || tools == "" {
