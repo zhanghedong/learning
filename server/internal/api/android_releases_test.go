@@ -125,10 +125,12 @@ func TestAndroidReleaseOSSUploadAndRedirectDownload(t *testing.T) {
 	f := setup(t)
 	f.s.config.AndroidReleaseDir, f.s.config.AndroidBuildTools = t.TempDir(), t.TempDir()
 	f.s.config.OSS = &OSSConfig{
-		Endpoint:        "oss-cn-hangzhou.aliyuncs.com",
-		Bucket:          "zhujian-tutor-assets",
-		AccessKeyID:     "test-ak",
-		AccessKeySecret: "test-sk",
+		Endpoint:           "oss-cn-hangzhou.aliyuncs.com",
+		InternalEndpoint:   "oss-cn-hangzhou-internal.aliyuncs.com",
+		Bucket:             "zhujian-tutor-assets",
+		AccessKeyID:        "test-ak",
+		AccessKeySecret:    "test-sk",
+		APKDownloadBaseURL: "https://dl.studynote.me",
 	}
 	dir, tools := f.s.config.AndroidReleaseDir, f.s.config.AndroidBuildTools
 
@@ -197,7 +199,7 @@ func TestAndroidReleaseOSSUploadAndRedirectDownload(t *testing.T) {
 
 	uploadAndroidTestAPK(t, f, token, bytes.NewReader(apk.Bytes()), 200)
 
-	if !strings.HasPrefix(uploadedURL, "https://zhujian-tutor-assets.oss-cn-hangzhou.aliyuncs.com/downloads/android/review-10.apk?") {
+	if !strings.HasPrefix(uploadedURL, "https://zhujian-tutor-assets.oss-cn-hangzhou-internal.aliyuncs.com/downloads/android/review-10.apk?") {
 		t.Fatalf("unexpected OSS PUT URL: %s", uploadedURL)
 	}
 	if uploadedCT != androidAPKContentType || uploadedCD != `attachment; filename="review-10.apk"` {
@@ -219,7 +221,7 @@ func TestAndroidReleaseOSSUploadAndRedirectDownload(t *testing.T) {
 		t.Fatalf("expected 302 redirect for OSS-backed APK, got %d", rec.Code)
 	}
 	loc := rec.Header().Get("Location")
-	if !strings.HasPrefix(loc, "https://zhujian-tutor-assets.oss-cn-hangzhou.aliyuncs.com/downloads/android/review-10.apk?") ||
+	if !strings.HasPrefix(loc, "https://dl.studynote.me/downloads/android/review-10.apk?") ||
 		!strings.Contains(loc, "OSSAccessKeyId=test-ak") || !strings.Contains(loc, "Signature=") {
 		t.Fatalf("unexpected redirect location: %s", loc)
 	}
