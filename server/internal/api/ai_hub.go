@@ -95,6 +95,32 @@ type aiWorkerOutbound struct {
 	SummaryRetry    bool            `json:"summary_retry,omitempty"`
 }
 
+type aiTokenUsage struct {
+	InputTokens  int64 `json:"input_tokens,omitempty"`
+	OutputTokens int64 `json:"output_tokens,omitempty"`
+	TotalTokens  int64 `json:"total_tokens,omitempty"`
+}
+
+func (u aiTokenUsage) normalized() aiTokenUsage {
+	if u.InputTokens < 0 {
+		u.InputTokens = 0
+	}
+	if u.OutputTokens < 0 {
+		u.OutputTokens = 0
+	}
+	if u.TotalTokens < 0 {
+		u.TotalTokens = 0
+	}
+	if u.TotalTokens == 0 && (u.InputTokens > 0 || u.OutputTokens > 0) {
+		u.TotalTokens = u.InputTokens + u.OutputTokens
+	}
+	return u
+}
+
+func (u aiTokenUsage) hasAny() bool {
+	return u.InputTokens > 0 || u.OutputTokens > 0 || u.TotalTokens > 0
+}
+
 // Inbound frame from Mac mini Bridge to Go Server.
 type aiWorkerInbound struct {
 	Type           string          `json:"type"`
@@ -111,6 +137,7 @@ type aiWorkerInbound struct {
 	URL            string          `json:"url,omitempty"`
 	EngineUsed     string          `json:"engine_used,omitempty"`
 	DurationMs     int64           `json:"duration_ms,omitempty"`
+	Usage          *aiTokenUsage   `json:"usage,omitempty"`
 	Code           string          `json:"code,omitempty"`
 	Message        string          `json:"message,omitempty"`
 }
@@ -199,6 +226,7 @@ type aiTaskState struct {
 	firstDelta   time.Time
 	content      strings.Builder
 	attachments  []aiAttachment
+	usage        aiTokenUsage
 	cancelled    bool
 }
 

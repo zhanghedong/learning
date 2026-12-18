@@ -71,6 +71,7 @@ func TestAIPromptMigrationPreservesOverrides(t *testing.T) {
 	}
 	if _, err := db.Exec(`
 		CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY);
+		CREATE TABLE ai_task_runs(id TEXT PRIMARY KEY);
 		INSERT INTO schema_migrations VALUES (14);
 		INSERT INTO ai_tutor_prompts VALUES ('explain', '分步解释', 'admin-test', 123);
 	`); err != nil {

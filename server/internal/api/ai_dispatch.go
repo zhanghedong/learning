@@ -73,10 +73,10 @@ func (s *Server) startAIAttemptLocked(task *aiTaskState, route aiModelRoute) str
 	})
 	go func(dispatchID string) {
 		defer cancel()
-		failure := s.streamDirectAI(ctx, task, provider)
+		failure, usage := s.streamDirectAI(ctx, task, provider)
 		<-s.aiDirectSlots
 		if failure.code != "DIRECT_CANCELLED" {
-			s.finishAIAttempt(&h.directWorker, dispatchID, "", failure.code, 0)
+			s.finishAIAttempt(&h.directWorker, dispatchID, "", failure.code, 0, usage)
 		}
 	}(task.dispatchID)
 	return ""
@@ -92,6 +92,7 @@ func (s *Server) startAIFallbackLocked(task *aiTaskState, code string) string {
 	oldWorker, oldWorkerID, oldEngine, oldStarted := task.worker, task.workerID, task.engineUsed, task.startedAt
 	oldRoute := task.activeRoute
 	task.worker, task.workerID, task.engineUsed, task.startedAt = nil, "", "", time.Time{}
+	task.usage = aiTokenUsage{}
 	task.preferResponses = task.mode == aiModeChat && oldRoute.Platform != aiRouteMacMini
 	if fallbackCode := s.startAIAttemptLocked(task, route); fallbackCode != "" {
 		task.worker, task.workerID, task.engineUsed, task.startedAt = oldWorker, oldWorkerID, oldEngine, oldStarted
@@ -110,17 +111,17 @@ type aiAttemptResult struct {
 	ttft, duration int64
 }
 
-func (s *Server) finishAIAttempt(w *aiWorkerConn, dispatchID, engine, code string, duration int64) {
+func (s *Server) finishAIAttempt(w *aiWorkerConn, dispatchID, engine, code string, duration int64, usage *aiTokenUsage) {
 	h := s.aiHub
 	h.mu.Lock()
 	task := h.workerTaskLocked(w, dispatchID)
-	result := s.finishAIAttemptLocked(task, engine, code, duration)
+	result := s.finishAIAttemptLocked(task, engine, code, duration, usage)
 	h.scheduleLocked()
 	h.mu.Unlock()
 	s.reportAIResult(result)
 }
 
-func (s *Server) finishAIAttemptLocked(task *aiTaskState, engine, code string, duration int64) aiAttemptResult {
+func (s *Server) finishAIAttemptLocked(task *aiTaskState, engine, code string, duration int64, usage *aiTokenUsage) aiAttemptResult {
 	if task == nil {
 		return aiAttemptResult{}
 	}
@@ -130,6 +131,9 @@ func (s *Server) finishAIAttemptLocked(task *aiTaskState, engine, code string, d
 	}
 	if engine != "" {
 		task.engineUsed = engine
+	}
+	if usage != nil && usage.hasAny() {
+		task.usage = usage.normalized()
 	}
 	ttft, measured := h.finishTaskLocked(task)
 	if duration <= 0 {
@@ -197,7 +201,7 @@ func (s *Server) disconnectAIWorker(worker *aiWorkerConn) {
 	h.queue = remaining
 	results := make([]aiAttemptResult, 0, len(affected))
 	for _, task := range affected {
-		results = append(results, s.finishAIAttemptLocked(task, "", "WORKER_DISCONNECTED", 0))
+		results = append(results, s.finishAIAttemptLocked(task, "", "WORKER_DISCONNECTED", 0, nil))
 	}
 	h.broadcastAvailabilityLocked()
 	h.scheduleLocked()

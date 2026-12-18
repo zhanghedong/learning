@@ -92,31 +92,48 @@ func (r *magpieChatRunner) streamChat(ctx context.Context, task ServerFrame, onS
 		return err
 	}
 	messages = append(messages, current)
-	request := struct {
-		Model       string        `json:"model"`
-		Messages    []chatMessage `json:"messages"`
-		MaxTokens   int           `json:"max_tokens"`
-		Stream      bool          `json:"stream"`
-		Temperature *float64      `json:"temperature,omitempty"`
-	}{Model: magpieChatModel, Messages: messages, MaxTokens: 4096, Stream: true}
-	if task.SummaryRetry {
-		temperature := 0.2
-		request.Temperature = &temperature
+	type streamOptions struct {
+		IncludeUsage bool `json:"include_usage"`
 	}
-	payload, err := json.Marshal(request)
-	if err != nil {
-		return err
+	doRequest := func(includeUsage bool) (*http.Response, error) {
+		request := struct {
+			Model         string         `json:"model"`
+			Messages      []chatMessage  `json:"messages"`
+			MaxTokens     int            `json:"max_tokens"`
+			Stream        bool           `json:"stream"`
+			StreamOptions *streamOptions `json:"stream_options,omitempty"`
+			Temperature   *float64       `json:"temperature,omitempty"`
+		}{Model: magpieChatModel, Messages: messages, MaxTokens: 4096, Stream: true}
+		if includeUsage {
+			request.StreamOptions = &streamOptions{IncludeUsage: true}
+		}
+		if task.SummaryRetry {
+			temperature := 0.2
+			request.Temperature = &temperature
+		}
+		payload, err := json.Marshal(request)
+		if err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.endpoint, bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "text/event-stream")
+		return r.client.Do(req)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
 	onStatus("thinking", "正在思考...")
-	resp, err := r.client.Do(req)
+	resp, err := doRequest(true)
 	if err != nil {
 		return err
+	}
+	if resp.StatusCode == http.StatusBadRequest {
+		resp.Body.Close()
+		resp, err = doRequest(false)
+		if err != nil {
+			return err
+		}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -143,7 +160,8 @@ func (r *magpieChatRunner) streamChat(ctx context.Context, task ServerFrame, onS
 			return nil
 		}
 		var event struct {
-			Error   json.RawMessage `json:"error"`
+			Error   json.RawMessage   `json:"error"`
+			Usage   *rawUpstreamUsage `json:"usage"`
 			Choices []struct {
 				FinishReason string `json:"finish_reason"`
 				Delta        struct {
@@ -155,6 +173,9 @@ func (r *magpieChatRunner) streamChat(ctx context.Context, task ServerFrame, onS
 		}
 		if err := json.Unmarshal([]byte(data), &event); err != nil {
 			return &openRouterChatError{code: "OPENROUTER_INVALID_EVENT", detail: "cannot decode Magpie OpenRouter chat event"}
+		}
+		if u := event.Usage.toTokenUsage(); u != nil {
+			recordTokenUsage(ctx, u)
 		}
 		if len(event.Error) != 0 && string(event.Error) != "null" {
 			return openRouterStreamError(event.Error)

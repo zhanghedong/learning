@@ -5,10 +5,28 @@
     feedback: 'tabFeedback',
     rewards: 'tabRewards',
     report: 'tabReport',
+    tutorLogs: 'tabTutorLogs',
     users: 'tabUsers',
     ai: 'tabAI',
     android: 'tabAndroid',
   };
+
+  function createEmptyTutorLogsState() {
+    return {
+      students: [],
+      summary: null,
+      selectedUserId: '',
+      mode: '',
+      keyword: '',
+      includeDeleted: true,
+      sessions: [],
+      totalSessions: 0,
+      selectedSessionId: '',
+      sessionDetail: null,
+      listRequest: 0,
+      detailRequest: 0,
+    };
+  }
 
   const state = {
     apiBase: '',
@@ -22,6 +40,7 @@
     draft: null,
     feedback: [],
     rewardsOverview: null,
+    tutorLogs: createEmptyTutorLogsState(),
   };
 
   function saveStoredSession(token, user) {
@@ -127,6 +146,7 @@
       if (changedTab && tab === 'feedback') await loadFeedback();
       if (changedTab && tab === 'rewards') await loadRewards();
       if (changedTab && tab === 'report') await loadWeeklyReport();
+      if (changedTab && tab === 'tutorLogs') await loadTutorLogs();
       if (changedTab && tab === 'users') await loadUsers();
       if (changedTab && tab === 'ai') await Promise.all([loadAIRouting(), loadAITutorPrompts()]);
       if (changedTab && tab === 'android') await loadAndroidReleases();
@@ -1489,6 +1509,327 @@
     `;
   }
 
+  function formatUnixTimeZh(unixSec) {
+    if (!unixSec || unixSec <= 0) return '暂无';
+    const d = new Date(unixSec * 1000);
+    if (Number.isNaN(d.getTime())) return '暂无';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function tutorModeBadge(mode) {
+    const label = aiModes[mode] || mode || '启发引导';
+    const cls = mode === 'explain' ? 'badge-explain' : mode === 'chat' ? 'badge-chat' : 'badge-socratic';
+    return `<span class="badge ${cls}">${esc(label)}</span>`;
+  }
+
+  function formatTokensShort(n) {
+    const val = Number(n || 0);
+    if (val <= 0) return '0';
+    if (val >= 1000000) return `${(val / 1000000).toFixed(2)}M`;
+    if (val >= 1000) return `${(val / 1000).toFixed(1)}k`;
+    return String(val);
+  }
+
+  function renderTutorStudents() {
+    const tl = state.tutorLogs;
+    const summary = tl.summary || {};
+    const metricsEl = $('tutorSummaryMetrics');
+    metricsEl.innerHTML = `
+      <div class="tutor-metric-box">
+        <div class="tutor-metric-label">学生 / 账号数</div>
+        <div class="tutor-metric-value">${summary.totalAccounts ?? 0}</div>
+      </div>
+      <div class="tutor-metric-box">
+        <div class="tutor-metric-label">已使用答疑人数</div>
+        <div class="tutor-metric-value" style="color:var(--subject-chinese);">${summary.activeAccounts ?? 0}</div>
+      </div>
+      <div class="tutor-metric-box">
+        <div class="tutor-metric-label">累计答疑会话</div>
+        <div class="tutor-metric-value">${summary.totalSessions ?? 0}</div>
+      </div>
+      <div class="tutor-metric-box">
+        <div class="tutor-metric-label">近 7 天提问次数</div>
+        <div class="tutor-metric-value" style="color:var(--state-good);">${summary.recent7dQuestions ?? 0}</div>
+      </div>
+      <div class="tutor-metric-box">
+        <div class="tutor-metric-label">累计 Token 消耗</div>
+        <div class="tutor-metric-value">${esc(formatTokensShort(summary.totalTokens))}</div>
+        ${(summary.recent7dTokens ?? 0) > 0 ? `<div class="tutor-muted-text">近 7 天 ${esc(formatTokensShort(summary.recent7dTokens))}</div>` : ''}
+      </div>
+    `;
+
+    const gridEl = $('tutorStudentCards');
+    const allCard = `
+      <button type="button" class="tutor-student-card ${tl.selectedUserId === '' ? 'active' : ''}" data-tutor-student="">
+        <div class="tutor-student-title">
+          <span>全部学生</span>
+          <span class="badge badge-neutral">${summary.totalSessions ?? 0} 会话</span>
+        </div>
+        <div class="tutor-student-stats">
+          累计提问 ${summary.totalQuestions ?? 0} 次 · 近 7 天 ${summary.recent7dQuestions ?? 0} 次
+        </div>
+        <div class="tutor-student-modes">点击查看全部账号的答疑记录</div>
+      </button>
+    `;
+
+    const studentCards = (tl.students || []).map((st) => {
+      const modes = st.modeCounts || {};
+      const feedbackParts = [];
+      if (st.helpfulCount > 0) feedbackParts.push(`有帮助 ${st.helpfulCount}`);
+      if (st.unhelpfulCount > 0) feedbackParts.push(`需改进 ${st.unhelpfulCount}`);
+      return `
+        <button type="button" class="tutor-student-card ${tl.selectedUserId === st.userId ? 'active' : ''}" data-tutor-student="${esc(st.userId)}">
+          <div class="tutor-student-title">
+            <span>${esc(st.label)}</span>
+            <span class="badge ${st.role === 'parent' ? 'badge-chinese' : 'badge-good'}">${st.role === 'parent' ? '家长' : '学生'}</span>
+          </div>
+          <div class="tutor-student-stats">
+            会话 ${st.totalSessions} 次 · 提问 ${st.totalQuestions} 次（近 7 天 ${st.recent7dQuestions} 次）
+          </div>
+          <div class="tutor-student-modes">
+            <span>最近活跃：${esc(formatUnixTimeZh(st.lastActiveAt))}</span>
+            ${st.totalTokens > 0 ? `<span>· 消耗 ${esc(formatTokensShort(st.totalTokens))} tokens</span>` : ''}
+          </div>
+          <div class="tutor-student-modes">
+            <span>启发 ${modes.socratic || 0}</span>
+            <span>· 精讲 ${modes.explain || 0}</span>
+            <span>· 聊天 ${modes.chat || 0}</span>
+            ${feedbackParts.length ? `<span>· ${esc(feedbackParts.join(' / '))}</span>` : ''}
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    gridEl.innerHTML = allCard + studentCards;
+    gridEl.querySelectorAll('[data-tutor-student]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextUid = btn.dataset.tutorStudent || '';
+        if (state.tutorLogs.selectedUserId === nextUid) return;
+        state.tutorLogs.selectedUserId = nextUid;
+        state.tutorLogs.selectedSessionId = '';
+        state.tutorLogs.sessionDetail = null;
+        renderTutorStudents();
+        loadTutorSessions(false).catch((err) => showFlash(err.message, true));
+      });
+    });
+  }
+
+  function renderTutorSessionList() {
+    const tl = state.tutorLogs;
+    $('tutorSessionCount').textContent = `共 ${tl.totalSessions} 条会话`;
+    const listEl = $('tutorSessionList');
+    if (!tl.sessions.length) {
+      listEl.innerHTML = '<div class="tutor-empty-state" style="padding:28px 12px;">当前筛选条件下暂无答疑会话。</div>';
+    } else {
+      listEl.innerHTML = tl.sessions.map((s) => `
+        <button type="button" class="tutor-session-item ${tl.selectedSessionId === s.id ? 'active' : ''} ${s.deleted ? 'is-deleted' : ''}" data-tutor-session="${esc(s.id)}">
+          <div class="tutor-session-head">
+            <div class="tutor-session-title">${esc(s.title || '未命名答疑')}</div>
+            <div style="display:flex;gap:4px;flex-shrink:0;align-items:center;">
+              ${tutorModeBadge(s.mode)}
+              ${s.deleted ? '<span class="badge badge-deleted">已删除</span>' : ''}
+            </div>
+          </div>
+          ${s.firstQuestionPreview ? `<div class="tutor-session-preview">${esc(s.firstQuestionPreview)}</div>` : ''}
+          <div class="tutor-session-meta">
+            ${!tl.selectedUserId ? `<span>${esc(s.userLabel)}</span>` : ''}
+            <span>${s.questionCount} 次提问 · ${s.messageCount} 条消息</span>
+            ${s.totalTokens > 0 ? `<span>${esc(formatTokensShort(s.totalTokens))} tokens</span>` : ''}
+            ${s.imageMessageCount > 0 ? `<span>含图 ${s.imageMessageCount}</span>` : ''}
+            ${s.hasSummary ? '<span>有摘要</span>' : ''}
+            <span style="margin-left:auto;">${esc(formatUnixTimeZh(s.updatedAt))}</span>
+          </div>
+        </button>
+      `).join('');
+      listEl.querySelectorAll('[data-tutor-session]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sid = btn.dataset.tutorSession;
+          if (!sid) return;
+          loadTutorSessionDetail(sid).catch((err) => showFlash(err.message, true));
+        });
+      });
+    }
+    $('tutorLoadMoreWrap').classList.toggle('hidden', tl.sessions.length >= tl.totalSessions);
+  }
+
+  function renderTutorSessionDetail() {
+    const pane = $('tutorDetailPane');
+    const detail = state.tutorLogs.sessionDetail;
+    if (!detail || !detail.session) {
+      pane.innerHTML = '<div class="tutor-empty-state">请从左侧选择一条答疑会话，查看完整提问与辅导过程。</div>';
+      return;
+    }
+    const sess = detail.session;
+    const usage = detail.usage || {};
+    const messages = detail.messages || [];
+    const userMsgCount = messages.filter((m) => m.role === 'user').length;
+    const summaryHTML = detail.summary ? `
+      <div class="tutor-summary-box">
+        <div class="tutor-summary-title">答疑学习摘要${detail.summaryUpdatedAt ? ` · 更新于 ${esc(formatUnixTimeZh(detail.summaryUpdatedAt))}` : ''}</div>
+        <div class="tutor-summary-body">${esc(detail.summary)}</div>
+      </div>
+    ` : '';
+
+    const messagesHTML = messages.length === 0
+      ? '<div class="tutor-empty-state">该会话暂无消息记录。</div>'
+      : `<div class="tutor-messages-list">${messages.map((m, idx) => {
+        const isUser = m.role === 'user';
+        const roleLabel = isUser ? '学生提问' : 'AI 答疑助手';
+        const statusBadge = !isUser && m.status && m.status !== 'completed'
+          ? `<span class="badge badge-neutral">${esc(m.status === 'cancelled' ? '已取消' : m.status === 'failed' ? '回复失败' : m.status)}</span>`
+          : '';
+        const feedbackBadge = !isUser && m.feedback === 1
+          ? '<span class="badge badge-good">学生标记：有帮助</span>'
+          : !isUser && m.feedback === -1
+            ? '<span class="badge badge-deleted">学生标记：没帮上</span>'
+            : '';
+        const metaParts = [];
+        if (!isUser && m.totalTokens > 0) {
+          metaParts.push(`Token ${formatTokensShort(m.totalTokens)}（入 ${formatTokensShort(m.inputTokens)} / 出 ${formatTokensShort(m.outputTokens)}）`);
+        }
+        if (!isUser && m.durationMs > 0) {
+          metaParts.push(`${(m.durationMs / 1000).toFixed(1)}s`);
+        }
+        metaParts.push(formatUnixTimeZh(m.createdAt));
+        const images = (m.images || []).filter(Boolean);
+        const attImages = (m.attachments || []).filter((a) => a && a.url);
+        const allMedia = [
+          ...images.map((url) => ({ url, alt: '学生上传题目图片' })),
+          ...attImages.map((a) => ({ url: a.url, alt: a.kind === 'image' ? '答疑配图' : '答疑附件' })),
+        ];
+        const mediaHTML = allMedia.length ? `
+          <div class="tutor-msg-images">
+            ${allMedia.map((img) => `
+              <a class="tutor-msg-thumb" href="${esc(img.url)}" target="_blank" rel="noopener noreferrer" title="点击在新窗口查看大图">
+                <img src="${esc(img.url)}" alt="${esc(img.alt)}" loading="lazy" />
+              </a>
+            `).join('')}
+          </div>
+        ` : '';
+        return `
+          <article class="tutor-msg-card ${isUser ? 'is-user' : 'is-assistant'}">
+            <div class="tutor-msg-header">
+              <div class="tutor-msg-role">
+                <span>#${idx + 1} ${roleLabel}</span>
+                ${statusBadge}
+                ${feedbackBadge}
+              </div>
+              <span class="tutor-msg-time">${esc(metaParts.join(' · '))}</span>
+            </div>
+            ${m.content ? `<div class="tutor-msg-content">${esc(m.content)}</div>` : (allMedia.length ? '<div class="tutor-muted-text">（仅发送图片）</div>' : '')}
+            ${mediaHTML}
+          </article>
+        `;
+      }).join('')}</div>`;
+
+    pane.innerHTML = `
+      <div class="tutor-detail-header">
+        <div class="tutor-detail-title-row">
+          <h3 style="font-size:18px;line-height:1.35;">${esc(sess.title || '未命名答疑')}</h3>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            ${tutorModeBadge(sess.mode)}
+            ${sess.deleted ? `<span class="badge badge-deleted">学生已删除 · ${esc(formatUnixTimeZh(sess.deletedAt))}</span>` : ''}
+          </div>
+        </div>
+        <div class="tutor-detail-meta">
+          <span>账号：<strong>${esc(sess.userLabel)}</strong></span>
+          <span>提问 ${userMsgCount} 次 · 共 ${messages.length} 条消息</span>
+          ${(usage.totalTokens || 0) > 0 ? `<span>Token 消耗：<strong>${esc(formatTokensShort(usage.totalTokens))}</strong>（输入 ${esc(formatTokensShort(usage.inputTokens))} / 输出 ${esc(formatTokensShort(usage.outputTokens))}）</span>` : ''}
+          <span>开始：${esc(formatUnixTimeZh(sess.createdAt))}</span>
+          <span>最近更新：${esc(formatUnixTimeZh(sess.updatedAt))}</span>
+        </div>
+      </div>
+      ${summaryHTML}
+      ${messagesHTML}
+    `;
+  }
+
+  async function loadTutorSessionDetail(sessionId) {
+    const tl = state.tutorLogs;
+    tl.selectedSessionId = sessionId;
+    renderTutorSessionList();
+    const reqId = ++tl.detailRequest;
+    $('tutorDetailPane').innerHTML = '<div class="tutor-empty-state">正在加载答疑过程…</div>';
+    const data = await apiFetch(`/api/v1/admin/ai/sessions/${encodeURIComponent(sessionId)}/messages`);
+    if (reqId !== state.tutorLogs.detailRequest) return;
+    state.tutorLogs.sessionDetail = data;
+    renderTutorSessionDetail();
+  }
+
+  async function loadTutorSessions(append = false) {
+    const tl = state.tutorLogs;
+    const reqId = ++tl.listRequest;
+    const params = new URLSearchParams();
+    if (tl.selectedUserId) params.set('userId', tl.selectedUserId);
+    if (tl.mode) params.set('mode', tl.mode);
+    if (tl.keyword) params.set('q', tl.keyword);
+    if (!tl.includeDeleted) params.set('includeDeleted', '0');
+    params.set('limit', '50');
+    params.set('offset', append ? String(tl.sessions.length) : '0');
+
+    if (!append) {
+      $('tutorSessionList').innerHTML = '<div class="tutor-empty-state" style="padding:28px 12px;">正在加载会话列表…</div>';
+    }
+    const data = await apiFetch(`/api/v1/admin/ai/sessions?${params.toString()}`);
+    if (reqId !== state.tutorLogs.listRequest) return;
+
+    const incoming = data.sessions || [];
+    tl.sessions = append ? tl.sessions.concat(incoming) : incoming;
+    tl.totalSessions = data.total ?? tl.sessions.length;
+    renderTutorSessionList();
+
+    if (!append) {
+      if (tl.sessions.length > 0) {
+        const keep = tl.sessions.some((s) => s.id === tl.selectedSessionId);
+        const targetId = keep ? tl.selectedSessionId : tl.sessions[0].id;
+        await loadTutorSessionDetail(targetId);
+      } else {
+        tl.selectedSessionId = '';
+        tl.sessionDetail = null;
+        renderTutorSessionDetail();
+      }
+    }
+  }
+
+  async function loadTutorLogs() {
+    const tl = state.tutorLogs;
+    $('tutorModeFilter').value = tl.mode;
+    $('tutorSearchInput').value = tl.keyword;
+    $('tutorIncludeDeleted').checked = tl.includeDeleted;
+    const data = await apiFetch('/api/v1/admin/ai/students');
+    tl.students = data.students || [];
+    tl.summary = data.summary || {};
+    if (tl.selectedUserId && !tl.students.some((s) => s.userId === tl.selectedUserId)) {
+      tl.selectedUserId = '';
+    }
+    renderTutorStudents();
+    await loadTutorSessions(false);
+  }
+
+  $('tutorRefreshBtn')?.addEventListener('click', () => {
+    loadTutorLogs().catch((err) => showFlash(err.message, true));
+  });
+  $('tutorModeFilter')?.addEventListener('change', (e) => {
+    state.tutorLogs.mode = e.target.value;
+    state.tutorLogs.selectedSessionId = '';
+    loadTutorSessions(false).catch((err) => showFlash(err.message, true));
+  });
+  $('tutorIncludeDeleted')?.addEventListener('change', (e) => {
+    state.tutorLogs.includeDeleted = e.target.checked;
+    state.tutorLogs.selectedSessionId = '';
+    loadTutorSessions(false).catch((err) => showFlash(err.message, true));
+  });
+  $('tutorSearchForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.tutorLogs.keyword = $('tutorSearchInput').value.trim();
+    state.tutorLogs.selectedSessionId = '';
+    loadTutorSessions(false).catch((err) => showFlash(err.message, true));
+  });
+  $('tutorLoadMoreBtn')?.addEventListener('click', () => {
+    loadTutorSessions(true).catch((err) => showFlash(err.message, true));
+  });
+
   async function loadUsers() {
     const data = await apiFetch('/api/v1/admin/users');
     const users = data.users || [];
@@ -1649,6 +1990,7 @@
     state.booksLoaded = false;
     state.selectedId = '';
     state.draft = null;
+    state.tutorLogs = createEmptyTutorLogsState();
     draftRequest++;
     for (const id of Object.values(ADMIN_TABS)) $(id).classList.add('hidden');
     $('userBar').classList.add('hidden');

@@ -23,6 +23,9 @@ func (s *Server) aiRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/admin/ai/model-routing/test", s.wrap(s.adminProbeAIModelRoute))
 	mux.HandleFunc("GET /api/v1/admin/ai/tutor-prompts/{mode}", s.wrap(s.adminGetAITutorPrompt))
 	mux.HandleFunc("PUT /api/v1/admin/ai/tutor-prompts/{mode}", s.wrap(s.adminPutAITutorPrompt))
+	mux.HandleFunc("GET /api/v1/admin/ai/students", s.wrap(s.adminListAIStudents))
+	mux.HandleFunc("GET /api/v1/admin/ai/sessions", s.wrap(s.adminListAISessions))
+	mux.HandleFunc("GET /api/v1/admin/ai/sessions/{id}/messages", s.wrap(s.adminGetAISessionMessages))
 	mux.HandleFunc("GET /api/v1/ai/worker/ws", s.aiWorkerWS)
 	mux.HandleFunc("GET /api/v1/ai/ws", s.aiClientWS)
 	mux.HandleFunc("GET /api/v1/ai/status", s.wrap(s.aiStatus))
@@ -131,13 +134,13 @@ func (s *Server) aiWorkerWS(w http.ResponseWriter, r *http.Request) {
 		case "task.attachment":
 			s.aiHub.handleWorkerAttachment(worker, msg)
 		case "task.done":
-			s.finishAIAttempt(worker, msg.TaskID, msg.EngineUsed, "", msg.DurationMs)
+			s.finishAIAttempt(worker, msg.TaskID, msg.EngineUsed, "", msg.DurationMs, msg.Usage)
 		case "task.error":
 			code := msg.Code
 			if code == "" {
 				code = "WORKER_ERROR"
 			}
-			s.finishAIAttempt(worker, msg.TaskID, msg.EngineUsed, code, msg.DurationMs)
+			s.finishAIAttempt(worker, msg.TaskID, msg.EngineUsed, code, msg.DurationMs, msg.Usage)
 		}
 	}
 }
@@ -384,9 +387,10 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 	if messageErr != nil {
 		slog.Error("persist ai assistant message failed", "error", messageErr)
 	}
+	usage := task.usage.normalized()
 	_, _ = s.db.ExecContext(ctx,
-		`UPDATE ai_task_runs SET assistant_message_id=?, engine_used=?, worker_id=?, status='completed', ttft_ms=?, duration_ms=?, finished_at=? WHERE id=?`,
-		assistantMsgID, task.engineUsed, task.workerID, ttftMs, durationMs, now, task.taskID,
+		`UPDATE ai_task_runs SET assistant_message_id=?, engine_used=?, worker_id=?, status='completed', ttft_ms=?, duration_ms=?, input_tokens=?, output_tokens=?, total_tokens=?, finished_at=? WHERE id=?`,
+		assistantMsgID, task.engineUsed, task.workerID, ttftMs, durationMs, usage.InputTokens, usage.OutputTokens, usage.TotalTokens, now, task.taskID,
 	)
 	if derived := deriveSessionTitleFromReply(content); derived != "" {
 		_, _ = s.db.ExecContext(ctx,
@@ -397,7 +401,7 @@ func (s *Server) persistTaskSuccess(ctx context.Context, task *aiTaskState, ttft
 		_, _ = s.db.ExecContext(ctx, `UPDATE ai_sessions SET updated_at=? WHERE id=?`, now, task.sessionID)
 	}
 
-	slog.Info("ai task completed", "task_id", task.taskID, "engine", task.engineUsed, "model", task.activeRoute.Model, "worker_id", task.workerID, "ttft_ms", ttftMs, "duration_ms", durationMs)
+	slog.Info("ai task completed", "task_id", task.taskID, "engine", task.engineUsed, "model", task.activeRoute.Model, "worker_id", task.workerID, "ttft_ms", ttftMs, "duration_ms", durationMs, "input_tokens", usage.InputTokens, "output_tokens", usage.OutputTokens, "total_tokens", usage.TotalTokens)
 	s.aiHub.sendToUser(task.userID, aiClientOutbound{
 		Type:        "task.done",
 		ClientMsgID: task.clientMsgID,

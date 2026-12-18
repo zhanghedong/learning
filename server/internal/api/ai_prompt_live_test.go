@@ -186,7 +186,7 @@ func readLivePromptResponse(ctx context.Context, provider aiDirectProvider, payl
 		if !ok || strings.TrimSpace(data) == "" {
 			continue
 		}
-		delta, done, failure := readDirectAIEvent(strings.TrimSpace(data), false, background)
+		delta, done, _, failure := readDirectAIEvent(strings.TrimSpace(data), false, background)
 		answer.WriteString(delta)
 		if failure.code != "" {
 			return answer.String(), failure.code

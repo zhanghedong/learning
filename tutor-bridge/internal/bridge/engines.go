@@ -21,6 +21,45 @@ type EngineRunner interface {
 	Run(ctx context.Context, task ServerFrame, taskDir string, onStatus func(status, detail string), onDelta func(delta string)) error
 }
 
+type usageRecorderKey struct{}
+
+type usageRecorder struct {
+	mu    sync.Mutex
+	usage *TokenUsage
+}
+
+func withUsageRecorder(ctx context.Context) (context.Context, *usageRecorder) {
+	rec := &usageRecorder{}
+	return context.WithValue(ctx, usageRecorderKey{}, rec), rec
+}
+
+func recordTokenUsage(ctx context.Context, u *TokenUsage) {
+	if u == nil || !u.hasAny() {
+		return
+	}
+	rec, ok := ctx.Value(usageRecorderKey{}).(*usageRecorder)
+	if !ok || rec == nil {
+		return
+	}
+	normalized := u.normalized()
+	rec.mu.Lock()
+	rec.usage = &normalized
+	rec.mu.Unlock()
+}
+
+func (r *usageRecorder) snapshot() *TokenUsage {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.usage == nil || !r.usage.hasAny() {
+		return nil
+	}
+	cp := *r.usage
+	return &cp
+}
+
 // DeltaFlusher batches high-frequency token chunks every interval (e.g. 40ms)
 // so mobile clients get smooth typewriter rendering without flooding the JS bridge.
 type DeltaFlusher struct {

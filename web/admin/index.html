@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Review 家长内容与激励后台</title>
-  <link rel="stylesheet" href="./styles/tokens.css?v=6" />
+  <link rel="stylesheet" href="./styles/tokens.css?v=7" />
 </head>
 <body>
   <header class="topbar">
@@ -18,6 +18,7 @@
       <button class="btn btn-soft admin-tab" data-tab="feedback" type="button">标疑反馈</button>
       <button class="btn btn-soft admin-tab" data-tab="rewards" type="button">积分与奖励</button>
       <button class="btn btn-soft admin-tab" data-tab="report" type="button">学情周报</button>
+      <button class="btn btn-soft admin-tab" data-tab="tutorLogs" type="button">答疑记录</button>
       <button class="btn btn-soft admin-tab" data-tab="users" type="button">账号管理</button>
       <button class="btn btn-soft admin-tab" data-tab="ai" type="button">AI 服务</button>
       <button class="btn btn-soft admin-tab" data-tab="android" type="button">Android 版本</button>
@@ -162,6 +163,57 @@
     <section id="tabReport" class="hidden">
       <div id="reportContainer" class="card">
         <p style="color:var(--text-secondary);">正在加载学情周报…</p>
+      </div>
+    </section>
+
+    <!-- Tab 4.5: AI Tutor Records -->
+    <section id="tabTutorLogs" class="hidden">
+      <div class="card" style="margin-bottom:18px;">
+        <div class="tutor-header-row">
+          <div>
+            <h2 style="font-size:19px;">学生答疑使用情况</h2>
+            <p style="font-size:13px;color:var(--text-secondary);margin-top:4px;">
+              查看每位孩子的提问频次、答疑模式与完整互动过程，方便针对性跟进薄弱知识点。
+            </p>
+          </div>
+          <button class="btn btn-soft" id="tutorRefreshBtn" type="button" style="min-height:36px;font-size:13px;">刷新记录</button>
+        </div>
+        <div id="tutorSummaryMetrics" class="tutor-metrics-grid"></div>
+        <div id="tutorStudentCards" class="tutor-student-grid"></div>
+      </div>
+
+      <div class="tutor-workspace">
+        <div class="card tutor-sessions-pane">
+          <div class="tutor-filter-bar">
+            <div class="tutor-filter-row">
+              <select id="tutorModeFilter" aria-label="按答疑模式筛选">
+                <option value="">全部模式</option>
+                <option value="socratic">启发引导</option>
+                <option value="explain">直接精讲</option>
+                <option value="chat">自由聊天</option>
+              </select>
+              <form id="tutorSearchForm" class="tutor-search-form">
+                <input id="tutorSearchInput" type="search" placeholder="搜索题目、关键词…" />
+                <button class="btn btn-soft" type="submit" style="min-height:36px;padding:0 12px;font-size:13px;">搜索</button>
+              </form>
+            </div>
+            <div class="tutor-filter-meta">
+              <label class="tutor-checkbox-label">
+                <input id="tutorIncludeDeleted" type="checkbox" checked />
+                <span>包含学生已删除会话</span>
+              </label>
+              <span id="tutorSessionCount" class="tutor-muted-text"></span>
+            </div>
+          </div>
+          <div id="tutorSessionList" class="tutor-session-list"></div>
+          <div id="tutorLoadMoreWrap" class="hidden" style="margin-top:12px;text-align:center;">
+            <button class="btn btn-soft" id="tutorLoadMoreBtn" type="button" style="width:100%;min-height:36px;font-size:13px;">加载更多会话</button>
+          </div>
+        </div>
+
+        <div class="card tutor-detail-pane" id="tutorDetailPane">
+          <div class="tutor-empty-state">请从左侧选择一条答疑会话，查看完整提问与辅导过程。</div>
+        </div>
       </div>
     </section>
 
@@ -325,6 +377,6 @@
     <div id="editorPane" class="book-modal"></div>
   </div>
   <div id="quickReviewRoot"></div>
-  <script src="./app.js?v=18"></script>
+  <script src="./app.js?v=19"></script>
 </body>
 </html>

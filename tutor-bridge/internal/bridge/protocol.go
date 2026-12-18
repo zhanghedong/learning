@@ -26,6 +26,63 @@ type ServerFrame struct {
 	SummaryRetry    bool          `json:"summary_retry,omitempty"`
 }
 
+type TokenUsage struct {
+	InputTokens  int64 `json:"input_tokens,omitempty"`
+	OutputTokens int64 `json:"output_tokens,omitempty"`
+	TotalTokens  int64 `json:"total_tokens,omitempty"`
+}
+
+func (u TokenUsage) normalized() TokenUsage {
+	if u.InputTokens < 0 {
+		u.InputTokens = 0
+	}
+	if u.OutputTokens < 0 {
+		u.OutputTokens = 0
+	}
+	if u.TotalTokens < 0 {
+		u.TotalTokens = 0
+	}
+	if u.TotalTokens == 0 && (u.InputTokens > 0 || u.OutputTokens > 0) {
+		u.TotalTokens = u.InputTokens + u.OutputTokens
+	}
+	return u
+}
+
+func (u TokenUsage) hasAny() bool {
+	return u.InputTokens > 0 || u.OutputTokens > 0 || u.TotalTokens > 0
+}
+
+type rawUpstreamUsage struct {
+	InputTokens      int64 `json:"input_tokens"`
+	OutputTokens     int64 `json:"output_tokens"`
+	PromptTokens     int64 `json:"prompt_tokens"`
+	CompletionTokens int64 `json:"completion_tokens"`
+	TotalTokens      int64 `json:"total_tokens"`
+}
+
+func (u *rawUpstreamUsage) toTokenUsage() *TokenUsage {
+	if u == nil {
+		return nil
+	}
+	in := u.InputTokens
+	if in == 0 {
+		in = u.PromptTokens
+	}
+	out := u.OutputTokens
+	if out == 0 {
+		out = u.CompletionTokens
+	}
+	parsed := (TokenUsage{
+		InputTokens:  in,
+		OutputTokens: out,
+		TotalTokens:  u.TotalTokens,
+	}).normalized()
+	if !parsed.hasAny() {
+		return nil
+	}
+	return &parsed
+}
+
 // Outbound to Go Server
 type WorkerFrame struct {
 	Type           string        `json:"type"`
@@ -42,6 +99,7 @@ type WorkerFrame struct {
 	URL            string        `json:"url,omitempty"`
 	EngineUsed     string        `json:"engine_used,omitempty"`
 	DurationMs     int64         `json:"duration_ms,omitempty"`
+	Usage          *TokenUsage   `json:"usage,omitempty"`
 	Code           string        `json:"code,omitempty"`
 	Message        string        `json:"message,omitempty"`
 }

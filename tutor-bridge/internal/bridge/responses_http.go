@@ -177,14 +177,25 @@ func (r *ResponsesHTTPRunner) streamResponse(runCtx context.Context, task Server
 			continue
 		}
 		var evt struct {
-			Type  string `json:"type"`
-			Delta string `json:"delta"`
+			Type     string            `json:"type"`
+			Delta    string            `json:"delta"`
+			Usage    *rawUpstreamUsage `json:"usage"`
+			Response *struct {
+				Usage *rawUpstreamUsage `json:"usage"`
+			} `json:"response"`
 			Error *struct {
 				Message string `json:"message"`
 			} `json:"error"`
 		}
 		if err := json.Unmarshal([]byte(dataStr), &evt); err != nil {
 			continue
+		}
+		if u := evt.Usage.toTokenUsage(); u != nil {
+			recordTokenUsage(runCtx, u)
+		} else if evt.Response != nil {
+			if u := evt.Response.Usage.toTokenUsage(); u != nil {
+				recordTokenUsage(runCtx, u)
+			}
 		}
 		if strings.HasPrefix(evt.Type, "response.") {
 			event := strings.TrimPrefix(evt.Type, "response.")

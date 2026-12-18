@@ -312,7 +312,8 @@ func (w *Worker) executeTask(taskCtx context.Context, task ServerFrame, sendFram
 		})
 	}
 
-	err := runner.Run(taskCtx, task, taskDir, onStatus, onDelta)
+	runCtx, usageRec := withUsageRecorder(taskCtx)
+	err := runner.Run(runCtx, task, taskDir, onStatus, onDelta)
 	durationMs := time.Since(start).Milliseconds()
 
 	if err != nil {
@@ -360,6 +361,7 @@ func (w *Worker) executeTask(taskCtx context.Context, task ServerFrame, sendFram
 		TaskID:     task.TaskID,
 		EngineUsed: runner.Name(),
 		DurationMs: durationMs,
+		Usage:      usageRec.snapshot(),
 	})
 }
 

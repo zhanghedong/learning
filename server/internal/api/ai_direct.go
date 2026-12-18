@@ -60,7 +60,7 @@ type aiDirectFailure struct {
 	code string
 }
 
-func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider aiDirectProvider) aiDirectFailure {
+func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider aiDirectProvider) (aiDirectFailure, *aiTokenUsage) {
 	requestCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// Reasoning and keep-alives can arrive without a visible answer.
@@ -72,13 +72,13 @@ func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider
 	payload, err := s.buildDirectAIPayload(requestCtx, task, provider)
 	if err != nil {
 		if requestCtx.Err() != nil {
-			return directContextFailure(ctx)
+			return directContextFailure(ctx), nil
 		}
-		return aiDirectFailure{"DIRECT_IMAGE_UNAVAILABLE"}
+		return aiDirectFailure{"DIRECT_IMAGE_UNAVAILABLE"}, nil
 	}
 	req, err := http.NewRequestWithContext(requestCtx, http.MethodPost, provider.endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return aiDirectFailure{"DIRECT_CONFIG_ERROR"}
+		return aiDirectFailure{"DIRECT_CONFIG_ERROR"}, nil
 	}
 	req.Header.Set("Authorization", "Bearer "+provider.key)
 	req.Header.Set("Content-Type", "application/json")
@@ -86,16 +86,17 @@ func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider
 	res, err := s.aiDirectClient.Do(req)
 	if err != nil {
 		if requestCtx.Err() != nil {
-			return directContextFailure(ctx)
+			return directContextFailure(ctx), nil
 		}
-		return aiDirectFailure{"DIRECT_CONNECTION_ERROR"}
+		return aiDirectFailure{"DIRECT_CONNECTION_ERROR"}, nil
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return directUpstreamFailure(res.StatusCode)
+		return directUpstreamFailure(res.StatusCode), nil
 	}
 
 	seq := 0
+	var lastUsage *aiTokenUsage
 	var leadingWhitespace strings.Builder
 	scanner := bufio.NewScanner(res.Body)
 	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
@@ -104,12 +105,16 @@ func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider
 		if !ok || strings.TrimSpace(data) == "" {
 			continue
 		}
-		delta, done, failure := readDirectAIEvent(strings.TrimSpace(data), provider.chat, task.background)
+		delta, done, usage, failure := readDirectAIEvent(strings.TrimSpace(data), provider.chat, task.background)
 		if requestCtx.Err() != nil {
-			return directContextFailure(ctx)
+			return directContextFailure(ctx), lastUsage
 		}
 		if failure.code != "" {
-			return failure
+			return failure, lastUsage
+		}
+		if usage != nil && usage.hasAny() {
+			u := usage.normalized()
+			lastUsage = &u
 		}
 		if delta != "" {
 			if seq == 0 {
@@ -120,7 +125,7 @@ func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider
 					continue
 				}
 				if !firstTextTimer.Stop() {
-					return directContextFailure(ctx)
+					return directContextFailure(ctx), lastUsage
 				}
 				delta = leadingWhitespace.String() + delta
 				s.aiHub.handleWorkerStatus(worker, aiWorkerInbound{TaskID: task.dispatchID, Status: "streaming"})
@@ -130,15 +135,15 @@ func (s *Server) streamDirectAI(ctx context.Context, task *aiTaskState, provider
 		}
 		if done {
 			if seq == 0 {
-				return aiDirectFailure{"DIRECT_EMPTY"}
+				return aiDirectFailure{"DIRECT_EMPTY"}, lastUsage
 			}
-			return aiDirectFailure{}
+			return aiDirectFailure{}, lastUsage
 		}
 	}
 	if requestCtx.Err() != nil {
-		return directContextFailure(ctx)
+		return directContextFailure(ctx), lastUsage
 	}
-	return aiDirectFailure{"DIRECT_STREAM_INTERRUPTED"}
+	return aiDirectFailure{"DIRECT_STREAM_INTERRUPTED"}, lastUsage
 }
 
 func directContextFailure(ctx context.Context) aiDirectFailure {
@@ -152,17 +157,50 @@ func directUpstreamFailure(status int) aiDirectFailure {
 	return aiDirectFailure{"DIRECT_UPSTREAM_" + strconv.Itoa(status)}
 }
 
-func readDirectAIEvent(data string, chat, requireComplete bool) (delta string, done bool, failure aiDirectFailure) {
+type rawUpstreamUsage struct {
+	InputTokens      int64 `json:"input_tokens"`
+	OutputTokens     int64 `json:"output_tokens"`
+	PromptTokens     int64 `json:"prompt_tokens"`
+	CompletionTokens int64 `json:"completion_tokens"`
+	TotalTokens      int64 `json:"total_tokens"`
+}
+
+func (u *rawUpstreamUsage) toTokenUsage() *aiTokenUsage {
+	if u == nil {
+		return nil
+	}
+	in := u.InputTokens
+	if in == 0 {
+		in = u.PromptTokens
+	}
+	out := u.OutputTokens
+	if out == 0 {
+		out = u.CompletionTokens
+	}
+	parsed := (aiTokenUsage{
+		InputTokens:  in,
+		OutputTokens: out,
+		TotalTokens:  u.TotalTokens,
+	}).normalized()
+	if !parsed.hasAny() {
+		return nil
+	}
+	return &parsed
+}
+
+func readDirectAIEvent(data string, chat, requireComplete bool) (delta string, done bool, usage *aiTokenUsage, failure aiDirectFailure) {
 	if data == "[DONE]" {
-		return "", chat, aiDirectFailure{}
+		return "", chat, nil, aiDirectFailure{}
 	}
 	var event struct {
-		Type     string          `json:"type"`
-		Delta    string          `json:"delta"`
-		Code     json.RawMessage `json:"code"`
-		Error    json.RawMessage `json:"error"`
+		Type     string            `json:"type"`
+		Delta    string            `json:"delta"`
+		Code     json.RawMessage   `json:"code"`
+		Error    json.RawMessage   `json:"error"`
+		Usage    *rawUpstreamUsage `json:"usage"`
 		Response struct {
-			Error json.RawMessage `json:"error"`
+			Error json.RawMessage   `json:"error"`
+			Usage *rawUpstreamUsage `json:"usage"`
 		} `json:"response"`
 		Choices []struct {
 			FinishReason string `json:"finish_reason"`
@@ -172,7 +210,7 @@ func readDirectAIEvent(data string, chat, requireComplete bool) (delta string, d
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal([]byte(data), &event); err != nil {
-		return "", false, aiDirectFailure{"DIRECT_INVALID_EVENT"}
+		return "", false, nil, aiDirectFailure{"DIRECT_INVALID_EVENT"}
 	}
 	for _, raw := range []json.RawMessage{event.Error, event.Response.Error} {
 		if len(raw) > 0 && string(raw) != "null" {
@@ -180,31 +218,35 @@ func readDirectAIEvent(data string, chat, requireComplete bool) (delta string, d
 				Code json.RawMessage `json:"code"`
 			}
 			_ = json.Unmarshal(raw, &upstream)
-			return "", false, directStreamFailure(upstream.Code)
+			return "", false, nil, directStreamFailure(upstream.Code)
 		}
+	}
+	usage = event.Usage.toTokenUsage()
+	if usage == nil {
+		usage = event.Response.Usage.toTokenUsage()
 	}
 	if chat {
 		if len(event.Choices) == 0 {
-			return "", false, aiDirectFailure{}
+			return "", false, usage, aiDirectFailure{}
 		}
 		choice := event.Choices[0]
 		if choice.FinishReason == "error" {
-			return "", false, directStreamFailure(nil)
+			return "", false, usage, directStreamFailure(nil)
 		}
 		if requireComplete && choice.FinishReason != "" && choice.FinishReason != "stop" {
-			return "", false, aiDirectFailure{"DIRECT_STREAM_INTERRUPTED"}
+			return "", false, usage, aiDirectFailure{"DIRECT_STREAM_INTERRUPTED"}
 		}
-		return choice.Delta.Content, false, aiDirectFailure{}
+		return choice.Delta.Content, false, usage, aiDirectFailure{}
 	}
 	switch event.Type {
 	case "response.output_text.delta":
-		return event.Delta, false, aiDirectFailure{}
+		return event.Delta, false, usage, aiDirectFailure{}
 	case "response.completed":
-		return "", true, aiDirectFailure{}
+		return "", true, usage, aiDirectFailure{}
 	case "error", "response.failed", "response.incomplete":
-		return "", false, directStreamFailure(event.Code)
+		return "", false, usage, directStreamFailure(event.Code)
 	}
-	return "", false, aiDirectFailure{}
+	return "", false, usage, aiDirectFailure{}
 }
 
 func directStreamFailure(rawCode json.RawMessage) aiDirectFailure {
@@ -273,6 +315,7 @@ func (s *Server) buildDirectAIPayload(ctx context.Context, task *aiTaskState, pr
 		}
 		payload := map[string]any{
 			"model": provider.model, "messages": messages, "stream": true, "max_completion_tokens": maxTokens,
+			"stream_options": map[string]any{"include_usage": true},
 		}
 		if task.summaryRetry {
 			payload["temperature"] = 0.2
