@@ -261,7 +261,7 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		history, err = s.loadAISessionHistory(ctx, sessionID, userID, mode)
 		if err != nil {
 			slog.Warn("load ai session memory failed", "error", err)
-			history, err = s.loadRecentHistory(ctx, sessionID, 6)
+			history, err = s.loadRecentHistory(ctx, sessionID, userID, 6)
 		}
 		if err != nil {
 			slog.Warn("load ai history failed", "error", err)
@@ -358,7 +358,7 @@ func (s *Server) handleAIChatSend(ctx context.Context, userID string, client *ai
 		current: aiHistoryItem{
 			Role:   "user",
 			Text:   text,
-			Images: images,
+			Images: s.resignTutorImageURLs(userID, images, time.Now().UTC()),
 		},
 		createdAt: time.Now(),
 	}
@@ -480,7 +480,7 @@ func (s *Server) persistTaskCancelled(ctx context.Context, task *aiTaskState) {
 	slog.Info("ai task cancelled", "task_id", task.taskID, "engine", task.engineUsed, "worker_id", task.workerID, "duration_ms", durationMs)
 }
 
-func (s *Server) loadRecentHistory(ctx context.Context, sessionID string, limit int) ([]aiHistoryItem, error) {
+func (s *Server) loadRecentHistory(ctx context.Context, sessionID, userID string, limit int) ([]aiHistoryItem, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT role, content, images_json FROM ai_messages WHERE session_id=? AND status='completed' ORDER BY created_at DESC, rowid DESC LIMIT ?`,
 		sessionID, limit,
@@ -489,6 +489,7 @@ func (s *Server) loadRecentHistory(ctx context.Context, sessionID string, limit 
 		return nil, err
 	}
 	defer rows.Close()
+	now := time.Now().UTC()
 	var rev []aiHistoryItem
 	for rows.Next() {
 		var role, content, imagesJSON string
@@ -497,6 +498,7 @@ func (s *Server) loadRecentHistory(ctx context.Context, sessionID string, limit 
 		}
 		var imgs []string
 		_ = json.Unmarshal([]byte(imagesJSON), &imgs)
+		imgs = s.resignTutorImageURLs(userID, imgs, now)
 		rev = append(rev, aiHistoryItem{Role: role, Text: content, Images: imgs})
 	}
 	if err := rows.Err(); err != nil {
@@ -700,6 +702,7 @@ func (s *Server) aiListMessages(w http.ResponseWriter, r *http.Request) error {
 		Feedback    int            `json:"feedback"`
 		CreatedAt   int64          `json:"createdAt"`
 	}
+	now := time.Now().UTC()
 	items := []messageDTO{}
 	for rows.Next() {
 		var m messageDTO
@@ -711,9 +714,13 @@ func (s *Server) aiListMessages(w http.ResponseWriter, r *http.Request) error {
 		_ = json.Unmarshal([]byte(attJSON), &m.Attachments)
 		if m.Images == nil {
 			m.Images = []string{}
+		} else {
+			m.Images = s.resignTutorImageURLs(p.user.ID, m.Images, now)
 		}
 		if m.Attachments == nil {
 			m.Attachments = []aiAttachment{}
+		} else {
+			m.Attachments = s.resignTutorAttachments(p.user.ID, m.Attachments, now)
 		}
 		items = append(items, m)
 	}
