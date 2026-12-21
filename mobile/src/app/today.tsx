@@ -3783,6 +3783,7 @@ export default function TodayScreen() {
         onClose={() => setCramModalOpen(false)}
         onStartSession={startCramStudy}
         theme={theme}
+        subjects={subjects}
         textbooks={activeBooks}
         enabledBookIds={enabledBookIds}
         nodes={nodes}

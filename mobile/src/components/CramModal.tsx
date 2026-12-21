@@ -12,8 +12,9 @@ import {
 import {
   archiveCramSession,
   upsertCramSession,
+  type RemoteNode,
+  type RemoteSubject,
 } from '../api/learningApi';
-import type { RemoteNode } from '../api/learningApi';
 import {
   buildDefaultCramTitle,
   createCramSession,
@@ -26,7 +27,7 @@ import {
 import type { CardState, LocalCard } from '../domain/srs';
 import { learningStore } from '../storage/database';
 import type { LocalTextbookRow } from '../storage/learningDb';
-import { radii, type ThemeColors } from '../theme/tokens';
+import { getSubjectPalette, radii, type ThemeColors } from '../theme/tokens';
 import { BottomSheetDrawer } from './BottomSheetDrawer';
 import { FlatIcon } from './FlatIcon';
 import { TactilePressable } from './TactilePressable';
@@ -37,6 +38,7 @@ interface CramModalProps {
   onClose: () => void;
   onStartSession: (session: CramSession) => void;
   theme: ThemeColors;
+  subjects: RemoteSubject[];
   textbooks: LocalTextbookRow[];
   enabledBookIds?: Set<string>;
   nodes: RemoteNode[];
@@ -55,19 +57,9 @@ function makeCramId(): string {
   return `cram_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function shortBookLabel(title: string): string {
-  const trimmed = title.trim();
-  const dot = trimmed.indexOf('·');
-  if (dot > 0 && dot < trimmed.length - 1) {
-    const right = trimmed.slice(dot + 1).trim();
-    if (right.length >= 3) return right.length > 14 ? `${right.slice(0, 14)}…` : right;
-  }
-  return trimmed.length > 14 ? `${trimmed.slice(0, 14)}…` : trimmed;
-}
-
 /**
- * Pure BottomSheetDrawer for choosing cram units/filters or resuming/restarting past cram sessions.
- * Immediately closes and hands off to the native full-screen study view in today.tsx when starting.
+ * Pure BottomSheetDrawer for choosing cram units via Subject -> Textbook -> Unit hierarchy
+ * (matching Admin categorization) or managing active/completed cram sessions.
  */
 export function CramModal({
   visible,
@@ -75,6 +67,7 @@ export function CramModal({
   onClose,
   onStartSession,
   theme,
+  subjects,
   textbooks,
   enabledBookIds,
   nodes,
@@ -87,8 +80,8 @@ export function CramModal({
   onDataChanged,
 }: CramModalProps) {
   const [hubTab, setHubTab] = useState<HubTab>('new');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('all');
   const [selectedBookId, setSelectedBookId] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState('');
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [filterMode, setFilterMode] = useState<CramFilterMode>('all');
   const [shuffle, setShuffle] = useState(false);
@@ -122,6 +115,7 @@ export function CramModal({
     return m;
   }, [cards]);
 
+  // All textbooks with downloaded nodes, enabled ones sorted first
   const availableBooks = useMemo(() => {
     const withNodes = textbooks.filter((b) => (nodesByBook.get(b.id)?.length ?? 0) > 0);
     if (!enabledBookIds || enabledBookIds.size === 0) return withNodes;
@@ -132,19 +126,39 @@ export function CramModal({
     });
   }, [textbooks, nodesByBook, enabledBookIds]);
 
+  const subjectTabs = useMemo(() => {
+    const sortedSubjects = [...subjects].sort((a, b) => a.sortOrder - b.sortOrder);
+    return [
+      { id: 'all', name: '全部', colorKey: 'chinese', count: availableBooks.length },
+      ...sortedSubjects.map((s) => ({
+        id: s.id,
+        name: s.name,
+        colorKey: s.colorKey || s.id,
+        count: availableBooks.filter((b) => b.subjectId === s.id).length,
+      })),
+    ];
+  }, [subjects, availableBooks]);
+
+  const filteredBooks = useMemo(() => {
+    if (selectedSubjectId === 'all') return availableBooks;
+    return availableBooks.filter((b) => b.subjectId === selectedSubjectId);
+  }, [availableBooks, selectedSubjectId]);
+
   const bookMap = useMemo(() => {
     const m = new Map<string, LocalTextbookRow>();
     for (const b of textbooks) m.set(b.id, b);
     return m;
   }, [textbooks]);
 
+  // Keep selectedBookId synced with filteredBooks
   useEffect(() => {
     if (!visible) return;
-    setSearchQuery('');
-    if ((!selectedBookId || !availableBooks.some((b) => b.id === selectedBookId)) && availableBooks.length > 0) {
-      setSelectedBookId(availableBooks[0].id);
+    if (filteredBooks.length === 0) {
+      setSelectedBookId('');
+    } else if (!filteredBooks.some((b) => b.id === selectedBookId)) {
+      setSelectedBookId(filteredBooks[0].id);
     }
-  }, [visible, availableBooks]);
+  }, [visible, filteredBooks, selectedBookId]);
 
   const activeSessions = useMemo(
     () => sessions.filter((s) => s.status === 'active'),
@@ -154,22 +168,6 @@ export function CramModal({
     () => sessions.filter((s) => s.status === 'completed').slice(0, 15),
     [sessions],
   );
-
-  const trimmedQuery = searchQuery.trim().toLowerCase();
-  const searchedNodes = useMemo(() => {
-    if (!trimmedQuery) return [];
-    const results: Array<{ node: RemoteNode; bookTitle: string }> = [];
-    for (const book of availableBooks) {
-      const bMatch = book.title.toLowerCase().includes(trimmedQuery) || book.gradeLabel.toLowerCase().includes(trimmedQuery);
-      const bNodes = nodesByBook.get(book.id) ?? [];
-      for (const n of bNodes) {
-        if (bMatch || n.title.toLowerCase().includes(trimmedQuery)) {
-          results.push({ node: n, bookTitle: shortBookLabel(book.title) });
-        }
-      }
-    }
-    return results.slice(0, 40);
-  }, [trimmedQuery, availableBooks, nodesByBook]);
 
   const currentBookNodes = useMemo(
     () => (selectedBookId ? nodesByBook.get(selectedBookId) ?? [] : []),
@@ -269,7 +267,7 @@ export function CramModal({
     currentBookNodes.length > 0 && currentBookNodes.every((n) => selectedNodeIds.includes(n.id));
 
   const hubHeaderExtra = (
-    <View style={{ gap: 10, paddingBottom: 10 }}>
+    <View style={{ gap: 10, paddingBottom: 8 }}>
       <View style={[styles.segRow, { backgroundColor: theme.bgSubtle }]}>
         <TactilePressable
           haptic="light"
@@ -291,23 +289,53 @@ export function CramModal({
         </TactilePressable>
       </View>
 
+      {/* Level 1: Subject category pills matching Admin */}
       {hubTab === 'new' && (
-        <View style={[styles.searchBox, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}>
-          <FlatIcon name="search" size={16} color={theme.textMuted} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="搜索教材或单元（如 Unit 1、古诗、三峡）"
-            placeholderTextColor={theme.textMuted}
-            returnKeyType="search"
-            style={{ flex: 1, fontSize: 14, color: theme.textPrimary, paddingVertical: 8 }}
-          />
-          {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
-              <FlatIcon name="close" size={15} color={theme.textMuted} />
-            </Pressable>
-          )}
-        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+        >
+          {subjectTabs.map((st) => {
+            const active = selectedSubjectId === st.id;
+            const pal = st.id === 'all' ? null : getSubjectPalette(st.colorKey, theme);
+            const activeBg = pal ? pal.fg : theme.subjectChinese;
+            return (
+              <TactilePressable
+                key={st.id}
+                haptic="light"
+                onPress={() => setSelectedSubjectId(st.id)}
+                style={[
+                  styles.subjectPill,
+                  {
+                    backgroundColor: active ? activeBg : theme.bgSubtle,
+                    borderColor: active ? activeBg : theme.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 13.5,
+                    fontWeight: active ? '700' : '600',
+                    color: active ? '#FFFFFF' : theme.textPrimary,
+                  }}
+                >
+                  {st.name}
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: '600',
+                    color: active ? 'rgba(255,255,255,0.85)' : theme.textMuted,
+                    fontVariant: ['tabular-nums'],
+                  }}
+                >
+                  {st.count}
+                </Text>
+              </TactilePressable>
+            );
+          })}
+        </ScrollView>
       )}
     </View>
   );
@@ -366,7 +394,7 @@ export function CramModal({
       isLandscapePad={isLandscapePad}
       theme={theme}
       title="选择考前速刷"
-      subtitle="会的一遍过，不会的反复练，不影响日常排期"
+      subtitle="按学科 → 教材 → 单元选择，不影响日常排期"
       heightRatio={0.84}
       headerExtra={hubHeaderExtra}
       footer={hubFooter}
@@ -374,162 +402,123 @@ export function CramModal({
     >
       {hubTab === 'new' ? (
         <View style={{ gap: 16, paddingBottom: 12 }}>
-          {availableBooks.length === 0 ? (
-            <Text style={{ color: theme.textSecondary, fontSize: 14, textAlign: 'center', paddingVertical: 24 }}>
-              暂无已下载教材，请先在教材库同步教材。
+          {filteredBooks.length === 0 ? (
+            <Text style={{ color: theme.textMuted, fontSize: 14, textAlign: 'center', paddingVertical: 28 }}>
+              该分类下暂无已同步教材
             </Text>
-          ) : trimmedQuery ? (
-            <View style={{ gap: 8 }}>
-              <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
-                搜索结果（{searchedNodes.length}）
-              </Text>
-              {searchedNodes.length === 0 ? (
-                <Text style={{ color: theme.textMuted, fontSize: 14, paddingVertical: 16, textAlign: 'center' }}>
-                  没有找到包含“{searchQuery.trim()}”的教材或单元
-                </Text>
-              ) : (
-                <View style={{ gap: 8 }}>
-                  {searchedNodes.map(({ node, bookTitle }) => {
-                    const checked = selectedNodeIds.includes(node.id);
-                    const cnt = cardCountByNode.get(node.id) ?? 0;
-                    return (
-                      <TactilePressable
-                        key={node.id}
-                        haptic="light"
-                        onPress={() => toggleNode(node.id)}
-                        style={[
-                          styles.nodeRow,
-                          {
-                            backgroundColor: checked ? theme.subjectChinese : theme.bgSubtle,
-                            borderColor: checked ? theme.subjectChinese : theme.border,
-                          },
-                        ]}
-                      >
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text
-                            numberOfLines={1}
-                            style={{ fontSize: 14, fontWeight: '600', color: checked ? '#FFFFFF' : theme.textPrimary }}
-                          >
-                            {node.title}
-                          </Text>
-                          <Text
-                            numberOfLines={1}
-                            style={{ fontSize: 12, color: checked ? 'rgba(255,255,255,0.82)' : theme.textMuted }}
-                          >
-                            {bookTitle}
-                          </Text>
-                        </View>
-                        <Text style={{ fontSize: 12.5, fontWeight: '600', color: checked ? '#FFFFFF' : theme.textSecondary }}>
-                          {cnt} 张
-                        </Text>
-                      </TactilePressable>
-                    );
-                  })}
-                </View>
-              )}
-            </View>
           ) : (
             <>
+              {/* Level 2: Textbooks in selected subject category */}
               <View style={{ gap: 8 }}>
-                <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>切换教材</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 8, paddingRight: 8 }}
-                >
-                  {availableBooks.map((book) => {
+                <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>选择教材</Text>
+                <View style={{ gap: 8 }}>
+                  {filteredBooks.map((book) => {
                     const active = book.id === selectedBookId;
-                    const selCnt = (nodesByBook.get(book.id) ?? []).filter((n) =>
-                      selectedNodeIds.includes(n.id),
-                    ).length;
+                    const bNodes = nodesByBook.get(book.id) ?? [];
+                    const selCnt = bNodes.filter((n) => selectedNodeIds.includes(n.id)).length;
                     return (
                       <TactilePressable
                         key={book.id}
                         haptic="light"
                         onPress={() => setSelectedBookId(book.id)}
                         style={[
-                          styles.bookPill,
+                          styles.bookRow,
                           {
-                            backgroundColor: active ? theme.subjectChinese : theme.bgSubtle,
+                            backgroundColor: active ? theme.subjectChineseBg : theme.bgSubtle,
                             borderColor: active ? theme.subjectChinese : theme.border,
                           },
                         ]}
                       >
-                        <Text
-                          numberOfLines={1}
-                          style={{
-                            fontSize: 13,
-                            fontWeight: active ? '700' : '500',
-                            color: active ? '#FFFFFF' : theme.textPrimary,
-                          }}
-                        >
-                          {shortBookLabel(book.title)}
-                          {selCnt > 0 ? ` · ${selCnt}` : ''}
-                        </Text>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontSize: 14,
+                              fontWeight: active ? '700' : '600',
+                              color: active ? theme.subjectChinese : theme.textPrimary,
+                            }}
+                          >
+                            {book.title}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: theme.textMuted }}>
+                            {book.gradeLabel ? `${book.gradeLabel} · ` : ''}共 {bNodes.length} 节 · {book.cardCount} 张卡
+                          </Text>
+                        </View>
+                        {selCnt > 0 && (
+                          <View style={[styles.selBadge, { backgroundColor: theme.subjectChinese }]}>
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#FFFFFF' }}>
+                              已选 {selCnt}
+                            </Text>
+                          </View>
+                        )}
                       </TactilePressable>
                     );
                   })}
-                </ScrollView>
+                </View>
               </View>
 
-              <View style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Text style={[styles.sectionTitle, { color: theme.textSecondary }]} numberOfLines={1}>
-                    {bookMap.get(selectedBookId)?.title ?? '选择单元'}
-                  </Text>
-                  <TactilePressable
-                    haptic="light"
-                    onPress={toggleCurrentBookAll}
-                    style={[
-                      styles.miniToggleBtn,
-                      { backgroundColor: currentBookAllSelected ? theme.subjectChinese : theme.bgSubtle },
-                    ]}
-                  >
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: currentBookAllSelected ? '#FFFFFF' : theme.textSecondary }}>
-                      {currentBookAllSelected ? '取消本册' : '全选本册'}
+              {/* Level 3: Units of the selected textbook */}
+              {selectedBookId && currentBookNodes.length > 0 && (
+                <View style={{ gap: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <Text style={[styles.sectionTitle, { color: theme.textSecondary }]} numberOfLines={1}>
+                      选择单元（{bookMap.get(selectedBookId)?.gradeLabel || '本册'}）
                     </Text>
-                  </TactilePressable>
-                </View>
+                    <TactilePressable
+                      haptic="light"
+                      onPress={toggleCurrentBookAll}
+                      style={[
+                        styles.miniToggleBtn,
+                        { backgroundColor: currentBookAllSelected ? theme.subjectChinese : theme.bgSubtle },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: currentBookAllSelected ? '#FFFFFF' : theme.textSecondary }}>
+                        {currentBookAllSelected ? '取消全选' : '全选本册'}
+                      </Text>
+                    </TactilePressable>
+                  </View>
 
-                <View style={styles.nodeGrid}>
-                  {currentBookNodes.map((n) => {
-                    const checked = selectedNodeIds.includes(n.id);
-                    const cnt = cardCountByNode.get(n.id) ?? 0;
-                    return (
-                      <TactilePressable
-                        key={n.id}
-                        haptic="light"
-                        onPress={() => toggleNode(n.id)}
-                        style={[
-                          styles.nodeChip,
-                          {
-                            backgroundColor: checked ? theme.subjectChinese : theme.bgSubtle,
-                            borderColor: checked ? theme.subjectChinese : theme.border,
-                          },
-                        ]}
-                      >
-                        <Text
-                          numberOfLines={1}
-                          style={{
-                            fontSize: 13,
-                            fontWeight: checked ? '600' : '500',
-                            color: checked ? '#FFFFFF' : theme.textPrimary,
-                            flexShrink: 1,
-                          }}
+                  <View style={styles.nodeGrid}>
+                    {currentBookNodes.map((n) => {
+                      const checked = selectedNodeIds.includes(n.id);
+                      const cnt = cardCountByNode.get(n.id) ?? 0;
+                      return (
+                        <TactilePressable
+                          key={n.id}
+                          haptic="light"
+                          onPress={() => toggleNode(n.id)}
+                          style={[
+                            styles.nodeChip,
+                            {
+                              backgroundColor: checked ? theme.subjectChinese : theme.bgSubtle,
+                              borderColor: checked ? theme.subjectChinese : theme.border,
+                            },
+                          ]}
                         >
-                          {n.title}
-                        </Text>
-                        <Text style={{ fontSize: 12, color: checked ? 'rgba(255,255,255,0.85)' : theme.textMuted }}>
-                          {cnt}
-                        </Text>
-                      </TactilePressable>
-                    );
-                  })}
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontSize: 13,
+                              fontWeight: checked ? '600' : '500',
+                              color: checked ? '#FFFFFF' : theme.textPrimary,
+                              flexShrink: 1,
+                            }}
+                          >
+                            {n.title}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: checked ? 'rgba(255,255,255,0.85)' : theme.textMuted }}>
+                            {cnt}
+                          </Text>
+                        </TactilePressable>
+                      );
+                    })}
+                  </View>
                 </View>
-              </View>
+              )}
             </>
           )}
 
+          {/* Compact filter + options */}
           <View style={[styles.optionsBox, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}>
             <View style={{ flexDirection: 'row', gap: 6 }}>
               {(
@@ -677,28 +666,28 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 8,
   },
-  searchBox: {
+  subjectPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  bookPill: {
-    paddingHorizontal: 12,
+    gap: 5,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
   },
-  nodeRow: {
+  bookRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderRadius: radii.md,
     borderWidth: 1,
+  },
+  selBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
   optionsBox: {
     padding: 12,
