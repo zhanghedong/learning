@@ -1390,7 +1390,7 @@ export default function TodayScreen() {
     if (!autoSpeak || !studying || sessionDone || cramRoundDone || !flipped) return;
     const card = sessionCards[sessionIndex];
     if (!card || card.templateType !== 'english') return;
-    const backWord = String(card.answer.word ?? card.answer.en ?? '').trim();
+    const backWord = String(card.answer.word ?? card.answer.en ?? card.prompt.word ?? card.prompt.en ?? '').trim();
     if (backWord) {
       triggerSpeakEnglish(backWord);
     }
@@ -1603,7 +1603,7 @@ export default function TodayScreen() {
               </View>
               <Text style={[styles.progressText, { color: theme.textSecondary }]}>
                 {isCramMode && activeCramSession
-                  ? `第${activeCramSession.round}轮 · ${activeCramSession.masteredIds.length}/${activeCramSession.totalCards}${activeCramSession.retryQueue.length > 0 ? ` · 待巩固${activeCramSession.retryQueue.length}` : ''}`
+                  ? `轮${activeCramSession.round} · ${activeCramSession.masteredIds.length}/${activeCramSession.totalCards}`
                   : `${sessionIndex + 1} / ${sessionCards.length}`}
               </Text>
             </View>
@@ -1790,34 +1790,35 @@ export default function TodayScreen() {
                     </>
                   )}
                   {card.templateType === 'english' && (() => {
-                    const frontEn = String(card.prompt.word ?? card.prompt.en ?? '').trim();
-                    if (frontEn) {
+                    const frontZh = String(card.prompt.zh ?? card.answer.zh ?? card.answer.meaning ?? '').trim();
+                    if (frontZh) {
                       return (
-                        <Pressable
-                          style={{ width: '100%', flex: 1, alignItems: 'center', justifyContent: 'center' }}
-                          onPress={(e) => {
-                            e.stopPropagation?.();
-                            triggerSpeakEnglish(frontEn, true);
-                          }}
-                        >
-                          <Animated.View
-                            style={[
-                              {
-                                paddingHorizontal: 14,
-                                paddingVertical: 6,
-                              },
-                              speakAnimatedStyle,
-                            ]}
-                          >
-                            <Text style={[styles.promptMain, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary }]}>
-                              {frontEn}
-                            </Text>
-                          </Animated.View>
-                        </Pressable>
+                        <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{frontZh}</Text>
                       );
                     }
+                    const frontEn = String(card.prompt.word ?? card.prompt.en ?? '').trim();
                     return (
-                      <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{String(card.prompt.zh ?? '')}</Text>
+                      <Pressable
+                        style={{ width: '100%', flex: 1, alignItems: 'center', justifyContent: 'center' }}
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          if (frontEn) triggerSpeakEnglish(frontEn, true);
+                        }}
+                      >
+                        <Animated.View
+                          style={[
+                            {
+                              paddingHorizontal: 14,
+                              paddingVertical: 6,
+                            },
+                            speakAnimatedStyle,
+                          ]}
+                        >
+                          <Text style={[styles.promptMain, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary }]}>
+                            {frontEn}
+                          </Text>
+                        </Animated.View>
+                      </Pressable>
                     );
                   })()}
                   {card.templateType === 'poem' && (
@@ -2013,9 +2014,11 @@ export default function TodayScreen() {
                       )}
                     </Animated.View>
                   ) : card.templateType === 'english' ? (() => {
-                    const backWord = String(card.answer.word ?? card.answer.en ?? '').trim();
+                    const backWord = String(card.answer.word ?? card.answer.en ?? card.prompt.word ?? card.prompt.en ?? '').trim();
+                    const frontZh = String(card.prompt.zh ?? card.answer.zh ?? card.answer.meaning ?? '').trim();
                     const backZh = String(card.answer.zh ?? card.answer.meaning ?? '').trim();
-                    const speakTarget = backWord || String(card.prompt.word ?? card.prompt.en ?? '').trim();
+                    const showBackZh = Boolean(backZh) && backZh !== frontZh;
+                    const speakTarget = backWord;
                     return (
                       <Pressable
                         style={{ width: '100%', flex: 1, minHeight: 180, maxWidth: 560, alignItems: 'center', justifyContent: 'flex-start' }}
@@ -2045,7 +2048,7 @@ export default function TodayScreen() {
                             {String(card.answer.pos ?? '')} {String(card.answer.phonetic ?? '')}
                           </Text>
                         )}
-                        {Boolean(backZh) && (
+                        {showBackZh && (
                           <Text style={[styles.ansMeaning, { color: theme.textPrimary, marginTop: 4 }]}>{backZh}</Text>
                         )}
                         {Boolean(card.answer.example) && (
