@@ -1,5 +1,6 @@
 import type * as SQLite from 'expo-sqlite';
 import type { PersonalCardItem, RemoteNode, RemoteSubject, RemoteTextbookSummary, ReviewEventOutcome, ReviewEventPayload, TextbookSnapshotResponse } from '../api/learningApi';
+import type { CramCardHistory, CramFilterMode, CramSession, CramSessionStatus } from '../domain/cram';
 import { advanceSchedule, type CardState, type LearnerSettings, type LocalCard, type ReviewRating } from '../domain/srs';
 
 /**
@@ -100,6 +101,40 @@ CREATE TABLE IF NOT EXISTS learning_feedback_outbox (
   category TEXT NOT NULL,
   note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
+);
+`;
+
+export const LEARNING_CRAM_LOCAL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS cram_sessions (
+  id TEXT PRIMARY KEY NOT NULL,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  filter_mode TEXT NOT NULL DEFAULT 'all',
+  shuffle INTEGER NOT NULL DEFAULT 0,
+  node_ids_json TEXT NOT NULL DEFAULT '[]',
+  total_cards INTEGER NOT NULL DEFAULT 0,
+  round INTEGER NOT NULL DEFAULT 1,
+  round_queue_json TEXT NOT NULL DEFAULT '[]',
+  retry_queue_json TEXT NOT NULL DEFAULT '[]',
+  mastered_ids_json TEXT NOT NULL DEFAULT '[]',
+  miss_counts_json TEXT NOT NULL DEFAULT '{}',
+  first_pass_count INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  dirty INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  completed_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_local_cram_sessions ON cram_sessions(status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS cram_card_history (
+  card_id TEXT PRIMARY KEY NOT NULL,
+  total_sessions INTEGER NOT NULL DEFAULT 0,
+  total_miss_count INTEGER NOT NULL DEFAULT 0,
+  last_missed_at TEXT NOT NULL DEFAULT '',
+  last_passed_at TEXT NOT NULL DEFAULT '',
+  dirty INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
 );
 `;
 
@@ -456,6 +491,218 @@ export function createLearningStore(getDb: () => Promise<SQLite.SQLiteDatabase>)
       await db.runAsync(`DELETE FROM learning_feedback_outbox WHERE id = ?`, id);
     },
 
+    async listCramSessions(): Promise<CramSession[]> {
+      const db = await getDb();
+      const rows = await db.getAllAsync<any>(
+        `SELECT * FROM cram_sessions WHERE status IN ('active', 'completed')
+         ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, updated_at DESC LIMIT 50`,
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        status: r.status as CramSessionStatus,
+        filterMode: (r.filter_mode || 'all') as CramFilterMode,
+        shuffle: Boolean(r.shuffle),
+        nodeIds: JSON.parse(r.node_ids_json || '[]'),
+        totalCards: Number(r.total_cards || 0),
+        round: Number(r.round || 1),
+        roundQueue: JSON.parse(r.round_queue_json || '[]'),
+        retryQueue: JSON.parse(r.retry_queue_json || '[]'),
+        masteredIds: JSON.parse(r.mastered_ids_json || '[]'),
+        missCounts: JSON.parse(r.miss_counts_json || '{}'),
+        firstPassCount: Number(r.first_pass_count || 0),
+        durationMs: Number(r.duration_ms || 0),
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+        completedAt: r.completed_at || '',
+      }));
+    },
+
+    async saveCramSession(session: CramSession, dirty = true): Promise<void> {
+      const db = await getDb();
+      await db.runAsync(
+        `INSERT INTO cram_sessions (
+           id, title, status, filter_mode, shuffle, node_ids_json, total_cards,
+           round, round_queue_json, retry_queue_json, mastered_ids_json, miss_counts_json,
+           first_pass_count, duration_ms, dirty, created_at, updated_at, completed_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           title=excluded.title, status=excluded.status, filter_mode=excluded.filter_mode,
+           shuffle=excluded.shuffle, node_ids_json=excluded.node_ids_json, total_cards=excluded.total_cards,
+           round=excluded.round, round_queue_json=excluded.round_queue_json, retry_queue_json=excluded.retry_queue_json,
+           mastered_ids_json=excluded.mastered_ids_json, miss_counts_json=excluded.miss_counts_json,
+           first_pass_count=excluded.first_pass_count, duration_ms=excluded.duration_ms,
+           dirty=excluded.dirty, updated_at=excluded.updated_at, completed_at=excluded.completed_at`,
+        session.id, session.title, session.status, session.filterMode, session.shuffle ? 1 : 0,
+        JSON.stringify(session.nodeIds), session.totalCards, session.round,
+        JSON.stringify(session.roundQueue), JSON.stringify(session.retryQueue),
+        JSON.stringify(session.masteredIds), JSON.stringify(session.missCounts),
+        session.firstPassCount, session.durationMs, dirty ? 1 : 0,
+        session.createdAt, session.updatedAt, session.completedAt || '',
+      );
+    },
+
+    async archiveCramSessionLocal(id: string): Promise<void> {
+      const db = await getDb();
+      const now = new Date().toISOString();
+      await db.runAsync(`UPDATE cram_sessions SET status = 'archived', dirty = 1, updated_at = ? WHERE id = ?`, now, id);
+    },
+
+    async readDirtyCramSessions(): Promise<CramSession[]> {
+      const db = await getDb();
+      const rows = await db.getAllAsync<any>(`SELECT * FROM cram_sessions WHERE dirty = 1 ORDER BY updated_at ASC`);
+      return rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        status: r.status as CramSessionStatus,
+        filterMode: (r.filter_mode || 'all') as CramFilterMode,
+        shuffle: Boolean(r.shuffle),
+        nodeIds: JSON.parse(r.node_ids_json || '[]'),
+        totalCards: Number(r.total_cards || 0),
+        round: Number(r.round || 1),
+        roundQueue: JSON.parse(r.round_queue_json || '[]'),
+        retryQueue: JSON.parse(r.retry_queue_json || '[]'),
+        masteredIds: JSON.parse(r.mastered_ids_json || '[]'),
+        missCounts: JSON.parse(r.miss_counts_json || '{}'),
+        firstPassCount: Number(r.first_pass_count || 0),
+        durationMs: Number(r.duration_ms || 0),
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+        completedAt: r.completed_at || '',
+      }));
+    },
+
+    async markCramSessionSynced(id: string): Promise<void> {
+      const db = await getDb();
+      await db.runAsync(`UPDATE cram_sessions SET dirty = 0 WHERE id = ?`, id);
+    },
+
+    async getCramCardHistoryMap(): Promise<Record<string, CramCardHistory>> {
+      const db = await getDb();
+      const rows = await db.getAllAsync<any>(`SELECT * FROM cram_card_history`);
+      const out: Record<string, CramCardHistory> = {};
+      for (const r of rows) {
+        out[r.card_id] = {
+          cardId: r.card_id,
+          totalSessions: Number(r.total_sessions || 0),
+          totalMissCount: Number(r.total_miss_count || 0),
+          lastMissedAt: r.last_missed_at || '',
+          lastPassedAt: r.last_passed_at || '',
+          updatedAt: r.updated_at,
+        };
+      }
+      return out;
+    },
+
+    async saveCramCardHistory(item: CramCardHistory, dirty = true): Promise<void> {
+      const db = await getDb();
+      await db.runAsync(
+        `INSERT INTO cram_card_history (card_id, total_sessions, total_miss_count, last_missed_at, last_passed_at, dirty, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(card_id) DO UPDATE SET
+           total_sessions=MAX(cram_card_history.total_sessions, excluded.total_sessions),
+           total_miss_count=MAX(cram_card_history.total_miss_count, excluded.total_miss_count),
+           last_missed_at=MAX(cram_card_history.last_missed_at, excluded.last_missed_at),
+           last_passed_at=MAX(cram_card_history.last_passed_at, excluded.last_passed_at),
+           dirty=MAX(cram_card_history.dirty, excluded.dirty),
+           updated_at=MAX(cram_card_history.updated_at, excluded.updated_at)`,
+        item.cardId, item.totalSessions, item.totalMissCount,
+        item.lastMissedAt || '', item.lastPassedAt || '', dirty ? 1 : 0, item.updatedAt,
+      );
+    },
+
+    async readDirtyCramHistory(): Promise<CramCardHistory[]> {
+      const db = await getDb();
+      const rows = await db.getAllAsync<any>(`SELECT * FROM cram_card_history WHERE dirty = 1`);
+      return rows.map((r) => ({
+        cardId: r.card_id,
+        totalSessions: Number(r.total_sessions || 0),
+        totalMissCount: Number(r.total_miss_count || 0),
+        lastMissedAt: r.last_missed_at || '',
+        lastPassedAt: r.last_passed_at || '',
+        updatedAt: r.updated_at,
+      }));
+    },
+
+    async markCramHistorySynced(cardIds: string[]): Promise<void> {
+      if (cardIds.length === 0) return;
+      const db = await getDb();
+      await db.withExclusiveTransactionAsync(async (tx) => {
+        for (const id of cardIds) {
+          await tx.runAsync(`UPDATE cram_card_history SET dirty = 0 WHERE card_id = ?`, id);
+        }
+      });
+    },
+
+    async mergeRemoteCramState(sessions: CramSession[], history: CramCardHistory[]): Promise<void> {
+      const db = await getDb();
+      await db.withExclusiveTransactionAsync(async (tx) => {
+        for (const s of sessions) {
+          await tx.runAsync(
+            `INSERT INTO cram_sessions (
+               id, title, status, filter_mode, shuffle, node_ids_json, total_cards,
+               round, round_queue_json, retry_queue_json, mastered_ids_json, miss_counts_json,
+               first_pass_count, duration_ms, dirty, created_at, updated_at, completed_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               title=excluded.title, status=excluded.status, filter_mode=excluded.filter_mode,
+               shuffle=excluded.shuffle, node_ids_json=excluded.node_ids_json, total_cards=excluded.total_cards,
+               round=excluded.round, round_queue_json=excluded.round_queue_json, retry_queue_json=excluded.retry_queue_json,
+               mastered_ids_json=excluded.mastered_ids_json, miss_counts_json=excluded.miss_counts_json,
+               first_pass_count=excluded.first_pass_count, duration_ms=excluded.duration_ms,
+               updated_at=excluded.updated_at, completed_at=excluded.completed_at
+             WHERE cram_sessions.dirty = 0 AND excluded.updated_at >= cram_sessions.updated_at`,
+            s.id, s.title, s.status, s.filterMode, s.shuffle ? 1 : 0,
+            JSON.stringify(s.nodeIds), s.totalCards, s.round,
+            JSON.stringify(s.roundQueue), JSON.stringify(s.retryQueue),
+            JSON.stringify(s.masteredIds), JSON.stringify(s.missCounts),
+            s.firstPassCount, s.durationMs, s.createdAt, s.updatedAt, s.completedAt || '',
+          );
+        }
+        for (const h of history) {
+          await tx.runAsync(
+            `INSERT INTO cram_card_history (card_id, total_sessions, total_miss_count, last_missed_at, last_passed_at, dirty, updated_at)
+             VALUES (?, ?, ?, ?, ?, 0, ?)
+             ON CONFLICT(card_id) DO UPDATE SET
+               total_sessions=MAX(cram_card_history.total_sessions, excluded.total_sessions),
+               total_miss_count=MAX(cram_card_history.total_miss_count, excluded.total_miss_count),
+               last_missed_at=MAX(cram_card_history.last_missed_at, excluded.last_missed_at),
+               last_passed_at=MAX(cram_card_history.last_passed_at, excluded.last_passed_at),
+               updated_at=MAX(cram_card_history.updated_at, excluded.updated_at)`,
+            h.cardId, h.totalSessions, h.totalMissCount,
+            h.lastMissedAt || '', h.lastPassedAt || '', h.updatedAt,
+          );
+        }
+      });
+    },
+
+    async applyCramFeedSrsLocal(cardIds: string[], dueOn: string): Promise<void> {
+      if (cardIds.length === 0) return;
+      const db = await getDb();
+      const now = new Date().toISOString();
+      await db.withExclusiveTransactionAsync(async (tx) => {
+        for (const cid of cardIds) {
+          const row = await tx.getFirstAsync<{ box: number; state_version: number }>(
+            `SELECT box, state_version FROM learning_card_states WHERE card_id = ?`,
+            cid,
+          );
+          if (!row) {
+            await tx.runAsync(
+              `INSERT INTO learning_card_states (card_id, box, due_on, last_reviewed_on, first_learned_on, last_rating, state_version, sync_seq, updated_at)
+               VALUES (?, 1, ?, '', '', 'fuzzy', 1, 0, ?)`,
+              cid, dueOn, now,
+            );
+          } else {
+            const nextBox = row.box === 0 || row.box > 1 ? 1 : row.box;
+            await tx.runAsync(
+              `UPDATE learning_card_states SET box = ?, due_on = ?, state_version = ?, updated_at = ? WHERE card_id = ?`,
+              nextBox, dueOn, row.state_version + 1, now, cid,
+            );
+          }
+        }
+      });
+    },
+
     /** Wipe all local learning tables so logout/account-switch cleanly resets to guest mode with zero data leakage. */
     async clearAllUserData(): Promise<void> {
       const db = await getDb();
@@ -465,6 +712,8 @@ export function createLearningStore(getDb: () => Promise<SQLite.SQLiteDatabase>)
         await tx.runAsync(`DELETE FROM learning_meta`);
         await tx.runAsync(`DELETE FROM learning_personal_cards_local`);
         await tx.runAsync(`DELETE FROM learning_feedback_outbox`);
+        await tx.runAsync(`DELETE FROM cram_sessions`);
+        await tx.runAsync(`DELETE FROM cram_card_history`);
         await tx.runAsync(`DELETE FROM learning_cards`);
         await tx.runAsync(`DELETE FROM learning_nodes`);
         await tx.runAsync(`DELETE FROM learning_textbooks`);

@@ -75,6 +75,7 @@ func (s *Server) learningRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/admin/content/seed-demo", s.wrap(s.adminSeedDemo))
 	s.phase2Routes(mux)
 	s.phase3Routes(mux)
+	s.cramRoutes(mux)
 }
 
 func (s *Server) learningPrincipal(r *http.Request) (principal, error) {

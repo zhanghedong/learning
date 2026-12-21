@@ -33,6 +33,7 @@ import Animated, {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import {
+  fetchCramState,
   fetchLearningCatalog,
   fetchLearningContent,
   fetchLearningState,
@@ -43,6 +44,8 @@ import {
   saveLearningSettings,
   submitCardFeedback,
   submitLearningReviews,
+  upsertCramHistory,
+  upsertCramSession,
   upsertPersonalCard,
   type PersonalCardItem,
   type RemoteNode,
@@ -62,8 +65,10 @@ import { BottomSheetDrawer } from '../components/BottomSheetDrawer';
 import { FlatIcon } from '../components/FlatIcon';
 import { FloatingNav, type FloatingNavItem } from '../components/FloatingNav';
 import { AiTutorTab } from '../components/AiTutorTab';
+import { CramModal } from '../components/CramModal';
 import { TactilePressable } from '../components/TactilePressable';
 import { TextbookDrawer } from '../components/TextbookDrawer';
+import type { CramCardHistory, CramSession } from '../domain/cram';
 import {
   buildDailyQueue,
   previewRatingSubtitles,
@@ -393,16 +398,26 @@ export default function TodayScreen() {
   const [practiceLabel, setPracticeLabel] = useState('');
   const [sessionDone, setSessionDone] = useState(false);
   const [extraNewQuota, setExtraNewQuota] = useState(0);
+  const [cramSessions, setCramSessions] = useState<CramSession[]>([]);
+  const [cramHistory, setCramHistory] = useState<Record<string, CramCardHistory>>({});
+  const [cramModalOpen, setCramModalOpen] = useState(false);
+  const [cramInitialSessionId, setCramInitialSessionId] = useState<string | null>(null);
 
   const reloadLocal = useCallback(async () => {
-    const data = await learningStore.loadAllLocal();
-    const localPC = await learningStore.loadPersonalCardsLocal();
+    const [data, localPC, localCramSessions, localCramHist] = await Promise.all([
+      learningStore.loadAllLocal(),
+      learningStore.loadPersonalCardsLocal(),
+      learningStore.listCramSessions(),
+      learningStore.getCramCardHistoryMap(),
+    ]);
     setSubjects(data.subjects);
     setTextbooks(data.textbooks);
     setNodes(data.nodes);
     setCards(data.cards);
     setStates(data.states);
     setSettings(data.settings);
+    setCramSessions(localCramSessions);
+    setCramHistory(localCramHist);
     setPersonalCards(localPC);
     setPendingOutbox(data.pendingOutboxCount);
     setSyncSeq(data.syncSeq);
@@ -482,12 +497,25 @@ export default function TodayScreen() {
         await learningStore.deleteFeedbackOutbox(fb.id);
       }
 
-      const [pcRes, rwRes] = await Promise.all([
+      const dirtyCram = await learningStore.readDirtyCramSessions();
+      for (const cs of dirtyCram) {
+        await upsertCramSession(base, token, cs).catch(() => null);
+        await learningStore.markCramSessionSynced(cs.id);
+      }
+      const dirtyCramHist = await learningStore.readDirtyCramHistory();
+      if (dirtyCramHist.length > 0) {
+        await upsertCramHistory(base, token, dirtyCramHist).catch(() => null);
+        await learningStore.markCramHistorySynced(dirtyCramHist.map((h) => h.cardId));
+      }
+
+      const [pcRes, rwRes, cramRes] = await Promise.all([
         fetchPersonalCards(base, token).catch(() => null),
         fetchRewardsSummary(base, token).catch(() => null),
+        fetchCramState(base, token).catch(() => null),
       ]);
       if (pcRes) await learningStore.mergeRemotePersonalCards(pcRes.cards);
       if (rwRes) setRewardsData(rwRes);
+      if (cramRes) await learningStore.mergeRemoteCramState(cramRes.sessions, cramRes.cardHistory);
       await reloadLocal();
       setSyncBadge('synced');
       if (downloaded > 0) {
@@ -524,6 +552,9 @@ export default function TodayScreen() {
       setTodayDurationMs(0);
       setWeeklyDurations([]);
       setPersonalCards([]);
+      setCramSessions([]);
+      setCramHistory({});
+      setCramModalOpen(false);
       setExtraNewQuota(0);
       setStudying(false);
       setSessionDone(false);
@@ -2408,6 +2439,54 @@ export default function TodayScreen() {
                     </TactilePressable>
                   );
                 })()}
+
+                {/* Exam Cram Entry Card */}
+                {(() => {
+                  const latestActiveCram = cramSessions.find((s) => s.status === 'active') ?? null;
+                  const activeLeft = latestActiveCram
+                    ? latestActiveCram.roundQueue.length + latestActiveCram.retryQueue.length
+                    : 0;
+                  return (
+                    <TactilePressable
+                      haptic="light"
+                      onPress={() => {
+                        setCramInitialSessionId(latestActiveCram ? latestActiveCram.id : null);
+                        setCramModalOpen(true);
+                      }}
+                      style={[
+                        styles.cardBox,
+                        isPhone && { padding: 18 },
+                        {
+                          backgroundColor: theme.bgSurface,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12,
+                        },
+                      ]}
+                    >
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <FlatIcon name="refresh" size={15} color={theme.subjectChinese} />
+                          <Text style={{ fontSize: 15.5, fontWeight: '700', color: theme.textPrimary }}>
+                            {latestActiveCram ? `继续速刷：${latestActiveCram.title}` : '考前单元速刷'}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 13, color: theme.textSecondary }}>
+                          {latestActiveCram
+                            ? `第 ${latestActiveCram.round} 轮 · 已过 ${latestActiveCram.masteredIds.length}/${latestActiveCram.totalCards} · 剩 ${activeLeft} 张`
+                            : '按单元快速过一遍，会的一遍过，不会的反复练'}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: theme.subjectChinese }}>
+                          {latestActiveCram ? '继续' : '去选择'}
+                        </Text>
+                        <FlatIcon name="chevronRight" size={15} color={theme.subjectChinese} />
+                      </View>
+                    </TactilePressable>
+                  );
+                })()}
               </View>
             </View>
             );
@@ -3355,6 +3434,27 @@ export default function TodayScreen() {
         bookProgressMap={bookProgressMap}
         onToggleBook={(bookId) => void toggleTextbookEnabled(bookId)}
         onClose={handleCloseAddBookDrawer}
+      />
+
+      {/* Exam Unit Cram Modal */}
+      <CramModal
+        visible={cramModalOpen}
+        onClose={() => {
+          setCramModalOpen(false);
+          setCramInitialSessionId(null);
+        }}
+        theme={theme}
+        textbooks={activeBooks}
+        nodes={nodes}
+        cards={cards}
+        states={states}
+        timezone={settings.timezone}
+        sessions={cramSessions}
+        cardHistory={cramHistory}
+        authBase={auth.base}
+        authToken={auth.session?.token}
+        initialSessionId={cramInitialSessionId}
+        onDataChanged={reloadLocal}
       />
 
       {/* Textbook Directory Drawer (Right Drawer on Pad Landscape, Bottom Sheet on Portrait/Phone) */}
