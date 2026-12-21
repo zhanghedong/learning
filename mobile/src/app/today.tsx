@@ -2566,6 +2566,101 @@ export default function TodayScreen() {
                   )}
                 </View>
 
+                {/* Exam Cram Card — directly below Today Review */}
+                {(() => {
+                  const latestActiveCram = cramSessions.find((s) => s.status === 'active') ?? null;
+                  const activeLeft = latestActiveCram
+                    ? latestActiveCram.roundQueue.length + latestActiveCram.retryQueue.length
+                    : 0;
+                  return (
+                    <View
+                      style={[
+                        styles.cardBox,
+                        isPhone && { padding: 20 },
+                        {
+                          backgroundColor: theme.bgSurface,
+                          gap: 14,
+                        },
+                      ]}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                        <View style={{ flex: 1, gap: 4 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <FlatIcon name="refresh" size={15} color={theme.subjectChinese} />
+                            <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }} numberOfLines={1}>
+                              {latestActiveCram ? `考前速刷 · ${latestActiveCram.title}` : '考前单元速刷'}
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 13, color: theme.textSecondary }}>
+                            {latestActiveCram
+                              ? `第 ${latestActiveCram.round} 轮 · 已过 ${latestActiveCram.masteredIds.length}/${latestActiveCram.totalCards} · 剩 ${activeLeft} 张`
+                              : '按单元快速过一遍，会的一遍过，不会的反复练'}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {latestActiveCram ? (
+                        <View style={{ flexDirection: 'row', gap: 10 }}>
+                          <TactilePressable
+                            haptic="light"
+                            onPress={() => setCramModalOpen(true)}
+                            style={[
+                              styles.heroActionBtn,
+                              {
+                                flex: 0.9,
+                                minWidth: 0,
+                                paddingHorizontal: 14,
+                                backgroundColor: theme.bgSubtle,
+                                borderWidth: 0,
+                              },
+                            ]}
+                          >
+                            <Text style={[styles.heroActionText, isPhone && { fontSize: 15 }, { color: theme.textSecondary, fontWeight: '600' }]}>
+                              选单元
+                            </Text>
+                          </TactilePressable>
+                          <TactilePressable
+                            haptic="light"
+                            onPress={() => startCramStudy(latestActiveCram)}
+                            style={[
+                              styles.heroActionBtn,
+                              {
+                                flex: 1.5,
+                                minWidth: 0,
+                                paddingHorizontal: 14,
+                                backgroundColor: theme.subjectChinese,
+                                borderWidth: 0,
+                              },
+                            ]}
+                          >
+                            <FlatIcon name="play" size={15} color="#FFFFFF" />
+                            <Text style={[styles.heroActionText, isPhone && { fontSize: 15.5 }, { color: '#FFFFFF' }]}>
+                              开始
+                            </Text>
+                          </TactilePressable>
+                        </View>
+                      ) : (
+                        <TactilePressable
+                          haptic="light"
+                          onPress={() => setCramModalOpen(true)}
+                          style={[
+                            styles.heroActionBtn,
+                            {
+                              width: '100%',
+                              backgroundColor: theme.subjectChinese,
+                              borderWidth: 0,
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.heroActionText, isPhone && { fontSize: 15.5 }, { color: '#FFFFFF' }]}>
+                            选单元
+                          </Text>
+                        </TactilePressable>
+                      )}
+                    </View>
+                  );
+                })()}
+
                 <View style={[styles.cardBox, isPhone && { padding: 22 }, { flex: 1, backgroundColor: theme.bgSurface, justifyContent: 'space-between' }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }}>本周坚持</Text>
@@ -2728,67 +2823,6 @@ export default function TodayScreen() {
                         </View>
                       )}
                     </TactilePressable>
-                  );
-                })()}
-
-                {/* Exam Cram Entry Card — separate direct study vs unit picker */}
-                {(() => {
-                  const latestActiveCram = cramSessions.find((s) => s.status === 'active') ?? null;
-                  const activeLeft = latestActiveCram
-                    ? latestActiveCram.roundQueue.length + latestActiveCram.retryQueue.length
-                    : 0;
-                  return (
-                    <View
-                      style={[
-                        styles.cardBox,
-                        isPhone && { padding: 18 },
-                        {
-                          backgroundColor: theme.bgSurface,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 12,
-                        },
-                      ]}
-                    >
-                      <TactilePressable
-                        haptic="light"
-                        onPress={() => {
-                          if (latestActiveCram) {
-                            startCramStudy(latestActiveCram);
-                          } else {
-                            setCramModalOpen(true);
-                          }
-                        }}
-                        style={{ flex: 1, gap: 4 }}
-                      >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <FlatIcon name="refresh" size={15} color={theme.subjectChinese} />
-                          <Text style={{ fontSize: 15.5, fontWeight: '700', color: theme.textPrimary }} numberOfLines={1}>
-                            {latestActiveCram ? `继续速刷：${latestActiveCram.title}` : '考前单元速刷'}
-                          </Text>
-                        </View>
-                        <Text style={{ fontSize: 13, color: theme.textSecondary }}>
-                          {latestActiveCram
-                            ? `第 ${latestActiveCram.round} 轮 · 已过 ${latestActiveCram.masteredIds.length}/${latestActiveCram.totalCards} · 剩 ${activeLeft} 张`
-                            : '按单元快速过一遍，会的一遍过，不会的反复练'}
-                        </Text>
-                      </TactilePressable>
-                      <TactilePressable
-                        haptic="light"
-                        onPress={() => setCramModalOpen(true)}
-                        style={{
-                          paddingHorizontal: 12,
-                          paddingVertical: 7,
-                          borderRadius: 999,
-                          backgroundColor: theme.bgSubtle,
-                        }}
-                      >
-                        <Text style={{ fontSize: 13, fontWeight: '600', color: theme.subjectChinese }}>
-                          {latestActiveCram ? '选单元' : '去选择'}
-                        </Text>
-                      </TactilePressable>
-                    </View>
                   );
                 })()}
               </View>
