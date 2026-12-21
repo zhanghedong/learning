@@ -40,14 +40,17 @@ import type { LocalTextbookRow } from '../storage/learningDb';
 import { radii, spacing, type ThemeColors } from '../theme/tokens';
 import { triggerHaptic } from '../utils/haptics';
 import { speakSafe } from '../utils/tts';
+import { BottomSheetDrawer } from './BottomSheetDrawer';
 import { FlatIcon } from './FlatIcon';
 import { TactilePressable } from './TactilePressable';
 
 interface CramModalProps {
   visible: boolean;
+  isLandscapePad: boolean;
   onClose: () => void;
   theme: ThemeColors;
   textbooks: LocalTextbookRow[];
+  enabledBookIds?: Set<string>;
   nodes: RemoteNode[];
   cards: LocalCard[];
   states: Record<string, CardState>;
@@ -61,6 +64,7 @@ interface CramModalProps {
 }
 
 type CramView = 'hub' | 'study' | 'round_done' | 'summary';
+type HubTab = 'new' | 'records';
 
 function tomorrowInTimezone(tz: string): string {
   const today = todayInTimezone(tz);
@@ -73,11 +77,23 @@ function makeCramId(): string {
   return `cram_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function shortBookLabel(title: string): string {
+  const trimmed = title.trim();
+  const dot = trimmed.indexOf('·');
+  if (dot > 0 && dot < trimmed.length - 1) {
+    const right = trimmed.slice(dot + 1).trim();
+    if (right.length >= 3) return right.length > 14 ? `${right.slice(0, 14)}…` : right;
+  }
+  return trimmed.length > 14 ? `${trimmed.slice(0, 14)}…` : trimmed;
+}
+
 export function CramModal({
   visible,
+  isLandscapePad,
   onClose,
   theme,
   textbooks,
+  enabledBookIds,
   nodes,
   cards,
   states,
@@ -93,13 +109,15 @@ export function CramModal({
   const isWide = width >= 760;
 
   const [view, setView] = useState<CramView>('hub');
+  const [hubTab, setHubTab] = useState<HubTab>('new');
   const [activeSession, setActiveSession] = useState<CramSession | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [fedToSrs, setFedToSrs] = useState(false);
   const [feedingSrs, setFeedingSrs] = useState(false);
 
-  // Setup state in Hub
-  const [expandedBookId, setExpandedBookId] = useState<string>('');
+  // Setup state in BottomSheetDrawer
+  const [selectedBookId, setSelectedBookId] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [filterMode, setFilterMode] = useState<CramFilterMode>('all');
   const [shuffle, setShuffle] = useState(false);
@@ -142,7 +160,23 @@ export function CramModal({
     return m;
   }, [cards]);
 
-  // Open directly into an active session if initialSessionId is passed
+  // Sort books so enabled books with nodes appear first
+  const availableBooks = useMemo(() => {
+    const withNodes = textbooks.filter((b) => (nodesByBook.get(b.id)?.length ?? 0) > 0);
+    if (!enabledBookIds || enabledBookIds.size === 0) return withNodes;
+    return [...withNodes].sort((a, b) => {
+      const ae = enabledBookIds.has(a.id) ? 0 : 1;
+      const be = enabledBookIds.has(b.id) ? 0 : 1;
+      return ae - be;
+    });
+  }, [textbooks, nodesByBook, enabledBookIds]);
+
+  const bookMap = useMemo(() => {
+    const m = new Map<string, LocalTextbookRow>();
+    for (const b of textbooks) m.set(b.id, b);
+    return m;
+  }, [textbooks]);
+
   useEffect(() => {
     if (!visible) return;
     setFedToSrs(false);
@@ -159,10 +193,11 @@ export function CramModal({
     }
     setView('hub');
     setActiveSession(null);
-    if (!expandedBookId && textbooks.length > 0) {
-      setExpandedBookId(textbooks[0].id);
+    setSearchQuery('');
+    if ((!selectedBookId || !availableBooks.some((b) => b.id === selectedBookId)) && availableBooks.length > 0) {
+      setSelectedBookId(availableBooks[0].id);
     }
-  }, [visible, initialSessionId]);
+  }, [visible, initialSessionId, availableBooks]);
 
   const activeSessions = useMemo(
     () => sessions.filter((s) => s.status === 'active'),
@@ -173,7 +208,28 @@ export function CramModal({
     [sessions],
   );
 
-  // Preview cards matching current node selection + filterMode
+  // Search results across all books when query is non-empty
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const searchedNodes = useMemo(() => {
+    if (!trimmedQuery) return [];
+    const results: Array<{ node: RemoteNode; bookTitle: string }> = [];
+    for (const book of availableBooks) {
+      const bMatch = book.title.toLowerCase().includes(trimmedQuery) || book.gradeLabel.toLowerCase().includes(trimmedQuery);
+      const bNodes = nodesByBook.get(book.id) ?? [];
+      for (const n of bNodes) {
+        if (bMatch || n.title.toLowerCase().includes(trimmedQuery)) {
+          results.push({ node: n, bookTitle: shortBookLabel(book.title) });
+        }
+      }
+    }
+    return results.slice(0, 40);
+  }, [trimmedQuery, availableBooks, nodesByBook]);
+
+  const currentBookNodes = useMemo(
+    () => (selectedBookId ? nodesByBook.get(selectedBookId) ?? [] : []),
+    [selectedBookId, nodesByBook],
+  );
+
   const selectedRawCards = useMemo(() => {
     if (selectedNodeIds.length === 0) return [];
     const set = new Set(selectedNodeIds);
@@ -206,14 +262,14 @@ export function CramModal({
     );
   };
 
-  const toggleWholeBook = (bookId: string) => {
-    const bookNodes = (nodesByBook.get(bookId) ?? []).map((n) => n.id);
-    if (bookNodes.length === 0) return;
-    const allSelected = bookNodes.every((id) => selectedNodeIds.includes(id));
+  const toggleCurrentBookAll = () => {
+    if (currentBookNodes.length === 0) return;
+    const ids = currentBookNodes.map((n) => n.id);
+    const allSelected = ids.every((id) => selectedNodeIds.includes(id));
     if (allSelected) {
-      setSelectedNodeIds((prev) => prev.filter((id) => !bookNodes.includes(id)));
+      setSelectedNodeIds((prev) => prev.filter((id) => !ids.includes(id)));
     } else {
-      setSelectedNodeIds((prev) => Array.from(new Set([...prev, ...bookNodes])));
+      setSelectedNodeIds((prev) => Array.from(new Set([...prev, ...ids])));
     }
   };
 
@@ -348,652 +404,861 @@ export function CramModal({
     : null;
 
   const summary = activeSession ? summarizeCramSession(activeSession) : null;
+  const totalRecordsCount = activeSessions.length + completedSessions.length;
+  const currentBookAllSelected =
+    currentBookNodes.length > 0 && currentBookNodes.every((n) => selectedNodeIds.includes(n.id));
+
+  // Drawer sub-header: segment tabs + search bar (when on 'new' tab)
+  const hubHeaderExtra = (
+    <View style={{ gap: 10, paddingBottom: 10 }}>
+      <View style={[styles.segRow, { backgroundColor: theme.bgSubtle }]}>
+        <TactilePressable
+          haptic="light"
+          onPress={() => setHubTab('new')}
+          style={[
+            styles.segBtn,
+            hubTab === 'new' && { backgroundColor: theme.bgSurface },
+          ]}
+        >
+          <Text style={{ fontSize: 13.5, fontWeight: hubTab === 'new' ? '700' : '500', color: hubTab === 'new' ? theme.textPrimary : theme.textSecondary }}>
+            选择单元
+          </Text>
+        </TactilePressable>
+        <TactilePressable
+          haptic="light"
+          onPress={() => setHubTab('records')}
+          style={[
+            styles.segBtn,
+            hubTab === 'records' && { backgroundColor: theme.bgSurface },
+          ]}
+        >
+          <Text style={{ fontSize: 13.5, fontWeight: hubTab === 'records' ? '700' : '500', color: hubTab === 'records' ? theme.textPrimary : theme.textSecondary }}>
+            进行中与历史{totalRecordsCount > 0 ? ` (${totalRecordsCount})` : ''}
+          </Text>
+        </TactilePressable>
+      </View>
+
+      {hubTab === 'new' && (
+        <View style={[styles.searchBox, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}>
+          <FlatIcon name="search" size={16} color={theme.textMuted} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="搜索教材或单元（如 Unit 1、古诗、三峡）"
+            placeholderTextColor={theme.textMuted}
+            returnKeyType="search"
+            style={{ flex: 1, fontSize: 14, color: theme.textPrimary, paddingVertical: 8 }}
+          />
+          {searchQuery.length > 0 && (
+            <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+              <FlatIcon name="close" size={15} color={theme.textMuted} />
+            </Pressable>
+          )}
+        </View>
+      )}
+    </View>
+  );
+
+  // Sticky footer in BottomSheetDrawer when on 'new' tab
+  const hubFooter = hubTab === 'new' ? (
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text style={{ fontSize: 13, color: theme.textSecondary }}>
+          已选 <Text style={{ fontWeight: '700', color: theme.textPrimary }}>{selectedNodeIds.length}</Text> 节 · 共{' '}
+          <Text style={{ fontWeight: '700', color: theme.subjectChinese }}>{filteredSelectedCards.length}</Text> 张
+        </Text>
+        {selectedNodeIds.length > 0 && (
+          <Pressable onPress={() => setSelectedNodeIds([])} hitSlop={8}>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textMuted }}>清空已选</Text>
+          </Pressable>
+        )}
+      </View>
+      <TactilePressable
+        haptic="medium"
+        disabled={filteredSelectedCards.length === 0}
+        onPress={() =>
+          void startNewSession(
+            selectedNodeIds,
+            filteredSelectedCards,
+            filterMode,
+            shuffle,
+            customTitle,
+          )
+        }
+        style={[
+          styles.startBtn,
+          {
+            backgroundColor: filteredSelectedCards.length > 0 ? theme.subjectChinese : theme.bgSubtle,
+          },
+        ]}
+      >
+        <FlatIcon
+          name="play"
+          size={16}
+          color={filteredSelectedCards.length > 0 ? '#FFFFFF' : theme.textMuted}
+        />
+        <Text
+          style={{
+            fontSize: 16,
+            fontWeight: '700',
+            color: filteredSelectedCards.length > 0 ? '#FFFFFF' : theme.textMuted,
+          }}
+        >
+          开始速刷（{filteredSelectedCards.length} 张）
+        </Text>
+      </TactilePressable>
+    </View>
+  ) : undefined;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: theme.bgPaper }} edges={['top', 'bottom']}>
-        {view === 'hub' && (
-          <View style={{ flex: 1 }}>
-            <View style={[styles.header, { borderBottomColor: theme.border }]}>
-              <TactilePressable haptic="light" onPress={onClose} style={styles.iconBtn}>
-                <FlatIcon name="close" size={20} color={theme.textPrimary} />
-              </TactilePressable>
-              <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>考前单元速刷</Text>
-              <View style={{ width: 38 }} />
-            </View>
-
-            <ScrollView
-              contentContainerStyle={[
-                styles.scrollBody,
-                isWide && { maxWidth: 720, width: '100%', alignSelf: 'center' },
-              ]}
-            >
-              {/* Active sessions */}
-              {activeSessions.length > 0 && (
-                <View style={styles.section}>
-                  <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>进行中的速刷</Text>
-                  {activeSessions.map((s) => {
-                    const left = s.roundQueue.length + s.retryQueue.length;
-                    return (
-                      <View key={s.id} style={[styles.card, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-                        <View style={{ flex: 1, gap: 4 }}>
-                          <Text style={[styles.itemTitle, { color: theme.textPrimary }]} numberOfLines={1}>
-                            {s.title}
-                          </Text>
-                          <Text style={[styles.itemSub, { color: theme.textSecondary }]}>
-                            第 {s.round} 轮 · 已过 {s.masteredIds.length}/{s.totalCards} · 剩 {left} 张
-                          </Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <TactilePressable
-                            haptic="light"
-                            onPress={() => handleResumeSession(s)}
-                            style={[styles.primaryChip, { backgroundColor: theme.subjectChinese }]}
-                          >
-                            <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '600' }}>继续</Text>
-                          </TactilePressable>
-                          <TactilePressable
-                            haptic="light"
-                            onPress={() => handleArchiveSession(s.id)}
-                            style={[styles.ghostIconBtn, { backgroundColor: theme.bgSubtle }]}
-                          >
-                            <FlatIcon name="trash" size={15} color={theme.textMuted} />
-                          </TactilePressable>
-                        </View>
-                      </View>
-                    );
-                  })}
+    <>
+      {/* 1. Unified BottomSheetDrawer for Hub / Unit Selection */}
+      <BottomSheetDrawer
+        visible={visible && view === 'hub'}
+        isLandscapePad={isLandscapePad}
+        theme={theme}
+        title="考前单元速刷"
+        subtitle="会的一遍过，不会的反复练，不影响日常排期"
+        heightRatio={0.84}
+        headerExtra={hubHeaderExtra}
+        footer={hubFooter}
+        onClose={onClose}
+      >
+        {hubTab === 'new' ? (
+          <View style={{ gap: 16, paddingBottom: 12 }}>
+            {/* Quick resume banner if there's an active cram session */}
+            {activeSessions.length > 0 && !trimmedQuery && (
+              <TactilePressable
+                haptic="light"
+                onPress={() => handleResumeSession(activeSessions[0])}
+                style={[
+                  styles.resumeBanner,
+                  { backgroundColor: theme.bgSubtle, borderColor: theme.border },
+                ]}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '700', color: theme.textPrimary }} numberOfLines={1}>
+                    继续上次：{activeSessions[0].title}
+                  </Text>
+                  <Text style={{ fontSize: 12.5, color: theme.textSecondary }}>
+                    第 {activeSessions[0].round} 轮 · 剩 {activeSessions[0].roundQueue.length + activeSessions[0].retryQueue.length} 张
+                  </Text>
                 </View>
-              )}
+                <Text style={{ fontSize: 13, fontWeight: '700', color: theme.subjectChinese }}>继续 →</Text>
+              </TactilePressable>
+            )}
 
-              {/* Create new cram session */}
-              <View style={styles.section}>
-                <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>按单元新建速刷</Text>
-                <View style={[styles.setupCard, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-                  {textbooks.length === 0 ? (
-                    <Text style={{ color: theme.textSecondary, fontSize: 14, paddingVertical: 12 }}>
-                      暂无已下载教材，请先在教材库同步教材。
-                    </Text>
-                  ) : (
-                    textbooks.map((book) => {
-                      const bNodes = nodesByBook.get(book.id) ?? [];
-                      if (bNodes.length === 0) return null;
-                      const expanded = expandedBookId === book.id;
-                      const selectedInBook = bNodes.filter((n) => selectedNodeIds.includes(n.id)).length;
-                      const allInBook = selectedInBook === bNodes.length;
+            {availableBooks.length === 0 ? (
+              <Text style={{ color: theme.textSecondary, fontSize: 14, textAlign: 'center', paddingVertical: 24 }}>
+                暂无已下载教材，请先在教材库同步教材。
+              </Text>
+            ) : trimmedQuery ? (
+              /* Search results mode */
+              <View style={{ gap: 8 }}>
+                <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
+                  搜索结果（{searchedNodes.length}）
+                </Text>
+                {searchedNodes.length === 0 ? (
+                  <Text style={{ color: theme.textMuted, fontSize: 14, paddingVertical: 16, textAlign: 'center' }}>
+                    没有找到包含“{searchQuery.trim()}”的教材或单元
+                  </Text>
+                ) : (
+                  <View style={{ gap: 8 }}>
+                    {searchedNodes.map(({ node, bookTitle }) => {
+                      const checked = selectedNodeIds.includes(node.id);
+                      const cnt = cardCountByNode.get(node.id) ?? 0;
                       return (
-                        <View key={book.id} style={[styles.bookGroup, { borderBottomColor: theme.border }]}>
-                          <Pressable
-                            onPress={() => setExpandedBookId(expanded ? '' : book.id)}
-                            style={styles.bookHeader}
-                          >
-                            <View style={{ flex: 1 }}>
-                              <Text style={[styles.bookTitle, { color: theme.textPrimary }]} numberOfLines={1}>
-                                {book.title}
-                              </Text>
-                              <Text style={{ fontSize: 12.5, color: theme.textMuted, marginTop: 2 }}>
-                                {selectedInBook > 0 ? `已选 ${selectedInBook}/${bNodes.length} 节` : `共 ${bNodes.length} 节`}
-                              </Text>
-                            </View>
-                            <TactilePressable
-                              haptic="light"
-                              onPress={() => toggleWholeBook(book.id)}
-                              style={[
-                                styles.miniToggleBtn,
-                                { backgroundColor: allInBook ? theme.subjectChinese : theme.bgSubtle },
-                              ]}
+                        <TactilePressable
+                          key={node.id}
+                          haptic="light"
+                          onPress={() => toggleNode(node.id)}
+                          style={[
+                            styles.nodeRow,
+                            {
+                              backgroundColor: checked ? theme.subjectChinese : theme.bgSubtle,
+                              borderColor: checked ? theme.subjectChinese : theme.border,
+                            },
+                          ]}
+                        >
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <Text
+                              numberOfLines={1}
+                              style={{ fontSize: 14, fontWeight: '600', color: checked ? '#FFFFFF' : theme.textPrimary }}
                             >
-                              <Text style={{ fontSize: 12, fontWeight: '600', color: allInBook ? '#FFFFFF' : theme.textSecondary }}>
-                                {allInBook ? '取消全选' : '全选'}
-                              </Text>
-                            </TactilePressable>
-                          </Pressable>
-
-                          {expanded && (
-                            <View style={styles.nodeGrid}>
-                              {bNodes.map((n) => {
-                                const checked = selectedNodeIds.includes(n.id);
-                                const cnt = cardCountByNode.get(n.id) ?? 0;
-                                return (
-                                  <TactilePressable
-                                    key={n.id}
-                                    haptic="light"
-                                    onPress={() => toggleNode(n.id)}
-                                    style={[
-                                      styles.nodeChip,
-                                      {
-                                        backgroundColor: checked ? theme.subjectChinese : theme.bgSubtle,
-                                        borderColor: checked ? theme.subjectChinese : theme.border,
-                                      },
-                                    ]}
-                                  >
-                                    <Text
-                                      numberOfLines={1}
-                                      style={{
-                                        fontSize: 13,
-                                        fontWeight: checked ? '600' : '500',
-                                        color: checked ? '#FFFFFF' : theme.textPrimary,
-                                        flexShrink: 1,
-                                      }}
-                                    >
-                                      {n.title}
-                                    </Text>
-                                    <Text
-                                      style={{
-                                        fontSize: 12,
-                                        color: checked ? 'rgba(255,255,255,0.85)' : theme.textMuted,
-                                      }}
-                                    >
-                                      {cnt}
-                                    </Text>
-                                  </TactilePressable>
-                                );
-                              })}
-                            </View>
-                          )}
-                        </View>
-                      );
-                    })
-                  )}
-
-                  {/* Filter mode */}
-                  <View style={{ marginTop: 14, gap: 10 }}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary }}>筛选范围</Text>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      {(
-                        [
-                          ['all', `全部 (${previewCounts.all})`],
-                          ['weak', `薄弱卡 (${previewCounts.weak})`],
-                          ['history_miss', `历史错卡 (${previewCounts.history_miss})`],
-                        ] as Array<[CramFilterMode, string]>
-                      ).map(([mode, label]) => {
-                        const active = filterMode === mode;
-                        return (
-                          <TactilePressable
-                            key={mode}
-                            haptic="light"
-                            onPress={() => setFilterMode(mode)}
-                            style={[
-                              styles.filterPill,
-                              {
-                                backgroundColor: active ? theme.subjectChinese : theme.bgSubtle,
-                              },
-                            ]}
-                          >
-                            <Text style={{ fontSize: 12.5, fontWeight: '600', color: active ? '#FFFFFF' : theme.textPrimary }}>
-                              {label}
+                              {node.title}
                             </Text>
-                          </TactilePressable>
-                        );
-                      })}
-                    </View>
+                            <Text
+                              numberOfLines={1}
+                              style={{ fontSize: 12, color: checked ? 'rgba(255,255,255,0.82)' : theme.textMuted }}
+                            >
+                              {bookTitle}
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 12.5, fontWeight: '600', color: checked ? '#FFFFFF' : theme.textSecondary }}>
+                            {cnt} 张
+                          </Text>
+                        </TactilePressable>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            ) : (
+              /* Compact horizontal book switcher + single active book's nodes */
+              <>
+                <View style={{ gap: 8 }}>
+                  <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>切换教材</Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 8, paddingRight: 8 }}
+                  >
+                    {availableBooks.map((book) => {
+                      const active = book.id === selectedBookId;
+                      const selCnt = (nodesByBook.get(book.id) ?? []).filter((n) =>
+                        selectedNodeIds.includes(n.id),
+                      ).length;
+                      return (
+                        <TactilePressable
+                          key={book.id}
+                          haptic="light"
+                          onPress={() => setSelectedBookId(book.id)}
+                          style={[
+                            styles.bookPill,
+                            {
+                              backgroundColor: active ? theme.subjectChinese : theme.bgSubtle,
+                              borderColor: active ? theme.subjectChinese : theme.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontSize: 13,
+                              fontWeight: active ? '700' : '500',
+                              color: active ? '#FFFFFF' : theme.textPrimary,
+                            }}
+                          >
+                            {shortBookLabel(book.title)}
+                            {selCnt > 0 ? ` · ${selCnt}` : ''}
+                          </Text>
+                        </TactilePressable>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
 
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4 }}>
-                      <Text style={{ fontSize: 14, color: theme.textPrimary }}>随机打乱顺序</Text>
-                      <Switch
-                        value={shuffle}
-                        onValueChange={setShuffle}
-                        trackColor={{ false: theme.bgSubtle, true: theme.subjectChinese }}
-                      />
-                    </View>
-
-                    <TextInput
-                      value={customTitle}
-                      onChangeText={setCustomTitle}
-                      placeholder="可选名称，如：期中英语冲刺（留空自动生成）"
-                      placeholderTextColor={theme.textMuted}
-                      style={[
-                        styles.titleInput,
-                        { backgroundColor: theme.bgSubtle, color: theme.textPrimary, borderColor: theme.border },
-                      ]}
-                    />
-
+                <View style={{ gap: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={[styles.sectionTitle, { color: theme.textSecondary }]} numberOfLines={1}>
+                      {bookMap.get(selectedBookId)?.title ?? '选择单元'}
+                    </Text>
                     <TactilePressable
-                      haptic="medium"
-                      disabled={filteredSelectedCards.length === 0}
-                      onPress={() =>
-                        void startNewSession(
-                          selectedNodeIds,
-                          filteredSelectedCards,
-                          filterMode,
-                          shuffle,
-                          customTitle,
-                        )
-                      }
+                      haptic="light"
+                      onPress={toggleCurrentBookAll}
                       style={[
-                        styles.startBtn,
-                        {
-                          backgroundColor:
-                            filteredSelectedCards.length > 0 ? theme.subjectChinese : theme.bgSubtle,
-                        },
+                        styles.miniToggleBtn,
+                        { backgroundColor: currentBookAllSelected ? theme.subjectChinese : theme.bgSubtle },
                       ]}
                     >
-                      <FlatIcon
-                        name="play"
-                        size={16}
-                        color={filteredSelectedCards.length > 0 ? '#FFFFFF' : theme.textMuted}
-                      />
-                      <Text
-                        style={{
-                          fontSize: 16,
-                          fontWeight: '700',
-                          color: filteredSelectedCards.length > 0 ? '#FFFFFF' : theme.textMuted,
-                        }}
-                      >
-                        开始速刷（{filteredSelectedCards.length} 张）
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: currentBookAllSelected ? '#FFFFFF' : theme.textSecondary }}>
+                        {currentBookAllSelected ? '取消本册' : '全选本册'}
                       </Text>
                     </TactilePressable>
                   </View>
+
+                  <View style={styles.nodeGrid}>
+                    {currentBookNodes.map((n) => {
+                      const checked = selectedNodeIds.includes(n.id);
+                      const cnt = cardCountByNode.get(n.id) ?? 0;
+                      return (
+                        <TactilePressable
+                          key={n.id}
+                          haptic="light"
+                          onPress={() => toggleNode(n.id)}
+                          style={[
+                            styles.nodeChip,
+                            {
+                              backgroundColor: checked ? theme.subjectChinese : theme.bgSubtle,
+                              borderColor: checked ? theme.subjectChinese : theme.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontSize: 13,
+                              fontWeight: checked ? '600' : '500',
+                              color: checked ? '#FFFFFF' : theme.textPrimary,
+                              flexShrink: 1,
+                            }}
+                          >
+                            {n.title}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: checked ? 'rgba(255,255,255,0.85)' : theme.textMuted }}>
+                            {cnt}
+                          </Text>
+                        </TactilePressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              </>
+            )}
+
+            {/* Compact filter + options */}
+            <View style={[styles.optionsBox, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {(
+                  [
+                    ['all', `全部 (${previewCounts.all})`],
+                    ['weak', `薄弱 (${previewCounts.weak})`],
+                    ['history_miss', `历史错卡 (${previewCounts.history_miss})`],
+                  ] as Array<[CramFilterMode, string]>
+                ).map(([mode, label]) => {
+                  const active = filterMode === mode;
+                  return (
+                    <TactilePressable
+                      key={mode}
+                      haptic="light"
+                      onPress={() => setFilterMode(mode)}
+                      style={[
+                        styles.filterPill,
+                        { backgroundColor: active ? theme.subjectChinese : theme.bgSurface },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: active ? '#FFFFFF' : theme.textPrimary }}>
+                        {label}
+                      </Text>
+                    </TactilePressable>
+                  );
+                })}
+              </View>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={{ fontSize: 13.5, color: theme.textPrimary }}>随机打乱顺序</Text>
+                <Switch
+                  value={shuffle}
+                  onValueChange={setShuffle}
+                  trackColor={{ false: theme.border, true: theme.subjectChinese }}
+                />
+              </View>
+
+              <TextInput
+                value={customTitle}
+                onChangeText={setCustomTitle}
+                placeholder="可选任务名（如：期中英语冲刺，留空自动生成）"
+                placeholderTextColor={theme.textMuted}
+                style={[
+                  styles.titleInput,
+                  { backgroundColor: theme.bgSurface, color: theme.textPrimary, borderColor: theme.border },
+                ]}
+              />
+            </View>
+          </View>
+        ) : (
+          /* Active + Completed records tab */
+          <View style={{ gap: 18, paddingBottom: 16 }}>
+            {activeSessions.length === 0 && completedSessions.length === 0 ? (
+              <Text style={{ color: theme.textMuted, fontSize: 14, textAlign: 'center', paddingVertical: 32 }}>
+                还没有考前速刷记录，去“选择单元”开始第一次吧。
+              </Text>
+            ) : (
+              <>
+                {activeSessions.length > 0 && (
+                  <View style={styles.section}>
+                    <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>进行中</Text>
+                    {activeSessions.map((s) => {
+                      const left = s.roundQueue.length + s.retryQueue.length;
+                      return (
+                        <View key={s.id} style={[styles.card, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}>
+                          <View style={{ flex: 1, gap: 3 }}>
+                            <Text style={[styles.itemTitle, { color: theme.textPrimary }]} numberOfLines={1}>
+                              {s.title}
+                            </Text>
+                            <Text style={[styles.itemSub, { color: theme.textSecondary }]}>
+                              第 {s.round} 轮 · 已过 {s.masteredIds.length}/{s.totalCards} · 剩 {left} 张
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <TactilePressable
+                              haptic="light"
+                              onPress={() => handleResumeSession(s)}
+                              style={[styles.primaryChip, { backgroundColor: theme.subjectChinese }]}
+                            >
+                              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>继续</Text>
+                            </TactilePressable>
+                            <TactilePressable
+                              haptic="light"
+                              onPress={() => void handleArchiveSession(s.id)}
+                              style={[styles.ghostIconBtn, { backgroundColor: theme.bgSurface }]}
+                            >
+                              <FlatIcon name="trash" size={15} color={theme.textMuted} />
+                            </TactilePressable>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {completedSessions.length > 0 && (
+                  <View style={styles.section}>
+                    <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
+                      历史通关（期中/期末可一键再刷）
+                    </Text>
+                    {completedSessions.map((s) => {
+                      const sm = summarizeCramSession(s);
+                      const dateLabel = (s.completedAt || s.updatedAt).slice(5, 10);
+                      return (
+                        <View key={s.id} style={[styles.card, { backgroundColor: theme.bgSubtle, borderColor: theme.border }]}>
+                          <View style={{ flex: 1, gap: 3 }}>
+                            <Text style={[styles.itemTitle, { color: theme.textPrimary }]} numberOfLines={1}>
+                              {s.title}
+                            </Text>
+                            <Text style={[styles.itemSub, { color: theme.textSecondary }]}>
+                              {dateLabel} · {s.totalCards} 张 · 一遍过 {sm.firstPassRate}%
+                            </Text>
+                          </View>
+                          <TactilePressable
+                            haptic="light"
+                            onPress={() => void handleRestartFromSession(s, false)}
+                            style={[styles.secondaryChip, { borderColor: theme.subjectChinese }]}
+                          >
+                            <FlatIcon name="refresh" size={13} color={theme.subjectChinese} />
+                            <Text style={{ color: theme.subjectChinese, fontSize: 12.5, fontWeight: '600' }}>再刷一遍</Text>
+                          </TactilePressable>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+              </>
+            )}
+          </View>
+        )}
+      </BottomSheetDrawer>
+
+      {/* 2. Full-screen focused Modal ONLY during active study / round transition / summary */}
+      <Modal
+        visible={visible && view !== 'hub'}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => {
+          void onDataChanged();
+          setView('hub');
+        }}
+      >
+        <SafeAreaView style={{ flex: 1, backgroundColor: theme.bgPaper }} edges={['top', 'bottom']}>
+          {view === 'study' && activeSession && currentCard && (
+            <View style={[styles.studyWrap, isWide && { maxWidth: 680, width: '100%', alignSelf: 'center' }]}>
+              <View style={styles.studyTopBar}>
+                <TactilePressable
+                  haptic="light"
+                  onPress={() => {
+                    void onDataChanged();
+                    setView('hub');
+                  }}
+                  style={styles.iconBtn}
+                >
+                  <FlatIcon name="back" size={20} color={theme.textPrimary} />
+                </TactilePressable>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: theme.textPrimary }}>
+                      第 {activeSession.round} 轮 · 已过 {activeSession.masteredIds.length}/{activeSession.totalCards}
+                    </Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: theme.textSecondary }}>
+                      待巩固 {activeSession.retryQueue.length}
+                    </Text>
+                  </View>
+                  <View style={[styles.progressTrack, { backgroundColor: theme.bgSubtle }]}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        {
+                          backgroundColor: theme.subjectChinese,
+                          width: `${activeSession.totalCards > 0 ? Math.round((activeSession.masteredIds.length / activeSession.totalCards) * 100) : 0}%`,
+                        },
+                      ]}
+                    />
+                  </View>
                 </View>
               </View>
 
-              {/* Completed history for one-tap restart on midterms/finals */}
-              {completedSessions.length > 0 && (
-                <View style={styles.section}>
-                  <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>历史通关记录（月考 / 期中 / 期末可再刷）</Text>
-                  {completedSessions.map((s) => {
-                    const sm = summarizeCramSession(s);
-                    const dateLabel = (s.completedAt || s.updatedAt).slice(5, 10);
-                    return (
-                      <View key={s.id} style={[styles.card, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-                        <View style={{ flex: 1, gap: 4 }}>
-                          <Text style={[styles.itemTitle, { color: theme.textPrimary }]} numberOfLines={1}>
-                            {s.title}
+              <Pressable
+                onPress={() => {
+                  if (!flipped) {
+                    triggerHaptic('light');
+                    setFlipped(true);
+                  }
+                }}
+                style={[styles.flashcard, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
+              >
+                <Text style={[styles.cardMeta, { color: theme.textMuted }]}>
+                  {String(currentCard.prompt.meta ?? activeSession.title)}
+                </Text>
+
+                <ScrollView
+                  style={{ flex: 1, width: '100%' }}
+                  contentContainerStyle={styles.cardContent}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {currentCard.templateType === 'english' && (
+                    <Text style={[styles.promptText, { color: theme.textPrimary }]}>
+                      {String(currentCard.prompt.zh ?? currentCard.prompt.word ?? '')}
+                    </Text>
+                  )}
+                  {currentCard.templateType === 'word' && (
+                    <View style={{ alignItems: 'center', gap: 8 }}>
+                      <Text style={[styles.promptText, { color: theme.textPrimary }]}>
+                        {String(currentCard.prompt.pinyin ?? '')}
+                      </Text>
+                      {Boolean(currentCard.prompt.hint) && (
+                        <Text style={{ fontSize: 14, color: theme.textSecondary }}>
+                          {String(currentCard.prompt.hint)}
+                        </Text>
+                      )}
+                    </View>
+                  )}
+                  {currentCard.templateType === 'poem' && (
+                    <View style={{ alignItems: 'center', gap: 8 }}>
+                      <Text style={[styles.promptText, { color: theme.textPrimary }]}>
+                        {flipped
+                          ? String(currentCard.prompt.title ?? '')
+                          : poemRecallPrompt(
+                              String(currentCard.prompt.title ?? ''),
+                              Array.isArray(currentCard.prompt.lines) ? (currentCard.prompt.lines as string[]) : [],
+                            ).frontTitle}
+                      </Text>
+                      {flipped && Boolean(currentCard.prompt.author) && (
+                        <Text style={{ fontSize: 14, color: theme.textSecondary }}>
+                          {String(currentCard.prompt.author)}
+                        </Text>
+                      )}
+                    </View>
+                  )}
+                  {currentCard.templateType === 'qa' && (
+                    <Text style={[styles.promptText, { fontSize: 22, color: theme.textPrimary }]}>
+                      {String(currentCard.prompt.question ?? '')}
+                    </Text>
+                  )}
+
+                  {flipped ? (
+                    <View style={[styles.answerSection, { borderTopColor: theme.border }]}>
+                      {currentCard.templateType === 'english' && (() => {
+                        const en = String(currentCard.answer.word ?? currentCard.answer.en ?? '').trim();
+                        const phonetic = `${String(currentCard.answer.pos ?? '')} ${String(currentCard.answer.phonetic ?? '')}`.trim();
+                        const example = String(currentCard.answer.example ?? '').trim();
+                        return (
+                          <View style={{ alignItems: 'center', gap: 10, width: '100%' }}>
+                            <TactilePressable
+                              haptic="light"
+                              onPress={() => {
+                                if (en) void speakSafe(en, 'en');
+                              }}
+                              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 4 }}
+                            >
+                              <Text style={[styles.answerMain, { color: theme.subjectEnglish }]}>{en}</Text>
+                              <FlatIcon name="volume" size={18} color={theme.subjectEnglish} />
+                            </TactilePressable>
+                            {Boolean(phonetic) && (
+                              <Text style={{ fontSize: 14, color: theme.textSecondary }}>{phonetic}</Text>
+                            )}
+                            {Boolean(example) && (
+                              <View style={[styles.exampleBox, { backgroundColor: theme.bgInset }]}>
+                                <Text style={{ fontSize: 14, lineHeight: 21, color: theme.textSecondary }}>
+                                  {example}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                        );
+                      })()}
+
+                      {currentCard.templateType === 'word' && (
+                        <View style={{ alignItems: 'center', gap: 8, width: '100%' }}>
+                          <Text style={[styles.answerMain, { color: theme.textPrimary }]}>
+                            {String(currentCard.answer.hanzi ?? '')}
                           </Text>
-                          <Text style={[styles.itemSub, { color: theme.textSecondary }]}>
-                            {dateLabel} · {s.totalCards} 张 · 一遍过 {sm.firstPassRate}%
-                          </Text>
+                          {Boolean(currentCard.answer.meaning) && (
+                            <Text style={{ fontSize: 15, color: theme.textSecondary, textAlign: 'center' }}>
+                              {String(currentCard.answer.meaning)}
+                            </Text>
+                          )}
+                          {Boolean(currentCard.answer.example) && (
+                            <View style={[styles.exampleBox, { backgroundColor: theme.bgInset }]}>
+                              <Text style={{ fontSize: 14, color: theme.textSecondary }}>
+                                {String(currentCard.answer.example)}
+                              </Text>
+                            </View>
+                          )}
                         </View>
-                        <TactilePressable
-                          haptic="light"
-                          onPress={() => void handleRestartFromSession(s, false)}
-                          style={[styles.secondaryChip, { borderColor: theme.subjectChinese }]}
-                        >
-                          <FlatIcon name="refresh" size={13} color={theme.subjectChinese} />
-                          <Text style={{ color: theme.subjectChinese, fontSize: 13, fontWeight: '600' }}>再刷一遍</Text>
-                        </TactilePressable>
+                      )}
+
+                      {currentCard.templateType === 'poem' && (
+                        <View style={{ alignItems: 'center', gap: 10, width: '100%' }}>
+                          {Array.isArray(currentCard.prompt.lines) &&
+                            (currentCard.prompt.lines as string[]).map((line, i) => (
+                              <Text key={i} style={{ fontSize: 18, lineHeight: 28, color: theme.textPrimary, textAlign: 'center' }}>
+                                {line}
+                              </Text>
+                            ))}
+                          {Boolean(currentCard.answer.keywordNote) && (
+                            <View style={[styles.exampleBox, { backgroundColor: theme.bgInset }]}>
+                              <Text style={{ fontSize: 13.5, lineHeight: 20, color: theme.textSecondary }}>
+                                {String(currentCard.answer.keywordNote)}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      )}
+
+                      {currentCard.templateType === 'qa' && (
+                        <View style={{ alignItems: 'center', gap: 10, width: '100%' }}>
+                          <Text style={[styles.answerMain, { fontSize: 20, color: theme.textPrimary }]}>
+                            {String(currentCard.answer.answer ?? '')}
+                          </Text>
+                          {Boolean(currentCard.answer.detail) && (
+                            <Text style={{ fontSize: 14, lineHeight: 21, color: theme.textSecondary }}>
+                              {String(currentCard.answer.detail)}
+                            </Text>
+                          )}
+                        </View>
+                      )}
+                    </View>
+                  ) : (
+                    <Text style={{ fontSize: 14, color: theme.textMuted, marginTop: 28 }}>点击卡片查看答案</Text>
+                  )}
+                </ScrollView>
+              </Pressable>
+
+              <View style={styles.gradeBar}>
+                {!flipped ? (
+                  <TactilePressable
+                    haptic="light"
+                    onPress={() => setFlipped(true)}
+                    style={[styles.revealBtn, { backgroundColor: theme.subjectChinese }]}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>显示答案</Text>
+                  </TactilePressable>
+                ) : (
+                  <View style={{ flexDirection: 'row', gap: 12, width: '100%' }}>
+                    <TactilePressable
+                      haptic="medium"
+                      onPress={() => void handleGrade('retry')}
+                      style={[
+                        styles.gradeBtn,
+                        { backgroundColor: theme.bgSurface, borderWidth: 1.5, borderColor: theme.accentGold },
+                      ]}
+                    >
+                      <Text style={{ color: theme.accentGold, fontSize: 16, fontWeight: '700' }}>不会 · 再来</Text>
+                    </TactilePressable>
+                    <TactilePressable
+                      haptic="light"
+                      onPress={() => void handleGrade('pass')}
+                      style={[styles.gradeBtn, { backgroundColor: theme.subjectChinese }]}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>会了 · 过</Text>
+                    </TactilePressable>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
+
+          {view === 'round_done' && activeSession && (
+            <View style={[styles.centerPane, isWide && { maxWidth: 520, width: '100%', alignSelf: 'center' }]}>
+              <FlatIcon name="refresh" size={40} color={theme.subjectChinese} />
+              <Text style={[styles.bigTitle, { color: theme.textPrimary }]}>
+                第 {activeSession.round} 轮完成
+              </Text>
+              <Text style={{ fontSize: 15, color: theme.textSecondary, textAlign: 'center', lineHeight: 22 }}>
+                已过 {activeSession.masteredIds.length} 张，还有 {activeSession.retryQueue.length} 张待巩固。
+                {'\n'}下一轮只刷这 {activeSession.retryQueue.length} 张，直到全部过关。
+              </Text>
+              <View style={{ width: '100%', gap: 10, marginTop: 12 }}>
+                <TactilePressable
+                  haptic="medium"
+                  onPress={() => void handleAdvanceRound()}
+                  style={[styles.startBtn, { backgroundColor: theme.subjectChinese }]}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>
+                    进入第 {activeSession.round + 1} 轮（{activeSession.retryQueue.length} 张）
+                  </Text>
+                </TactilePressable>
+                <TactilePressable
+                  haptic="light"
+                  onPress={() => setView('hub')}
+                  style={[styles.startBtn, { backgroundColor: theme.bgSubtle }]}
+                >
+                  <Text style={{ color: theme.textPrimary, fontSize: 15, fontWeight: '600' }}>先暂停，进度已保存</Text>
+                </TactilePressable>
+              </View>
+            </View>
+          )}
+
+          {view === 'summary' && activeSession && summary && (
+            <ScrollView
+              contentContainerStyle={[
+                styles.summaryBody,
+                isWide && { maxWidth: 640, width: '100%', alignSelf: 'center' },
+              ]}
+            >
+              <View style={{ alignItems: 'center', gap: 8, paddingVertical: 12 }}>
+                <FlatIcon name="checkCircle" size={46} color={theme.stateGood} />
+                <Text style={[styles.bigTitle, { color: theme.textPrimary }]}>全部过关！</Text>
+                <Text style={{ fontSize: 14.5, color: theme.textSecondary }}>{activeSession.title}</Text>
+              </View>
+
+              <View style={styles.statRow}>
+                <View style={[styles.statBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                  <Text style={[styles.statNum, { color: theme.textPrimary }]}>{summary.totalCards}</Text>
+                  <Text style={{ fontSize: 12.5, color: theme.textMuted }}>总卡数</Text>
+                </View>
+                <View style={[styles.statBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                  <Text style={[styles.statNum, { color: theme.stateGood }]}>{summary.firstPassRate}%</Text>
+                  <Text style={{ fontSize: 12.5, color: theme.textMuted }}>一遍通过率</Text>
+                </View>
+                <View style={[styles.statBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                  <Text style={[styles.statNum, { color: theme.textPrimary }]}>{summary.round} 轮</Text>
+                  <Text style={{ fontSize: 12.5, color: theme.textMuted }}>{formatStudyDuration(summary.durationMs)}</Text>
+                </View>
+              </View>
+
+              {summary.topMissed.length > 0 && (
+                <View style={{ gap: 8 }}>
+                  <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
+                    本次卡壳卡片（{summary.topMissed.length} 张 · 考前最后扫一眼）
+                  </Text>
+                  {summary.topMissed.slice(0, 12).map(({ cardId, missCount }) => {
+                    const c = cardMap.get(cardId);
+                    if (!c) return null;
+                    const front = String(c.prompt.zh ?? c.prompt.pinyin ?? c.prompt.title ?? c.prompt.question ?? '');
+                    const back = String(c.answer.word ?? c.answer.hanzi ?? c.answer.answer ?? '');
+                    return (
+                      <View key={cardId} style={[styles.missRow, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={{ fontSize: 14, fontWeight: '600', color: theme.textPrimary }}>{front}</Text>
+                          {Boolean(back) && (
+                            <Text style={{ fontSize: 13.5, color: theme.subjectEnglish }}>{back}</Text>
+                          )}
+                        </View>
+                        <Text style={{ fontSize: 12.5, fontWeight: '700', color: theme.accentGold }}>
+                          卡 {missCount} 次
+                        </Text>
                       </View>
                     );
                   })}
                 </View>
               )}
-            </ScrollView>
-          </View>
-        )}
 
-        {view === 'study' && activeSession && currentCard && (
-          <View style={[styles.studyWrap, isWide && { maxWidth: 680, width: '100%', alignSelf: 'center' }]}>
-            {/* Top progress bar */}
-            <View style={styles.studyTopBar}>
-              <TactilePressable
-                haptic="light"
-                onPress={() => {
-                  void onDataChanged();
-                  setView('hub');
-                }}
-                style={styles.iconBtn}
-              >
-                <FlatIcon name="back" size={20} color={theme.textPrimary} />
-              </TactilePressable>
-              <View style={{ flex: 1, gap: 6 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 13.5, fontWeight: '700', color: theme.textPrimary }}>
-                    第 {activeSession.round} 轮 · 已过 {activeSession.masteredIds.length}/{activeSession.totalCards}
-                  </Text>
-                  <Text style={{ fontSize: 12.5, fontWeight: '600', color: theme.textSecondary }}>
-                    待巩固 {activeSession.retryQueue.length}
-                  </Text>
-                </View>
-                <View style={[styles.progressTrack, { backgroundColor: theme.bgSubtle }]}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      {
-                        backgroundColor: theme.subjectChinese,
-                        width: `${activeSession.totalCards > 0 ? Math.round((activeSession.masteredIds.length / activeSession.totalCards) * 100) : 0}%`,
-                      },
-                    ]}
-                  />
-                </View>
-              </View>
-            </View>
-
-            {/* Card surface */}
-            <Pressable
-              onPress={() => {
-                if (!flipped) {
-                  triggerHaptic('light');
-                  setFlipped(true);
-                }
-              }}
-              style={[styles.flashcard, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}
-            >
-              <Text style={[styles.cardMeta, { color: theme.textMuted }]}>
-                {String(currentCard.prompt.meta ?? activeSession.title)}
-              </Text>
-
-              <ScrollView
-                style={{ flex: 1, width: '100%' }}
-                contentContainerStyle={styles.cardContent}
-                showsVerticalScrollIndicator={false}
-              >
-                {/* Prompt */}
-                {currentCard.templateType === 'english' && (
-                  <Text style={[styles.promptText, { color: theme.textPrimary }]}>
-                    {String(currentCard.prompt.zh ?? currentCard.prompt.word ?? '')}
-                  </Text>
-                )}
-                {currentCard.templateType === 'word' && (
-                  <View style={{ alignItems: 'center', gap: 8 }}>
-                    <Text style={[styles.promptText, { color: theme.textPrimary }]}>
-                      {String(currentCard.prompt.pinyin ?? '')}
-                    </Text>
-                    {Boolean(currentCard.prompt.hint) && (
-                      <Text style={{ fontSize: 14, color: theme.textSecondary }}>
-                        {String(currentCard.prompt.hint)}
-                      </Text>
-                    )}
-                  </View>
-                )}
-                {currentCard.templateType === 'poem' && (
-                  <View style={{ alignItems: 'center', gap: 8 }}>
-                    <Text style={[styles.promptText, { color: theme.textPrimary }]}>
-                      {flipped
-                        ? String(currentCard.prompt.title ?? '')
-                        : poemRecallPrompt(
-                            String(currentCard.prompt.title ?? ''),
-                            Array.isArray(currentCard.prompt.lines) ? (currentCard.prompt.lines as string[]) : [],
-                          ).frontTitle}
-                    </Text>
-                    {flipped && Boolean(currentCard.prompt.author) && (
-                      <Text style={{ fontSize: 14, color: theme.textSecondary }}>
-                        {String(currentCard.prompt.author)}
-                      </Text>
-                    )}
-                  </View>
-                )}
-                {currentCard.templateType === 'qa' && (
-                  <Text style={[styles.promptText, { fontSize: 22, color: theme.textPrimary }]}>
-                    {String(currentCard.prompt.question ?? '')}
-                  </Text>
-                )}
-
-                {/* Answer section */}
-                {flipped ? (
-                  <View style={[styles.answerSection, { borderTopColor: theme.border }]}>
-                    {currentCard.templateType === 'english' && (() => {
-                      const en = String(currentCard.answer.word ?? currentCard.answer.en ?? '').trim();
-                      const phonetic = `${String(currentCard.answer.pos ?? '')} ${String(currentCard.answer.phonetic ?? '')}`.trim();
-                      const example = String(currentCard.answer.example ?? '').trim();
-                      return (
-                        <View style={{ alignItems: 'center', gap: 10, width: '100%' }}>
-                          <TactilePressable
-                            haptic="light"
-                            onPress={() => {
-                              if (en) void speakSafe(en, 'en');
-                            }}
-                            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 4 }}
-                          >
-                            <Text style={[styles.answerMain, { color: theme.subjectEnglish }]}>{en}</Text>
-                            <FlatIcon name="volume" size={18} color={theme.subjectEnglish} />
-                          </TactilePressable>
-                          {Boolean(phonetic) && (
-                            <Text style={{ fontSize: 14, color: theme.textSecondary }}>{phonetic}</Text>
-                          )}
-                          {Boolean(example) && (
-                            <View style={[styles.exampleBox, { backgroundColor: theme.bgInset }]}>
-                              <Text style={{ fontSize: 14, lineHeight: 21, color: theme.textSecondary }}>
-                                {example}
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-                      );
-                    })()}
-
-                    {currentCard.templateType === 'word' && (
-                      <View style={{ alignItems: 'center', gap: 8, width: '100%' }}>
-                        <Text style={[styles.answerMain, { color: theme.textPrimary }]}>
-                          {String(currentCard.answer.hanzi ?? '')}
-                        </Text>
-                        {Boolean(currentCard.answer.meaning) && (
-                          <Text style={{ fontSize: 15, color: theme.textSecondary, textAlign: 'center' }}>
-                            {String(currentCard.answer.meaning)}
-                          </Text>
-                        )}
-                        {Boolean(currentCard.answer.example) && (
-                          <View style={[styles.exampleBox, { backgroundColor: theme.bgInset }]}>
-                            <Text style={{ fontSize: 14, color: theme.textSecondary }}>
-                              {String(currentCard.answer.example)}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    )}
-
-                    {currentCard.templateType === 'poem' && (
-                      <View style={{ alignItems: 'center', gap: 10, width: '100%' }}>
-                        {Array.isArray(currentCard.prompt.lines) &&
-                          (currentCard.prompt.lines as string[]).map((line, i) => (
-                            <Text key={i} style={{ fontSize: 18, lineHeight: 28, color: theme.textPrimary, textAlign: 'center' }}>
-                              {line}
-                            </Text>
-                          ))}
-                        {Boolean(currentCard.answer.keywordNote) && (
-                          <View style={[styles.exampleBox, { backgroundColor: theme.bgInset }]}>
-                            <Text style={{ fontSize: 13.5, lineHeight: 20, color: theme.textSecondary }}>
-                              {String(currentCard.answer.keywordNote)}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    )}
-
-                    {currentCard.templateType === 'qa' && (
-                      <View style={{ alignItems: 'center', gap: 10, width: '100%' }}>
-                        <Text style={[styles.answerMain, { fontSize: 20, color: theme.textPrimary }]}>
-                          {String(currentCard.answer.answer ?? '')}
-                        </Text>
-                        {Boolean(currentCard.answer.detail) && (
-                          <Text style={{ fontSize: 14, lineHeight: 21, color: theme.textSecondary }}>
-                            {String(currentCard.answer.detail)}
-                          </Text>
-                        )}
-                      </View>
-                    )}
-                  </View>
-                ) : (
-                  <Text style={{ fontSize: 14, color: theme.textMuted, marginTop: 28 }}>点击卡片查看答案</Text>
-                )}
-              </ScrollView>
-            </Pressable>
-
-            {/* Bottom 2-button grading bar */}
-            <View style={styles.gradeBar}>
-              {!flipped ? (
-                <TactilePressable
-                  haptic="light"
-                  onPress={() => setFlipped(true)}
-                  style={[styles.revealBtn, { backgroundColor: theme.subjectChinese }]}
-                >
-                  <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>显示答案</Text>
-                </TactilePressable>
-              ) : (
-                <View style={{ flexDirection: 'row', gap: 12, width: '100%' }}>
+              <View style={{ gap: 10, marginTop: 8 }}>
+                {summary.missedCardIds.length > 0 && (
                   <TactilePressable
                     haptic="medium"
-                    onPress={() => void handleGrade('retry')}
+                    disabled={fedToSrs || feedingSrs}
+                    onPress={() => void handleFeedMissedToSrs(summary.missedCardIds)}
                     style={[
-                      styles.gradeBtn,
-                      { backgroundColor: theme.bgSurface, borderWidth: 1.5, borderColor: theme.accentGold },
+                      styles.startBtn,
+                      {
+                        backgroundColor: fedToSrs ? theme.bgSubtle : theme.bgSurface,
+                        borderWidth: 1.5,
+                        borderColor: fedToSrs ? theme.border : theme.accentGold,
+                      },
                     ]}
                   >
-                    <Text style={{ color: theme.accentGold, fontSize: 16, fontWeight: '700' }}>不会 · 再来</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: fedToSrs ? theme.stateGood : theme.accentGold }}>
+                      {fedToSrs
+                        ? `已将 ${summary.missedCardIds.length} 张易错卡加入明日复习`
+                        : `将这 ${summary.missedCardIds.length} 张易错卡加入明日复习`}
+                    </Text>
                   </TactilePressable>
+                )}
+
+                {summary.missedCardIds.length > 0 && (
                   <TactilePressable
                     haptic="light"
-                    onPress={() => void handleGrade('pass')}
-                    style={[styles.gradeBtn, { backgroundColor: theme.subjectChinese }]}
+                    onPress={() => void handleRestartFromSession(activeSession, true)}
+                    style={[styles.startBtn, { backgroundColor: theme.bgSubtle }]}
                   >
-                    <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>会了 · 过</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '600', color: theme.textPrimary }}>
+                      只再刷这 {summary.missedCardIds.length} 张易错卡
+                    </Text>
                   </TactilePressable>
-                </View>
-              )}
-            </View>
-          </View>
-        )}
+                )}
 
-        {view === 'round_done' && activeSession && (
-          <View style={[styles.centerPane, isWide && { maxWidth: 520, width: '100%', alignSelf: 'center' }]}>
-            <FlatIcon name="refresh" size={40} color={theme.subjectChinese} />
-            <Text style={[styles.bigTitle, { color: theme.textPrimary }]}>
-              第 {activeSession.round} 轮完成
-            </Text>
-            <Text style={{ fontSize: 15, color: theme.textSecondary, textAlign: 'center', lineHeight: 22 }}>
-              已过 {activeSession.masteredIds.length} 张，还有 {activeSession.retryQueue.length} 张待巩固。
-              {'\n'}下一轮只刷这 {activeSession.retryQueue.length} 张，直到全部过关。
-            </Text>
-            <View style={{ width: '100%', gap: 10, marginTop: 12 }}>
-              <TactilePressable
-                haptic="medium"
-                onPress={() => void handleAdvanceRound()}
-                style={[styles.startBtn, { backgroundColor: theme.subjectChinese }]}
-              >
-                <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>
-                  进入第 {activeSession.round + 1} 轮（{activeSession.retryQueue.length} 张）
-                </Text>
-              </TactilePressable>
-              <TactilePressable
-                haptic="light"
-                onPress={() => setView('hub')}
-                style={[styles.startBtn, { backgroundColor: theme.bgSubtle }]}
-              >
-                <Text style={{ color: theme.textPrimary, fontSize: 15, fontWeight: '600' }}>先暂停，进度已保存</Text>
-              </TactilePressable>
-            </View>
-          </View>
-        )}
-
-        {view === 'summary' && activeSession && summary && (
-          <ScrollView
-            contentContainerStyle={[
-              styles.summaryBody,
-              isWide && { maxWidth: 640, width: '100%', alignSelf: 'center' },
-            ]}
-          >
-            <View style={{ alignItems: 'center', gap: 8, paddingVertical: 12 }}>
-              <FlatIcon name="checkCircle" size={46} color={theme.stateGood} />
-              <Text style={[styles.bigTitle, { color: theme.textPrimary }]}>全部过关！</Text>
-              <Text style={{ fontSize: 14.5, color: theme.textSecondary }}>{activeSession.title}</Text>
-            </View>
-
-            <View style={styles.statRow}>
-              <View style={[styles.statBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-                <Text style={[styles.statNum, { color: theme.textPrimary }]}>{summary.totalCards}</Text>
-                <Text style={{ fontSize: 12.5, color: theme.textMuted }}>总卡数</Text>
-              </View>
-              <View style={[styles.statBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-                <Text style={[styles.statNum, { color: theme.stateGood }]}>{summary.firstPassRate}%</Text>
-                <Text style={{ fontSize: 12.5, color: theme.textMuted }}>一遍通过率</Text>
-              </View>
-              <View style={[styles.statBox, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-                <Text style={[styles.statNum, { color: theme.textPrimary }]}>{summary.round} 轮</Text>
-                <Text style={{ fontSize: 12.5, color: theme.textMuted }}>{formatStudyDuration(summary.durationMs)}</Text>
-              </View>
-            </View>
-
-            {summary.topMissed.length > 0 && (
-              <View style={{ gap: 8 }}>
-                <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
-                  本次卡壳卡片（{summary.topMissed.length} 张 · 考前最后扫一眼）
-                </Text>
-                {summary.topMissed.slice(0, 12).map(({ cardId, missCount }) => {
-                  const c = cardMap.get(cardId);
-                  if (!c) return null;
-                  const front = String(c.prompt.zh ?? c.prompt.pinyin ?? c.prompt.title ?? c.prompt.question ?? '');
-                  const back = String(c.answer.word ?? c.answer.hanzi ?? c.answer.answer ?? '');
-                  return (
-                    <View key={cardId} style={[styles.missRow, { backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={{ fontSize: 14, fontWeight: '600', color: theme.textPrimary }}>{front}</Text>
-                        {Boolean(back) && (
-                          <Text style={{ fontSize: 13.5, color: theme.subjectEnglish }}>{back}</Text>
-                        )}
-                      </View>
-                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: theme.accentGold }}>
-                        卡 {missCount} 次
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-
-            <View style={{ gap: 10, marginTop: 8 }}>
-              {summary.missedCardIds.length > 0 && (
-                <TactilePressable
-                  haptic="medium"
-                  disabled={fedToSrs || feedingSrs}
-                  onPress={() => void handleFeedMissedToSrs(summary.missedCardIds)}
-                  style={[
-                    styles.startBtn,
-                    {
-                      backgroundColor: fedToSrs ? theme.bgSubtle : theme.bgSurface,
-                      borderWidth: 1.5,
-                      borderColor: fedToSrs ? theme.border : theme.accentGold,
-                    },
-                  ]}
-                >
-                  <Text style={{ fontSize: 15, fontWeight: '700', color: fedToSrs ? theme.stateGood : theme.accentGold }}>
-                    {fedToSrs
-                      ? `已将 ${summary.missedCardIds.length} 张易错卡加入明日复习`
-                      : `将这 ${summary.missedCardIds.length} 张易错卡加入明日复习`}
-                  </Text>
-                </TactilePressable>
-              )}
-
-              {summary.missedCardIds.length > 0 && (
                 <TactilePressable
                   haptic="light"
-                  onPress={() => void handleRestartFromSession(activeSession, true)}
-                  style={[styles.startBtn, { backgroundColor: theme.bgSubtle }]}
+                  onPress={() => {
+                    setView('hub');
+                    setActiveSession(null);
+                    onClose();
+                  }}
+                  style={[styles.startBtn, { backgroundColor: theme.subjectChinese }]}
                 >
-                  <Text style={{ fontSize: 15, fontWeight: '600', color: theme.textPrimary }}>
-                    只再刷这 {summary.missedCardIds.length} 张易错卡
-                  </Text>
+                  <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>完成</Text>
                 </TactilePressable>
-              )}
-
-              <TactilePressable
-                haptic="light"
-                onPress={() => {
-                  setView('hub');
-                  setActiveSession(null);
-                }}
-                style={[styles.startBtn, { backgroundColor: theme.subjectChinese }]}
-              >
-                <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>完成</Text>
-              </TactilePressable>
-            </View>
-          </ScrollView>
-        )}
-      </SafeAreaView>
-    </Modal>
+              </View>
+            </ScrollView>
+          )}
+        </SafeAreaView>
+      </Modal>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
+  segRow: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 10,
+    gap: 4,
+  },
+  segBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '700',
+  resumeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  bookPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  nodeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  optionsBox: {
+    padding: 12,
+    borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 10,
   },
   iconBtn: {
     width: 38,
@@ -1002,72 +1267,49 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scrollBody: {
-    padding: spacing.md,
-    gap: 20,
-    paddingBottom: 40,
-  },
   section: {
     gap: 10,
   },
   sectionTitle: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
-    paddingHorizontal: 2,
+    flexShrink: 1,
   },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 14,
-    borderRadius: radii.lg,
+    padding: 13,
+    borderRadius: radii.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
   itemTitle: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '700',
   },
   itemSub: {
-    fontSize: 13,
+    fontSize: 12.5,
   },
   primaryChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: 999,
   },
   secondaryChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
   },
   ghostIconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  setupCard: {
-    padding: 14,
-    borderRadius: radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  bookGroup: {
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  bookHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  bookTitle: {
-    fontSize: 14.5,
-    fontWeight: '700',
   },
   miniToggleBtn: {
     paddingHorizontal: 10,
@@ -1078,7 +1320,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginTop: 10,
   },
   nodeChip: {
     flexDirection: 'row',
@@ -1094,15 +1335,15 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 9,
-    borderRadius: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
   },
   titleInput: {
-    borderRadius: 10,
+    borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    fontSize: 13.5,
   },
   startBtn: {
     flexDirection: 'row',

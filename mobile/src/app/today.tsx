@@ -3439,12 +3439,14 @@ export default function TodayScreen() {
       {/* Exam Unit Cram Modal */}
       <CramModal
         visible={cramModalOpen}
+        isLandscapePad={isLandscapePad}
         onClose={() => {
           setCramModalOpen(false);
           setCramInitialSessionId(null);
         }}
         theme={theme}
         textbooks={activeBooks}
+        enabledBookIds={enabledBookIds}
         nodes={nodes}
         cards={cards}
         states={states}
