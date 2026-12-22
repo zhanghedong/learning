@@ -215,7 +215,12 @@ export function BottomSheetDrawer({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={[styles.root, isLandscapePad ? styles.rootRight : styles.rootBottom]}
+        style={[
+          styles.root,
+          isLandscapePad
+            ? styles.rootRight
+            : [styles.rootBottom, { paddingTop: Math.max(insets.top + 8, 24) }],
+        ]}
       >
         {/* Stationary dimmed backdrop */}
         <Animated.View style={[styles.backdrop, backdropStyle]}>
@@ -226,7 +231,11 @@ export function BottomSheetDrawer({
         <Animated.View
           style={[
             isLandscapePad ? styles.panelRight : styles.panelBottom,
-            !isLandscapePad && heightRatio ? { height: Math.round(screenH * heightRatio) } : null,
+            !isLandscapePad && heightRatio
+              ? { height: Math.round(screenH * heightRatio), maxHeight: '100%', flexShrink: 1 }
+              : !isLandscapePad
+                ? { maxHeight: '100%', flexShrink: 1 }
+                : null,
             { backgroundColor: theme.bgSurface, borderColor: theme.border },
             panelStyle,
           ]}
@@ -276,6 +285,7 @@ export function BottomSheetDrawer({
             <ScrollView
               style={(!isLandscapePad && heightRatio) || isLandscapePad ? styles.scrollFlex : styles.scroll}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               showsVerticalScrollIndicator={false}
               scrollEventThrottle={16}
               onScroll={
