@@ -1,5 +1,5 @@
 import * as SQLite from 'expo-sqlite';
-import { createLearningStore, LEARNING_PHASE2_LOCAL_SCHEMA, LEARNING_SCHEMA } from './learningDb';
+import { createLearningStore, LEARNING_CRAM_LOCAL_SCHEMA, LEARNING_PHASE2_LOCAL_SCHEMA, LEARNING_SCHEMA } from './learningDb';
 import { createProgressStore, PROGRESS_SCHEMA } from './progressStore';
 
 const PROBE_KEY = 'p0/device-check';
@@ -20,7 +20,7 @@ async function openDatabase() {
   try {
     await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
     const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if ((version?.user_version ?? 0) > 5) {
+    if ((version?.user_version ?? 0) > 6) {
       throw new Error('本地数据来自较新版本，请升级应用后重试。');
     }
     if (!version?.user_version) {
@@ -64,6 +64,12 @@ async function openDatabase() {
       await db.withExclusiveTransactionAsync(async tx => {
         await tx.execAsync(`ALTER TABLE learning_review_outbox ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0;`);
         await tx.execAsync('PRAGMA user_version = 5;');
+      });
+    }
+    if ((version?.user_version ?? 0) < 6) {
+      await db.withExclusiveTransactionAsync(async tx => {
+        await tx.execAsync(LEARNING_CRAM_LOCAL_SCHEMA);
+        await tx.execAsync('PRAGMA user_version = 6;');
       });
     }
     return db;

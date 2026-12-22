@@ -16,3 +16,7 @@ Android App 打开时会自动检查更新，发现更高构建号时提示一�
 在 Linux 服务器安装官方 Android SDK Build Tools 和 Java 运行时，让 `review-api` 服务账号可执行 `aapt`、`apksigner` 和 Java。在 `/etc/review-api.env` 配置 `REVIEW_ANDROID_BUILD_TOOLS` 为工具所在的绝对目录，`REVIEW_ANDROID_RELEASE_DIR=/data/review-distribution/downloads/android`。将此目录交给服务账号写入，同时确保 Nginx 可遍历目录并读取公开文件。保留既有 APK 和 `latest.json`。
 
 发布接口支持最大 200 MiB 的 APK。启用后先核对后台能读取既有版本，线上清单和 APK 仍可下载，再进行正式上传。iOS 发布使用 TestFlight。
+
+## 0.1.10（构建 11）
+
+新增考前单元速刷，支持按学科、教材和单元选择复习范围。英语速刷卡片正面显示中文，翻面查看英文与音标。优化底部抽屉在键盘弹出时的显示。沿用可跳过的升级提示。

@@ -22,12 +22,10 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  cancelAnimation,
   Easing as ReanimatedEasing,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -35,6 +33,8 @@ import Animated, {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import {
+  feedCramCardsToSrs,
+  fetchCramState,
   fetchLearningCatalog,
   fetchLearningContent,
   fetchLearningState,
@@ -45,6 +45,8 @@ import {
   saveLearningSettings,
   submitCardFeedback,
   submitLearningReviews,
+  upsertCramHistory,
+  upsertCramSession,
   upsertPersonalCard,
   type PersonalCardItem,
   type RemoteNode,
@@ -64,8 +66,18 @@ import { BottomSheetDrawer } from '../components/BottomSheetDrawer';
 import { FlatIcon } from '../components/FlatIcon';
 import { FloatingNav, type FloatingNavItem } from '../components/FloatingNav';
 import { AiTutorTab } from '../components/AiTutorTab';
+import { CramModal } from '../components/CramModal';
 import { TactilePressable } from '../components/TactilePressable';
 import { TextbookDrawer } from '../components/TextbookDrawer';
+import {
+  advanceCramRound,
+  gradeCramCard,
+  summarizeCramSession,
+  updateCramCardHistory,
+  type CramCardHistory,
+  type CramGradeResult,
+  type CramSession,
+} from '../domain/cram';
 import {
   buildDailyQueue,
   previewRatingSubtitles,
@@ -269,38 +281,6 @@ export default function TodayScreen() {
   const [newBack, setNewBack] = useState('');
   const [newNote, setNewNote] = useState('');
   const [rewardsData, setRewardsData] = useState<RewardSummaryResponse | null>(null);
-  const [refreshingRewards, setRefreshingRewards] = useState(false);
-  const refreshSpin = useSharedValue(0);
-  const refreshSpinStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${refreshSpin.get()}deg` }],
-  }));
-
-  const handleRefreshRewards = useCallback(async () => {
-    if (refreshingRewards || !auth.session || !auth.base) return;
-    setRefreshingRewards(true);
-    refreshSpin.set(0);
-    refreshSpin.set(
-      withRepeat(
-        withTiming(360, { duration: 650, easing: ReanimatedEasing.linear, reduceMotion: ReduceMotion.System }),
-        -1,
-        false,
-      ),
-    );
-    const minSpin = new Promise((r) => setTimeout(r, 500));
-    try {
-      const [fresh] = await Promise.all([
-        fetchRewardsSummary(auth.base, auth.session.token),
-        minSpin,
-      ]);
-      setRewardsData(fresh);
-    } catch {
-      await minSpin;
-    } finally {
-      cancelAnimation(refreshSpin);
-      refreshSpin.set(0);
-      setRefreshingRewards(false);
-    }
-  }, [refreshingRewards, auth.session, auth.base, refreshSpin]);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackNote, setFeedbackNote] = useState('');
   const [wishModalOpen, setWishModalOpen] = useState(false);
@@ -427,16 +407,31 @@ export default function TodayScreen() {
   const [practiceLabel, setPracticeLabel] = useState('');
   const [sessionDone, setSessionDone] = useState(false);
   const [extraNewQuota, setExtraNewQuota] = useState(0);
+  const [cramSessions, setCramSessions] = useState<CramSession[]>([]);
+  const [cramHistory, setCramHistory] = useState<Record<string, CramCardHistory>>({});
+  const [cramModalOpen, setCramModalOpen] = useState(false);
+  const [activeCramSession, setActiveCramSession] = useState<CramSession | null>(null);
+  const [cramRoundDone, setCramRoundDone] = useState(false);
+  const [cramFedSrs, setCramFedSrs] = useState(false);
+  const [cramFeedingSrs, setCramFeedingSrs] = useState(false);
+  const cramTouchedRef = useRef<Set<string>>(new Set());
+  const cramCardShownAtRef = useRef<number>(Date.now());
 
   const reloadLocal = useCallback(async () => {
-    const data = await learningStore.loadAllLocal();
-    const localPC = await learningStore.loadPersonalCardsLocal();
+    const [data, localPC, localCramSessions, localCramHist] = await Promise.all([
+      learningStore.loadAllLocal(),
+      learningStore.loadPersonalCardsLocal(),
+      learningStore.listCramSessions(),
+      learningStore.getCramCardHistoryMap(),
+    ]);
     setSubjects(data.subjects);
     setTextbooks(data.textbooks);
     setNodes(data.nodes);
     setCards(data.cards);
     setStates(data.states);
     setSettings(data.settings);
+    setCramSessions(localCramSessions);
+    setCramHistory(localCramHist);
     setPersonalCards(localPC);
     setPendingOutbox(data.pendingOutboxCount);
     setSyncSeq(data.syncSeq);
@@ -516,12 +511,25 @@ export default function TodayScreen() {
         await learningStore.deleteFeedbackOutbox(fb.id);
       }
 
-      const [pcRes, rwRes] = await Promise.all([
+      const dirtyCram = await learningStore.readDirtyCramSessions();
+      for (const cs of dirtyCram) {
+        await upsertCramSession(base, token, cs);
+        await learningStore.markCramSessionSynced(cs.id);
+      }
+      const dirtyCramHist = await learningStore.readDirtyCramHistory();
+      if (dirtyCramHist.length > 0) {
+        await upsertCramHistory(base, token, dirtyCramHist);
+        await learningStore.markCramHistorySynced(dirtyCramHist.map((h) => h.cardId));
+      }
+
+      const [pcRes, rwRes, cramRes] = await Promise.all([
         fetchPersonalCards(base, token).catch(() => null),
         fetchRewardsSummary(base, token).catch(() => null),
+        fetchCramState(base, token).catch(() => null),
       ]);
       if (pcRes) await learningStore.mergeRemotePersonalCards(pcRes.cards);
       if (rwRes) setRewardsData(rwRes);
+      if (cramRes) await learningStore.mergeRemoteCramState(cramRes.sessions, cramRes.cardHistory);
       await reloadLocal();
       setSyncBadge('synced');
       if (downloaded > 0) {
@@ -558,6 +566,11 @@ export default function TodayScreen() {
       setTodayDurationMs(0);
       setWeeklyDurations([]);
       setPersonalCards([]);
+      setCramSessions([]);
+      setCramHistory({});
+      setCramModalOpen(false);
+      setActiveCramSession(null);
+      setCramRoundDone(false);
       setExtraNewQuota(0);
       setStudying(false);
       setSessionDone(false);
@@ -720,6 +733,8 @@ export default function TodayScreen() {
     setRevealedPoemLines({});
     setIsReinforce(reinforce);
     setPracticeLabel(label);
+    setActiveCramSession(null);
+    setCramRoundDone(false);
     if (!reinforce) setForgotCards([]);
     setSessionDone(false);
     setStudying(true);
@@ -757,6 +772,141 @@ export default function TodayScreen() {
       startSession(true, picked, '自由巩固（不改排程）');
     }
   };
+
+  const resolveCramQueueCards = useCallback(
+    (cardIds: string[]): LocalCard[] => {
+      const byId = new Map(cards.map((c) => [c.id, c]));
+      return cardIds.map((id) => byId.get(id)).filter((c): c is LocalCard => Boolean(c));
+    },
+    [cards],
+  );
+
+  const startCramStudy = useCallback(
+    (sess: CramSession) => {
+      setCramModalOpen(false);
+      setActiveCramSession(sess);
+      setCramFedSrs(false);
+      cramTouchedRef.current = new Set();
+      cramCardShownAtRef.current = Date.now();
+      const queueCards = resolveCramQueueCards(sess.roundQueue);
+      setSessionCards(queueCards);
+      setSessionIndex(0);
+      setFlipped(false);
+      setRevealedPoemAuthor(false);
+      setRevealedPoemLines({});
+      setIsReinforce(false);
+      setPracticeLabel('');
+      setForgotCards([]);
+      setCramRoundDone(queueCards.length === 0 && sess.retryQueue.length > 0);
+      setSessionDone(sess.status === 'completed' || (queueCards.length === 0 && sess.retryQueue.length === 0));
+      setStudying(true);
+    },
+    [resolveCramQueueCards],
+  );
+
+  const exitCramStudy = useCallback(() => {
+    setStudying(false);
+    setActiveCramSession(null);
+    setCramRoundDone(false);
+    setSessionDone(false);
+    void reloadLocal();
+  }, [reloadLocal]);
+
+  const handleCramRate = useCallback(
+    async (result: CramGradeResult) => {
+      if (!activeCramSession) return;
+      const card = sessionCards[sessionIndex];
+      if (!card) return;
+      triggerHaptic(result === 'pass' ? 'light' : 'medium');
+      const elapsed = Math.min(60_000, Math.max(0, Date.now() - cramCardShownAtRef.current));
+      const nowIso = new Date().toISOString();
+
+      const outcome = gradeCramCard(activeCramSession, card.id, result, nowIso, elapsed);
+      const isFirstTouch = !cramTouchedRef.current.has(card.id);
+      cramTouchedRef.current.add(card.id);
+      const updatedHist = updateCramCardHistory(cramHistory[card.id], card.id, result, isFirstTouch, nowIso);
+
+      setActiveCramSession(outcome.session);
+      setCramHistory((prev) => ({ ...prev, [card.id]: updatedHist }));
+      setFlipped(false);
+      setRevealedPoemAuthor(false);
+      setRevealedPoemLines({});
+      cramCardShownAtRef.current = Date.now();
+
+      await Promise.all([
+        learningStore.saveCramSession(outcome.session, true),
+        learningStore.saveCramCardHistory(updatedHist, true),
+      ]);
+      if (auth.session?.token) {
+        const token = auth.session.token;
+        upsertCramSession(auth.base, token, outcome.session)
+          .then(() => learningStore.markCramSessionSynced(outcome.session.id))
+          .catch(() => {});
+        upsertCramHistory(auth.base, token, [updatedHist])
+          .then(() => learningStore.markCramHistorySynced([updatedHist.cardId]))
+          .catch(() => {});
+      }
+
+      if (outcome.completed) {
+        setSessionCards([]);
+        setSessionIndex(0);
+        setCramRoundDone(false);
+        setSessionDone(true);
+        void reloadLocal();
+      } else if (outcome.roundFinished) {
+        setSessionCards([]);
+        setSessionIndex(0);
+        setCramRoundDone(true);
+        void reloadLocal();
+      } else {
+        const nextQueueCards = resolveCramQueueCards(outcome.session.roundQueue);
+        setSessionCards(nextQueueCards);
+        setSessionIndex(0);
+      }
+    },
+    [activeCramSession, sessionCards, sessionIndex, cramHistory, auth.session, auth.base, reloadLocal, resolveCramQueueCards],
+  );
+
+  const handleAdvanceCramRound = useCallback(async () => {
+    if (!activeCramSession) return;
+    const next = advanceCramRound(activeCramSession);
+    await learningStore.saveCramSession(next, true);
+    if (auth.session?.token) {
+      upsertCramSession(auth.base, auth.session.token, next)
+        .then(() => learningStore.markCramSessionSynced(next.id))
+        .catch(() => {});
+    }
+    setActiveCramSession(next);
+    setSessionCards(resolveCramQueueCards(next.roundQueue));
+    setSessionIndex(0);
+    setFlipped(false);
+    setRevealedPoemAuthor(false);
+    setRevealedPoemLines({});
+    setCramRoundDone(false);
+    cramCardShownAtRef.current = Date.now();
+    void reloadLocal();
+  }, [activeCramSession, auth.session, auth.base, resolveCramQueueCards, reloadLocal]);
+
+  const handleFeedCramMissedToSrs = useCallback(
+    async (missedIds: string[]) => {
+      if (missedIds.length === 0 || cramFeedingSrs || cramFedSrs) return;
+      setCramFeedingSrs(true);
+      try {
+        const dt = new Date(`${today}T00:00:00Z`);
+        dt.setUTCDate(dt.getUTCDate() + 1);
+        const tomorrow = dt.toISOString().slice(0, 10);
+        await learningStore.applyCramFeedSrsLocal(missedIds, tomorrow);
+        if (auth.session?.token) {
+          await feedCramCardsToSrs(auth.base, auth.session.token, missedIds, tomorrow).catch(() => {});
+        }
+        setCramFedSrs(true);
+        await reloadLocal();
+      } finally {
+        setCramFeedingSrs(false);
+      }
+    },
+    [cramFeedingSrs, cramFedSrs, today, auth.session, auth.base, reloadLocal],
+  );
 
   const handleRate = useCallback(async (rating: ReviewRating) => {
     const card = sessionCards[sessionIndex];
@@ -1237,10 +1387,10 @@ export default function TodayScreen() {
 
   // Auto-speak English word when flipping to reveal answer on 汉译英 cards (controlled by global autoSpeak toggle)
   useEffect(() => {
-    if (!autoSpeak || !studying || sessionDone || !flipped) return;
+    if (!autoSpeak || !studying || sessionDone || cramRoundDone || !flipped) return;
     const card = sessionCards[sessionIndex];
     if (!card || card.templateType !== 'english') return;
-    const backWord = String(card.answer.word ?? card.answer.en ?? '').trim();
+    const backWord = String(card.answer.word ?? card.answer.en ?? card.prompt.word ?? card.prompt.en ?? '').trim();
     if (backWord) {
       triggerSpeakEnglish(backWord);
     }
@@ -1266,8 +1416,95 @@ export default function TodayScreen() {
 
   // ================= IMMERSIVE ZERO-JUMP STUDY MODE =================
   if (studying) {
+    const isCramMode = Boolean(activeCramSession);
     const card = sessionCards[sessionIndex];
     const fixedCardHeight = Math.min(layout === 'pad-portrait' ? 600 : 500, Math.max(360, height - 210));
+
+    if (isCramMode && activeCramSession && cramRoundDone) {
+      return (
+        <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
+          <View style={[styles.studyWrap, isPhone && { paddingHorizontal: 16 }]}>
+            <View style={styles.studyTopBar}>
+              <BackButton onPress={exitCramStudy} />
+            </View>
+            <View style={styles.studyCenter}>
+              <View style={[styles.cardBox, { maxWidth: 540, width: '100%', alignItems: 'center', padding: isPhone ? 26 : 32, backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                <View style={[styles.doneIconCircle, { backgroundColor: theme.subjectChineseBg }]}>
+                  <FlatIcon name="refresh" size={26} color={theme.subjectChinese} />
+                </View>
+                <Text style={[styles.doneTitle, { color: theme.textPrimary }]}>
+                  第 {activeCramSession.round} 轮完成
+                </Text>
+                <Text style={[styles.doneSub, { color: theme.textSecondary }]}>
+                  已过 {activeCramSession.masteredIds.length} 张，还有 {activeCramSession.retryQueue.length} 张待巩固。下一轮只刷这 {activeCramSession.retryQueue.length} 张，直到全部过关。
+                </Text>
+                <View style={{ width: '100%', gap: 12, marginTop: 24 }}>
+                  <TactilePressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={() => void handleAdvanceCramRound()}>
+                    <Text style={styles.btnPrimaryText}>进入第 {activeCramSession.round + 1} 轮（{activeCramSession.retryQueue.length} 张）</Text>
+                  </TactilePressable>
+                  <TactilePressable
+                    style={[styles.btnSoft, { justifyContent: 'center', height: 48, backgroundColor: theme.bgSubtle, borderColor: theme.border }]}
+                    onPress={exitCramStudy}
+                  >
+                    <Text style={[styles.btnSoftText, { color: theme.textPrimary }]}>先暂停，回到今日首页</Text>
+                  </TactilePressable>
+                </View>
+              </View>
+            </View>
+          </View>
+        </SafeAreaView>
+      );
+    }
+
+    if (sessionDone && isCramMode && activeCramSession) {
+      const cramSummary = summarizeCramSession(activeCramSession);
+      return (
+        <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPaper }]}>
+          <View style={[styles.studyWrap, isPhone && { paddingHorizontal: 16 }]}>
+            <View style={styles.studyTopBar}>
+              <BackButton onPress={exitCramStudy} />
+            </View>
+            <View style={styles.studyCenter}>
+              <View style={[styles.cardBox, { maxWidth: 540, width: '100%', alignItems: 'center', padding: isPhone ? 26 : 32, backgroundColor: theme.bgSurface, borderColor: theme.border }]}>
+                <View style={[styles.doneIconCircle, { backgroundColor: theme.stateGoodBg }]}>
+                  <FlatIcon name="check" size={26} color={theme.stateGood} />
+                </View>
+                <Text style={[styles.doneTitle, { color: theme.textPrimary }]}>考前速刷全部过关！</Text>
+                <Text style={[styles.doneSub, { color: theme.textSecondary }]}>
+                  {activeCramSession.title} · 共 {cramSummary.totalCards} 张 · 一遍通过率 {cramSummary.firstPassRate}% · 共 {cramSummary.round} 轮（{formatStudyDuration(cramSummary.durationMs)}）
+                </Text>
+                <View style={{ width: '100%', gap: 12, marginTop: 24 }}>
+                  {cramSummary.missedCardIds.length > 0 && (
+                    <TactilePressable
+                      disabled={cramFedSrs || cramFeedingSrs}
+                      style={[
+                        styles.btnSoft,
+                        {
+                          justifyContent: 'center',
+                          height: 48,
+                          backgroundColor: cramFedSrs ? theme.bgSubtle : theme.stateFuzzyBg,
+                          borderColor: cramFedSrs ? theme.border : theme.stateFuzzyBorder,
+                        },
+                      ]}
+                      onPress={() => void handleFeedCramMissedToSrs(cramSummary.missedCardIds)}
+                    >
+                      <Text style={[styles.btnSoftText, { color: cramFedSrs ? theme.stateGood : theme.stateFuzzy }]}>
+                        {cramFedSrs
+                          ? `已将 ${cramSummary.missedCardIds.length} 张易错卡加入明日复习`
+                          : `将本轮 ${cramSummary.missedCardIds.length} 张易错卡加入明日复习`}
+                      </Text>
+                    </TactilePressable>
+                  )}
+                  <TactilePressable style={[styles.btnPrimary, { backgroundColor: theme.subjectChinese }]} onPress={exitCramStudy}>
+                    <Text style={styles.btnPrimaryText}>回到今日首页</Text>
+                  </TactilePressable>
+                </View>
+              </View>
+            </View>
+          </View>
+        </SafeAreaView>
+      );
+    }
 
     if (sessionDone) {
       return (
@@ -1340,16 +1577,34 @@ export default function TodayScreen() {
           <View style={styles.studyTopBar}>
             <BackButton
               onPress={() => {
-                setStudying(false);
-                if (auth.session && auth.base && pendingOutbox > 0) void handleSync(true);
+                if (isCramMode) {
+                  exitCramStudy();
+                } else {
+                  setStudying(false);
+                  if (auth.session && auth.base && pendingOutbox > 0) void handleSync(true);
+                }
               }}
             />
             <View style={styles.progressWrap}>
               <View style={[styles.progressTrack, { backgroundColor: theme.bgSubtle }]}>
-                <Animated.View style={[styles.progressFill, { backgroundColor: theme.stateGood }, progressAnimatedStyle]} />
+                {isCramMode && activeCramSession ? (
+                  <View
+                    style={[
+                      styles.progressFill,
+                      {
+                        backgroundColor: theme.stateGood,
+                        width: `${activeCramSession.totalCards > 0 ? Math.round((activeCramSession.masteredIds.length / activeCramSession.totalCards) * 100) : 0}%`,
+                      },
+                    ]}
+                  />
+                ) : (
+                  <Animated.View style={[styles.progressFill, { backgroundColor: theme.stateGood }, progressAnimatedStyle]} />
+                )}
               </View>
               <Text style={[styles.progressText, { color: theme.textSecondary }]}>
-                {sessionIndex + 1} / {sessionCards.length}
+                {isCramMode && activeCramSession
+                  ? `轮${activeCramSession.round} · ${activeCramSession.masteredIds.length}/${activeCramSession.totalCards}`
+                  : `${sessionIndex + 1} / ${sessionCards.length}`}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -1535,34 +1790,35 @@ export default function TodayScreen() {
                     </>
                   )}
                   {card.templateType === 'english' && (() => {
-                    const frontEn = String(card.prompt.word ?? card.prompt.en ?? '').trim();
-                    if (frontEn) {
+                    const frontZh = String(card.prompt.zh ?? card.answer.zh ?? card.answer.meaning ?? '').trim();
+                    if (frontZh) {
                       return (
-                        <Pressable
-                          style={{ width: '100%', flex: 1, alignItems: 'center', justifyContent: 'center' }}
-                          onPress={(e) => {
-                            e.stopPropagation?.();
-                            triggerSpeakEnglish(frontEn, true);
-                          }}
-                        >
-                          <Animated.View
-                            style={[
-                              {
-                                paddingHorizontal: 14,
-                                paddingVertical: 6,
-                              },
-                              speakAnimatedStyle,
-                            ]}
-                          >
-                            <Text style={[styles.promptMain, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary }]}>
-                              {frontEn}
-                            </Text>
-                          </Animated.View>
-                        </Pressable>
+                        <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{frontZh}</Text>
                       );
                     }
+                    const frontEn = String(card.prompt.word ?? card.prompt.en ?? '').trim();
                     return (
-                      <Text style={[styles.promptMain, { color: theme.textPrimary }]}>{String(card.prompt.zh ?? '')}</Text>
+                      <Pressable
+                        style={{ width: '100%', flex: 1, alignItems: 'center', justifyContent: 'center' }}
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          if (frontEn) triggerSpeakEnglish(frontEn, true);
+                        }}
+                      >
+                        <Animated.View
+                          style={[
+                            {
+                              paddingHorizontal: 14,
+                              paddingVertical: 6,
+                            },
+                            speakAnimatedStyle,
+                          ]}
+                        >
+                          <Text style={[styles.promptMain, { color: isSpeakingWord ? theme.subjectEnglish : theme.textPrimary }]}>
+                            {frontEn}
+                          </Text>
+                        </Animated.View>
+                      </Pressable>
                     );
                   })()}
                   {card.templateType === 'poem' && (
@@ -1758,9 +2014,11 @@ export default function TodayScreen() {
                       )}
                     </Animated.View>
                   ) : card.templateType === 'english' ? (() => {
-                    const backWord = String(card.answer.word ?? card.answer.en ?? '').trim();
+                    const backWord = String(card.answer.word ?? card.answer.en ?? card.prompt.word ?? card.prompt.en ?? '').trim();
+                    const frontZh = String(card.prompt.zh ?? card.answer.zh ?? card.answer.meaning ?? '').trim();
                     const backZh = String(card.answer.zh ?? card.answer.meaning ?? '').trim();
-                    const speakTarget = backWord || String(card.prompt.word ?? card.prompt.en ?? '').trim();
+                    const showBackZh = Boolean(backZh) && backZh !== frontZh;
+                    const speakTarget = backWord;
                     return (
                       <Pressable
                         style={{ width: '100%', flex: 1, minHeight: 180, maxWidth: 560, alignItems: 'center', justifyContent: 'flex-start' }}
@@ -1790,7 +2048,7 @@ export default function TodayScreen() {
                             {String(card.answer.pos ?? '')} {String(card.answer.phonetic ?? '')}
                           </Text>
                         )}
-                        {Boolean(backZh) && (
+                        {showBackZh && (
                           <Text style={[styles.ansMeaning, { color: theme.textPrimary, marginTop: 4 }]}>{backZh}</Text>
                         )}
                         {Boolean(card.answer.example) && (
@@ -1832,7 +2090,40 @@ export default function TodayScreen() {
 
           {/* Fixed 68px Bottom Action Bar (Zero Jump; rating buttons appear after flipping) */}
           <View style={styles.studyActions}>
-            {flipped && (
+            {flipped && isCramMode ? (
+              <>
+                <TactilePressable
+                  style={[
+                    styles.rateBtn,
+                    {
+                      backgroundColor: themeMode === 'dark' ? theme.stateForgotBg : '#FFF5F4',
+                      borderColor: theme.stateForgotBorder,
+                      borderBottomColor: themeMode === 'dark' ? 'rgba(224, 117, 117, 0.4)' : 'rgba(196, 77, 77, 0.34)',
+                    },
+                  ]}
+                  onPress={() => void handleCramRate('retry')}
+                >
+                  <Text style={[styles.rateMain, { color: theme.stateForgot }]}>不会 · 再来</Text>
+                  <Text style={[styles.rateSub, { color: theme.stateForgot, opacity: 0.8 }]}>稍后重刷</Text>
+                </TactilePressable>
+                <TactilePressable
+                  style={[
+                    styles.rateBtn,
+                    {
+                      backgroundColor: theme.subjectChinese,
+                      borderColor: themeMode === 'dark' ? 'rgba(82, 183, 136, 0.42)' : 'rgba(24, 62, 46, 0.28)',
+                      borderBottomColor: themeMode === 'dark' ? '#368A62' : '#1B4332',
+                      shadowColor: '#1B4332',
+                      shadowOpacity: themeMode === 'dark' ? 0.26 : 0.2,
+                    },
+                  ]}
+                  onPress={() => void handleCramRate('pass')}
+                >
+                  <Text style={[styles.rateMain, { color: '#FFFFFF' }]}>会了 · 过</Text>
+                  <Text style={[styles.rateSub, { color: 'rgba(255,255,255,0.85)' }]}>移出本轮</Text>
+                </TactilePressable>
+              </>
+            ) : flipped && (
               <>
                 <TactilePressable
                   disabled={ratingLocked}
@@ -2278,6 +2569,103 @@ export default function TodayScreen() {
                   )}
                 </View>
 
+                {/* Exam Cram Card — compact secondary card directly below Today Review */}
+                {(() => {
+                  const latestActiveCram = cramSessions.find((s) => s.status === 'active') ?? null;
+                  const activeLeft = latestActiveCram
+                    ? latestActiveCram.roundQueue.length + latestActiveCram.retryQueue.length
+                    : 0;
+                  const cramPct = latestActiveCram && latestActiveCram.totalCards > 0
+                    ? Math.round((latestActiveCram.masteredIds.length / latestActiveCram.totalCards) * 100)
+                    : 0;
+                  return (
+                    <View
+                      style={[
+                        styles.cardBox,
+                        isPhone && { paddingHorizontal: 20, paddingVertical: 16 },
+                        {
+                          backgroundColor: theme.bgSurface,
+                          gap: 12,
+                        },
+                      ]}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }}>考前速刷</Text>
+                        {latestActiveCram && (
+                          <TactilePressable
+                            haptic="light"
+                            hitSlop={8}
+                            onPress={() => setCramModalOpen(true)}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
+                          >
+                            <Text style={{ fontSize: 13.5, fontWeight: '500', color: theme.textSecondary }}>选单元</Text>
+                            <FlatIcon name="chevronRight" size={14} color={theme.textMuted} />
+                          </TactilePressable>
+                        )}
+                      </View>
+
+                      {latestActiveCram ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                          <View style={{ flex: 1, gap: 6 }}>
+                            <Text style={{ fontSize: 14.5, fontWeight: '600', color: theme.textPrimary }} numberOfLines={1}>
+                              {latestActiveCram.title}
+                            </Text>
+                            <View style={{ height: 4, borderRadius: 2, backgroundColor: theme.bgSubtle, overflow: 'hidden' }}>
+                              <View
+                                style={{
+                                  height: '100%',
+                                  width: `${cramPct}%`,
+                                  borderRadius: 2,
+                                  backgroundColor: theme.subjectChinese,
+                                }}
+                              />
+                            </View>
+                            <Text style={{ fontSize: 12.5, color: theme.textMuted, fontVariant: ['tabular-nums'] }}>
+                              第 {latestActiveCram.round} 轮 · 已过 {latestActiveCram.masteredIds.length}/{latestActiveCram.totalCards} · 剩 {activeLeft} 张
+                            </Text>
+                          </View>
+                          <TactilePressable
+                            haptic="light"
+                            onPress={() => startCramStudy(latestActiveCram)}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 5,
+                              paddingHorizontal: 16,
+                              height: 38,
+                              borderRadius: 999,
+                              backgroundColor: theme.subjectChineseBg,
+                            }}
+                          >
+                            <FlatIcon name="play" size={13} color={theme.subjectChinese} />
+                            <Text style={{ fontSize: 14, fontWeight: '700', color: theme.subjectChinese }}>开始</Text>
+                          </TactilePressable>
+                        </View>
+                      ) : (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                          <Text style={{ flex: 1, fontSize: 13.5, color: theme.textSecondary, lineHeight: 19 }}>
+                            按单元快速过一遍，会的一遍过，不会的反复练
+                          </Text>
+                          <TactilePressable
+                            haptic="light"
+                            onPress={() => setCramModalOpen(true)}
+                            style={{
+                              paddingHorizontal: 16,
+                              height: 36,
+                              borderRadius: 999,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              backgroundColor: theme.subjectChinese,
+                            }}
+                          >
+                            <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#FFFFFF' }}>选单元</Text>
+                          </TactilePressable>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })()}
+
                 <View style={[styles.cardBox, isPhone && { padding: 22 }, { flex: 1, backgroundColor: theme.bgSurface, justifyContent: 'space-between' }]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }}>本周坚持</Text>
@@ -2528,48 +2916,23 @@ export default function TodayScreen() {
 
               {/* Hero Card: Points Balance & Wish Goal */}
               <View style={[...profileCardSurface, { padding: isPhone ? 18 : 22, gap: 14 }]}>
-                {/* Balance Row */}
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <View style={{ gap: 2 }}>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary }}>当前可用积分</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
-                      <Text
-                        style={{
-                          fontSize: 36,
-                          fontWeight: '800',
-                          color: theme.accentGold,
-                          fontVariant: ['tabular-nums'],
-                          letterSpacing: -0.8,
-                          lineHeight: 42,
-                        }}
-                      >
-                        {balance}
-                      </Text>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: theme.accentGold }}>分</Text>
-                    </View>
+                <View style={{ gap: 2 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary }}>当前可用积分</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+                    <Text
+                      style={{
+                        fontSize: 36,
+                        fontWeight: '800',
+                        color: theme.accentGold,
+                        fontVariant: ['tabular-nums'],
+                        letterSpacing: -0.8,
+                        lineHeight: 42,
+                      }}
+                    >
+                      {balance}
+                    </Text>
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: theme.accentGold }}>分</Text>
                   </View>
-                  <TactilePressable
-                    haptic="none"
-                    accessibilityLabel="刷新余额"
-                    disabled={refreshingRewards}
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: 17,
-                      backgroundColor: refreshingRewards ? theme.subjectChineseBg : theme.bgSubtle,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                    onPress={() => void handleRefreshRewards()}
-                  >
-                    <Animated.View style={refreshSpinStyle}>
-                      <FlatIcon
-                        name="refresh"
-                        size={15.5}
-                        color={refreshingRewards ? theme.subjectChinese : theme.textSecondary}
-                      />
-                    </Animated.View>
-                  </TactilePressable>
                 </View>
 
                 {/* Active Wish Inset Panel */}
@@ -3414,6 +3777,26 @@ export default function TodayScreen() {
         bookProgressMap={bookProgressMap}
         onToggleBook={(bookId) => void toggleTextbookEnabled(bookId)}
         onClose={handleCloseAddBookDrawer}
+      />
+
+      {/* Exam Unit Cram Picker Drawer */}
+      <CramModal
+        visible={cramModalOpen}
+        isLandscapePad={isLandscapePad}
+        onClose={() => setCramModalOpen(false)}
+        onStartSession={startCramStudy}
+        theme={theme}
+        subjects={subjects}
+        textbooks={activeBooks}
+        enabledBookIds={enabledBookIds}
+        nodes={nodes}
+        cards={cards}
+        states={states}
+        sessions={cramSessions}
+        cardHistory={cramHistory}
+        authBase={auth.base}
+        authToken={auth.session?.token}
+        onDataChanged={reloadLocal}
       />
 
       {/* Textbook Directory Drawer (Right Drawer on Pad Landscape, Bottom Sheet on Portrait/Phone) */}

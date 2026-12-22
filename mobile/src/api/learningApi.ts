@@ -1,4 +1,5 @@
 import { request } from './client';
+import type { CramCardHistory, CramSession } from '../domain/cram';
 import type { CardState, LearnerSettings, ReviewRating } from '../domain/srs';
 
 export interface RemoteSubject {
@@ -254,5 +255,55 @@ export function fetchRewardsHistory(
     undefined,
     token,
     { method: 'GET' },
+  );
+}
+
+export function fetchCramState(base: string, token: string) {
+  return request<{ sessions: CramSession[]; cardHistory: CramCardHistory[] }>(
+    base,
+    '/learning/cram/state',
+    undefined,
+    token,
+    { method: 'GET' },
+  );
+}
+
+export function upsertCramSession(base: string, token: string, session: CramSession) {
+  return request<{ ok: boolean; ignoredStale?: boolean; session?: CramSession }>(
+    base,
+    `/learning/cram/sessions/${encodeURIComponent(session.id)}`,
+    session,
+    token,
+    { method: 'PUT' },
+  );
+}
+
+export function archiveCramSession(base: string, token: string, sessionId: string) {
+  return request<{ ok: boolean; archived: boolean }>(
+    base,
+    `/learning/cram/sessions/${encodeURIComponent(sessionId)}`,
+    undefined,
+    token,
+    { method: 'DELETE' },
+  );
+}
+
+export function upsertCramHistory(base: string, token: string, items: CramCardHistory[]) {
+  return request<{ ok: boolean; count: number }>(
+    base,
+    '/learning/cram/history/upsert',
+    { items },
+    token,
+    { method: 'POST' },
+  );
+}
+
+export function feedCramCardsToSrs(base: string, token: string, cardIds: string[], dueOn: string) {
+  return request<{ ok: boolean; updated: number; latestSeq?: number }>(
+    base,
+    '/learning/cram/feed-srs',
+    { cardIds, dueOn },
+    token,
+    { method: 'POST' },
   );
 }
