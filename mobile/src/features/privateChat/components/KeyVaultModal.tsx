@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -44,6 +44,7 @@ export function KeyVaultModal({
   const [passphrase, setPassphrase] = useState('');
   const [confirmPassphrase, setConfirmPassphrase] = useState('');
   const [accountPassword, setAccountPassword] = useState('');
+  const [customMode, setCustomMode] = useState(false);
   const [copied, setCopied] = useState(false);
   const [localError, setLocalError] = useState('');
   const [confirmedReset, setConfirmedReset] = useState(false);
@@ -51,20 +52,38 @@ export function KeyVaultModal({
   const needsCreatePass = mode === 'create' || mode === 'rewrap' || mode === 'reset';
   const needsAccountPwd = mode === 'create' || mode === 'rewrap' || mode === 'reset';
 
+  // Auto-generate a high-entropy recovery key whenever opening create / rewrap / reset
+  useEffect(() => {
+    if (!visible) return;
+    setLocalError('');
+    setAccountPassword('');
+    setCopied(false);
+    setConfirmedReset(false);
+    setCustomMode(false);
+    if (needsCreatePass) {
+      const gen = generateRecoveryPassphrase();
+      setPassphrase(gen);
+      setConfirmPassphrase(gen);
+    } else {
+      setPassphrase('');
+      setConfirmPassphrase('');
+    }
+  }, [visible, mode, needsCreatePass]);
+
   const title = useMemo(() => {
     switch (mode) {
       case 'create':
-        return '设置独立恢复口令';
+        return '保存专属恢复密钥';
       case 'unlock':
         return '解锁加密身份';
       case 'rewrap':
-        return '更换恢复口令';
+        return '更换恢复密钥';
       case 'reset':
         return '重置身份密钥';
     }
   }, [mode]);
 
-  function handleGenerate() {
+  function handleRegenerate() {
     const gen = generateRecoveryPassphrase();
     setPassphrase(gen);
     setConfirmPassphrase(gen);
@@ -76,30 +95,43 @@ export function KeyVaultModal({
     if (!passphrase) return;
     await Clipboard.setStringAsync(passphrase);
     setCopied(true);
+    setLocalError('');
+  }
+
+  async function handlePasteUnlock() {
+    const text = (await Clipboard.getStringAsync()).trim();
+    if (text) {
+      setPassphrase(text);
+      setLocalError('');
+    }
   }
 
   function handleSubmit() {
     setLocalError('');
     if (mode === 'unlock') {
-      if (!passphrase) {
-        setLocalError('请输入恢复口令。');
+      if (!passphrase.trim()) {
+        setLocalError('请粘贴或输入恢复密钥。');
         return;
       }
-      onUnlock(passphrase);
+      onUnlock(passphrase.trim());
       return;
     }
 
+    if (!customMode && !copied) {
+      setLocalError('请先点击「一键复制恢复密钥」保存后再继续。');
+      return;
+    }
     const vErr = validatePassphrase(passphrase);
     if (vErr) {
       setLocalError(vErr);
       return;
     }
-    if (passphrase !== confirmPassphrase) {
+    if (customMode && passphrase !== confirmPassphrase) {
       setLocalError('两次输入的恢复口令不一致。');
       return;
     }
     if (!accountPassword) {
-      setLocalError('请输入竹简登录密码以完成二次验证。');
+      setLocalError('请输入竹简登录密码以完成确认。');
       return;
     }
     if (mode === 'reset' && !confirmedReset) {
@@ -122,17 +154,17 @@ export function KeyVaultModal({
 
             {mode === 'create' && (
               <Text style={[styles.desc, { color: theme.textSecondary }]}>
-                恢复口令仅用于本机加解密您的私密密钥保险箱，永不上传服务器。请勿与竹简登录密码或彩蛋暗号相同，并妥善离线保管。
+                已自动生成高强度恢复密钥（仅用于换机或重装时解锁历史记录，日常无需输入，服务器不可见）。点击复制后存到手机备忘录即可。
               </Text>
             )}
             {mode === 'unlock' && (
               <Text style={[styles.desc, { color: theme.textSecondary }]}>
-                检测到云端已有您的加密密钥保险箱，请输入恢复口令在本机解锁。解锁后本机日常无需重复输入。
+                检测到云端已有您的加密密钥保险箱，请粘贴之前保存的恢复密钥在本机解锁。
               </Text>
             )}
             {mode === 'rewrap' && (
               <Text style={[styles.desc, { color: theme.textSecondary }]}>
-                将在保留当前身份与历史消息的前提下，用新恢复口令重新加密云端备份。
+                已生成新恢复密钥，确认后将保留所有历史消息并用新密钥重新加密云端备份。
               </Text>
             )}
             {mode === 'reset' && (
@@ -141,66 +173,103 @@ export function KeyVaultModal({
               </Text>
             )}
 
-            {needsCreatePass && (
-              <View style={styles.genRow}>
-                <TactilePressable
-                  style={[styles.smallBtn, { backgroundColor: theme.bgSubtle }]}
-                  onPress={handleGenerate}
-                  disabled={busy}
-                >
-                  <Text style={{ color: theme.textPrimary, fontWeight: '600', fontSize: 13.5 }}>
-                    生成高强度随机口令
-                  </Text>
-                </TactilePressable>
-                {!!passphrase && (
+            {needsCreatePass && !customMode && (
+              <View style={[styles.keyCard, { backgroundColor: theme.bgPaper, borderColor: theme.border }]}>
+                <Text selectable style={[styles.keyText, { color: theme.textPrimary }]}>
+                  {passphrase}
+                </Text>
+                <View style={styles.genRow}>
                   <TactilePressable
-                    style={[styles.smallBtn, { backgroundColor: theme.bgSubtle }]}
+                    style={[
+                      styles.copyBtn,
+                      { backgroundColor: copied ? theme.stateGoodBg : theme.subjectChinese },
+                    ]}
                     onPress={() => void handleCopy()}
                     disabled={busy}
                   >
-                    <Text style={{ color: theme.subjectChinese, fontWeight: '600', fontSize: 13.5 }}>
-                      {copied ? '已复制' : '复制口令'}
+                    <Text
+                      style={{
+                        color: copied ? theme.stateGood : '#FFFFFF',
+                        fontWeight: '700',
+                        fontSize: 14,
+                      }}
+                    >
+                      {copied ? '✓ 已复制，可继续确认' : '一键复制恢复密钥'}
                     </Text>
                   </TactilePressable>
-                )}
+                  <TactilePressable
+                    style={[styles.smallBtn, { backgroundColor: theme.bgSubtle }]}
+                    onPress={handleRegenerate}
+                    disabled={busy}
+                  >
+                    <Text style={{ color: theme.textPrimary, fontWeight: '600', fontSize: 13.5 }}>
+                      换一组
+                    </Text>
+                  </TactilePressable>
+                </View>
               </View>
             )}
 
-            <TextInput
-              accessibilityLabel="恢复口令"
-              value={passphrase}
-              onChangeText={(t) => {
-                setPassphrase(t);
-                setCopied(false);
-              }}
-              placeholder={needsCreatePass ? '恢复口令（至少 15 个字符）' : '请输入恢复口令'}
-              placeholderTextColor={theme.textMuted}
-              secureTextEntry={mode === 'unlock'}
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!busy}
-              style={[
-                styles.input,
-                { borderColor: theme.border, backgroundColor: theme.bgPaper, color: theme.textPrimary },
-              ]}
-            />
+            {mode === 'unlock' && (
+              <>
+                <TextInput
+                  accessibilityLabel="恢复密钥"
+                  value={passphrase}
+                  onChangeText={setPassphrase}
+                  placeholder="粘贴或输入恢复密钥"
+                  placeholderTextColor={theme.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!busy}
+                  style={[
+                    styles.input,
+                    { borderColor: theme.border, backgroundColor: theme.bgPaper, color: theme.textPrimary },
+                  ]}
+                />
+                <TactilePressable
+                  style={[styles.smallBtn, { backgroundColor: theme.bgSubtle, alignSelf: 'flex-start' }]}
+                  onPress={() => void handlePasteUnlock()}
+                  disabled={busy}
+                >
+                  <Text style={{ color: theme.subjectChinese, fontWeight: '600', fontSize: 13.5 }}>
+                    从剪贴板粘贴
+                  </Text>
+                </TactilePressable>
+              </>
+            )}
 
-            {needsCreatePass && (
-              <TextInput
-                accessibilityLabel="确认恢复口令"
-                value={confirmPassphrase}
-                onChangeText={setConfirmPassphrase}
-                placeholder="再次输入恢复口令"
-                placeholderTextColor={theme.textMuted}
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!busy}
-                style={[
-                  styles.input,
-                  { borderColor: theme.border, backgroundColor: theme.bgPaper, color: theme.textPrimary },
-                ]}
-              />
+            {needsCreatePass && customMode && (
+              <>
+                <TextInput
+                  accessibilityLabel="自定义恢复口令"
+                  value={passphrase}
+                  onChangeText={setPassphrase}
+                  placeholder="自定义恢复口令（至少 15 个字符）"
+                  placeholderTextColor={theme.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!busy}
+                  style={[
+                    styles.input,
+                    { borderColor: theme.border, backgroundColor: theme.bgPaper, color: theme.textPrimary },
+                  ]}
+                />
+                <TextInput
+                  accessibilityLabel="确认恢复口令"
+                  value={confirmPassphrase}
+                  onChangeText={setConfirmPassphrase}
+                  placeholder="再次输入恢复口令"
+                  placeholderTextColor={theme.textMuted}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!busy}
+                  style={[
+                    styles.input,
+                    { borderColor: theme.border, backgroundColor: theme.bgPaper, color: theme.textPrimary },
+                  ]}
+                />
+              </>
             )}
 
             {needsAccountPwd && (
@@ -208,7 +277,7 @@ export function KeyVaultModal({
                 accessibilityLabel="竹简登录密码"
                 value={accountPassword}
                 onChangeText={setAccountPassword}
-                placeholder="输入竹简登录密码（二次身份验证）"
+                placeholder="输入竹简登录密码确认身份"
                 placeholderTextColor={theme.textMuted}
                 secureTextEntry
                 autoCapitalize="none"
@@ -265,15 +334,42 @@ export function KeyVaultModal({
                 {busy ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>确认</Text>
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>
+                    {needsCreatePass ? '已保存，开启加密' : '解锁'}
+                  </Text>
                 )}
               </TactilePressable>
             </View>
 
+            {needsCreatePass && (
+              <TactilePressable
+                onPress={() => {
+                  const next = !customMode;
+                  setCustomMode(next);
+                  setLocalError('');
+                  if (next) {
+                    setPassphrase('');
+                    setConfirmPassphrase('');
+                  } else {
+                    const gen = generateRecoveryPassphrase();
+                    setPassphrase(gen);
+                    setConfirmPassphrase(gen);
+                    setCopied(false);
+                  }
+                }}
+                style={styles.resetLink}
+                disabled={busy}
+              >
+                <Text style={{ color: theme.textMuted, fontSize: 13 }}>
+                  {customMode ? '改用系统自动生成恢复密钥（推荐）' : '高级选项：手动输入自定义口令'}
+                </Text>
+              </TactilePressable>
+            )}
+
             {mode === 'unlock' && onSwitchToReset && (
               <TactilePressable onPress={onSwitchToReset} style={styles.resetLink} disabled={busy}>
                 <Text style={{ color: theme.textMuted, fontSize: 13 }}>
-                  忘记恢复口令？查看重置身份选项
+                  忘记恢复密钥？查看重置身份选项
                 </Text>
               </TactilePressable>
             )}
@@ -295,8 +391,35 @@ const styles = StyleSheet.create({
   content: { padding: 22, gap: 12 },
   title: { fontSize: 20, fontWeight: '700' },
   desc: { fontSize: 13.5, lineHeight: 20 },
-  genRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  smallBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  keyCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    gap: 12,
+  },
+  keyText: {
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: 1,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  genRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  copyBtn: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  smallBtn: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   input: {
     borderWidth: 1,
     borderRadius: 12,
