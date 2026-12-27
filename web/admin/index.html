@@ -22,6 +22,7 @@
       <button class="btn btn-soft admin-tab" data-tab="users" type="button">账号管理</button>
       <button class="btn btn-soft admin-tab" data-tab="ai" type="button">AI 服务</button>
       <button class="btn btn-soft admin-tab" data-tab="android" type="button">Android 版本</button>
+      <button class="btn btn-soft admin-tab" data-tab="privateChat" type="button">私密彩蛋</button>
       <span id="userLabel" style="font-size:13px;color:var(--text-secondary);margin-left:6px;"></span>
       <button class="btn btn-soft" id="logoutBtn" type="button">退出</button>
     </div>
@@ -371,12 +372,68 @@
         <ul id="androidReleaseList"></ul>
       </div>
     </section>
+    <section id="tabPrivateChat" class="hidden">
+      <div id="pcAccessDenied" class="card hidden">
+        <h2>未获授权</h2>
+        <p style="color:var(--text-secondary);margin-top:6px;">当前账号未在私密彩蛋运营名单中，如需管理请通过运维命令授予权限。</p>
+      </div>
+      <div id="pcContent" class="grid-2 hidden">
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="card">
+            <h2 style="font-size:17px;margin-bottom:10px;">新建双人房间</h2>
+            <form id="pcCreateRoomForm">
+              <div class="field"><label>备注名</label><input id="pcRoomName" placeholder="如：两人空间" /></div>
+              <div class="field"><label>成员 A（手机号 / 邮箱 / 用户 ID）</label><input id="pcUserA" required placeholder="11位手机号、邮箱或 users.id" /></div>
+              <div class="field"><label>成员 B（手机号 / 邮箱 / 用户 ID）</label><input id="pcUserB" required placeholder="11位手机号、邮箱或 users.id" /></div>
+              <div class="field"><label>彩蛋暗号（保存后不回显）</label><input id="pcEntryCode" type="password" required minlength="2" placeholder="至少 2 位字符" /></div>
+              <button class="btn btn-primary" type="submit" style="width:100%;">创建房间</button>
+            </form>
+          </div>
+          <div class="card">
+            <h2 style="font-size:17px;margin-bottom:10px;">新增彩蛋主题规则</h2>
+            <form id="pcCreatePortalForm">
+              <div class="field">
+                <label>主题</label>
+                <select id="pcThemeKey">
+                  <option value="default">默认星空</option>
+                  <option value="christmas">圣诞节</option>
+                  <option value="valentine">情人节</option>
+                  <option value="birthday">生日</option>
+                  <option value="custom">自定义 HTTPS</option>
+                </select>
+              </div>
+              <div class="field"><label>标题</label><input id="pcPortalTitle" placeholder="彩蛋" /></div>
+              <div class="field"><label>副标题</label><input id="pcPortalSubtitle" placeholder="输入暗号开启私密空间" /></div>
+              <div class="field"><label>自定义 HTTPS URL（仅 custom 主题）</label><input id="pcPortalUrl" placeholder="https://review.studynote.me/easter-eggs/..." /></div>
+              <div class="field"><label>起止日期（MM-DD，可选，支持跨年）</label>
+                <div style="display:flex;gap:8px;">
+                  <input id="pcStartMmdd" placeholder="12-24" />
+                  <input id="pcEndMmdd" placeholder="12-26" />
+                </div>
+              </div>
+              <div class="field"><label>优先级（数字越大越优先）</label><input id="pcPriority" type="number" value="0" /></div>
+              <button class="btn btn-soft" type="submit" style="width:100%;">保存主题规则</button>
+            </form>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="card">
+            <h2 style="font-size:17px;margin-bottom:10px;">私密房间列表</h2>
+            <div id="pcRoomList"></div>
+          </div>
+          <div class="card">
+            <h2 style="font-size:17px;margin-bottom:10px;">彩蛋主题列表</h2>
+            <div id="pcPortalList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div id="bookModalBackdrop" class="book-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="教材卡片管理">
     <div id="editorPane" class="book-modal"></div>
   </div>
   <div id="quickReviewRoot"></div>
-  <script src="./app.js?v=19"></script>
+  <script src="./app.js?v=20"></script>
 </body>
 </html>

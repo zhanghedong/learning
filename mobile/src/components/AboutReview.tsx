@@ -1,9 +1,12 @@
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
+import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { checkAndroidUpdate, type AndroidRelease } from '../api/androidUpdate';
+import { useAuth } from '../auth/AuthProvider';
+import { fetchPortal } from '../features/privateChat/api/chatApi';
 import { useTheme } from '../theme/ThemeProvider';
 import { BottomSheetDrawer } from './BottomSheetDrawer';
 import { FlatIcon } from './FlatIcon';
@@ -53,7 +56,7 @@ export function AboutReviewDrawer({ visible, isLandscapePad, theme, onClose }: A
             onSelectDocument={setDocumentKey}
           />
         </>
-      ) : <AboutReview onSelectDocument={setDocumentKey} />)}
+      ) : <AboutReview onSelectDocument={setDocumentKey} onCloseDrawer={onClose} />)}
     </BottomSheetDrawer>
   );
 }
@@ -121,8 +124,30 @@ function AboutDocument({ url, onSelectDocument }: {
   );
 }
 
-function AboutReview({ onSelectDocument }: { onSelectDocument: (key: DocumentKey) => void }) {
+function AboutReview({
+  onSelectDocument,
+  onCloseDrawer,
+}: {
+  onSelectDocument: (key: DocumentKey) => void;
+  onCloseDrawer: () => void;
+}) {
   const { theme } = useTheme();
+  const auth = useAuth();
+  const router = useRouter();
+  const [portalEligible, setPortalEligible] = useState(false);
+
+  useEffect(() => {
+    const token = auth.session?.token;
+    if (!auth.base || !token) {
+      setPortalEligible(false);
+      return;
+    }
+    const ctrl = new AbortController();
+    void fetchPortal(auth.base, token, ctrl.signal)
+      .then((res) => setPortalEligible(Boolean(res.eligible)))
+      .catch(() => setPortalEligible(false));
+    return () => ctrl.abort();
+  }, [auth.base, auth.session?.token]);
   const version = Application.nativeApplicationVersion ?? Constants.expoConfig?.version;
   const build = Application.nativeBuildVersion;
   const revision = Constants.expoConfig?.extra?.buildRevision;
@@ -225,6 +250,19 @@ function AboutReview({ onSelectDocument }: { onSelectDocument: (key: DocumentKey
             <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
           </TactilePressable>
         ))}
+        {portalEligible && (
+          <TactilePressable
+            accessibilityRole="button"
+            onPress={() => {
+              onCloseDrawer();
+              router.push('/private-chat' as never);
+            }}
+            style={styles.documentLink}
+          >
+            <Text style={{ color: theme.textPrimary, fontSize: 16 }}>彩蛋</Text>
+            <FlatIcon name="chevronRight" size={16} color={theme.textMuted} />
+          </TactilePressable>
+        )}
       </View>
     </View>
   );

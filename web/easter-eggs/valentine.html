@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Valentine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(ellipse at 50% 22%, #4a1c30 0%, #210c19 55%, #0e060c 100%);
+      user-select: none; -webkit-user-select: none;
+    }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .glow {
+      position: fixed; left: 50%; top: 22%; transform: translate(-50%, -50%);
+      width: 300px; height: 300px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(244, 148, 178, 0.25) 0%, rgba(244, 148, 178, 0) 70%);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="glow"></div>
+  <canvas id="petals"></canvas>
+  <script>
+    (function () {
+      const c = document.getElementById('petals');
+      const ctx = c.getContext('2d');
+      let w = 0, h = 0, dpr = 1;
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth; h = window.innerHeight;
+        c.width = w * dpr; c.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize(); window.addEventListener('resize', resize);
+      const items = Array.from({ length: 42 }, () => ({
+        x: Math.random() * w, y: Math.random() * h,
+        rx: Math.random() * 5 + 3, ry: Math.random() * 3 + 2,
+        rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 0.02,
+        vy: Math.random() * 0.55 + 0.25, vx: (Math.random() - 0.5) * 0.35,
+        alpha: Math.random() * 0.45 + 0.25
+      }));
+      function tick() {
+        ctx.clearRect(0, 0, w, h);
+        for (const p of items) {
+          p.y += p.vy; p.x += p.vx; p.rot += p.vr;
+          if (p.y > h + 14) { p.y = -14; p.x = Math.random() * w; }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 178, 200, ' + p.alpha.toFixed(2) + ')';
+          ctx.fill();
+          ctx.restore();
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

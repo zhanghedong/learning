@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"review/server/internal/privatechat"
 )
 
 type Config struct {
@@ -44,6 +46,7 @@ type Server struct {
 	aiSummarySlot   chan struct{}
 	aiDirectClient  *http.Client
 	avatarOSSClient *http.Client
+	privateChat     *privatechat.Service
 
 	androidReleaseMu sync.Mutex
 }
@@ -114,7 +117,44 @@ func New(db *sql.DB, c Config) (*Server, error) {
 	if err := s.loadAIModelPlans(context.Background(), routing); err != nil {
 		return nil, err
 	}
+	var pcOSS *privatechat.MediaOSSConfig
+	if c.OSS != nil {
+		pcOSS = &privatechat.MediaOSSConfig{
+			Endpoint:        c.OSS.Endpoint,
+			Bucket:          c.OSS.Bucket,
+			AccessKeyID:     c.OSS.AccessKeyID,
+			AccessKeySecret: c.OSS.AccessKeySecret,
+		}
+	}
+	s.privateChat = privatechat.New(privatechat.Deps{
+		DB:             db,
+		Authenticate:   s.privateChatAuth,
+		VerifyPassword: checkPassword,
+		RateLimit:      s.limit,
+		OSS:            pcOSS,
+	})
 	return s, nil
+}
+func (s *Server) privateChatAuth(r *http.Request) (privatechat.AuthPrincipal, error) {
+	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if token == "" || len(token) > 128 || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		return privatechat.AuthPrincipal{}, unauthorized()
+	}
+	th := tokenHash(token)
+	var p privatechat.AuthPrincipal
+	p.SessionHash = th
+	err := s.db.QueryRowContext(r.Context(), `
+		SELECT u.id, u.password_hash, u.must_change_password, u.role, s.expires_at
+		FROM sessions s JOIN users u ON s.user_id=u.id
+		WHERE s.token_hash=? AND s.expires_at>? AND u.status='active'
+	`, th, time.Now().Unix()).Scan(&p.UserID, &p.PasswordHash, &p.MustChangePassword, &p.Role, &p.SessionExpiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return privatechat.AuthPrincipal{}, unauthorized()
+	}
+	if err != nil {
+		return privatechat.AuthPrincipal{}, err
+	}
+	return p, nil
 }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -122,6 +162,7 @@ func (s *Server) Handler() http.Handler {
 	s.learningRoutes(mux)
 	s.aiRoutes(mux)
 	s.androidReleaseRoutes(mux)
+	s.privateChat.RegisterRoutes(mux)
 	mux.HandleFunc("GET /healthz", s.wrap(func(w http.ResponseWriter, r *http.Request) error {
 		if e := s.db.PingContext(r.Context()); e != nil {
 			return e
@@ -342,6 +383,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 	if _, err = s.db.ExecContext(r.Context(), `DELETE FROM sessions WHERE token_hash=?`, p.token); err != nil {
 		return err
 	}
+	s.privateChat.DisconnectSession(p.token)
 	return send(w, 200, map[string]bool{"ok": true})
 }
 func (s *Server) codeHash(id, code string) string {
@@ -503,6 +545,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
+	s.privateChat.DisconnectUser(p.user.ID)
 	return send(w, 200, map[string]bool{"ok": true})
 }
 func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) error {
@@ -540,6 +583,12 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err = tx.Commit(); err != nil {
 		return err
+	}
+	if s.privateChat != nil {
+		var uid string
+		if qerr := s.db.QueryRowContext(r.Context(), `SELECT user_id FROM user_identities WHERE normalized_value=?`, value).Scan(&uid); qerr == nil && uid != "" {
+			s.privateChat.DisconnectUser(uid)
+		}
 	}
 	return send(w, 200, map[string]bool{"ok": true})
 }
@@ -602,6 +651,11 @@ func (s *Server) Cleanup(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at<?`, time.Now().Unix())
 	if err != nil {
 		return err
+	}
+	if s.privateChat != nil {
+		if err := s.privateChat.Cleanup(ctx); err != nil {
+			return err
+		}
 	}
 	_, err = s.db.ExecContext(ctx, `DELETE FROM verification_challenges WHERE expires_at<?`, time.Now().Add(-24*time.Hour).Unix())
 	return err

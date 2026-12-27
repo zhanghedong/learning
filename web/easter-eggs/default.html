@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>彩蛋</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(ellipse at 50% 25%, #1c352d 0%, #0e1a17 55%, #070d0c 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+      color: #f4efe4;
+      user-select: none; -webkit-user-select: none;
+    }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .glow {
+      position: fixed; left: 50%; top: 24%; transform: translate(-50%, -50%);
+      width: 260px; height: 260px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(212, 180, 118, 0.22) 0%, rgba(212, 180, 118, 0) 70%);
+      animation: breathe 5.5s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes breathe {
+      0%, 100% { transform: translate(-50%, -50%) scale(0.92); opacity: 0.7; }
+      50% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="glow"></div>
+  <canvas id="sky"></canvas>
+  <script>
+    (function () {
+      const c = document.getElementById('sky');
+      const ctx = c.getContext('2d');
+      let w = 0, h = 0, dpr = 1;
+      const stars = [];
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth; h = window.innerHeight;
+        c.width = w * dpr; c.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      for (let i = 0; i < 64; i++) {
+        stars.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: Math.random() * 1.6 + 0.4,
+          a: Math.random() * Math.PI * 2,
+          s: Math.random() * 0.014 + 0.005,
+          vy: -(Math.random() * 0.16 + 0.04)
+        });
+      }
+      function tick() {
+        ctx.clearRect(0, 0, w, h);
+        for (const p of stars) {
+          p.a += p.s;
+          p.y += p.vy;
+          if (p.y < -8) { p.y = h + 8; p.x = Math.random() * w; }
+          const alpha = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(p.a));
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(244, 232, 200, ' + alpha.toFixed(3) + ')';
+          ctx.fill();
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

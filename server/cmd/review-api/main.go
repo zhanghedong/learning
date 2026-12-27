@@ -46,6 +46,16 @@ func run() error {
 		}
 		return err
 	}
+	if len(os.Args) > 1 && os.Args[1] == "set-private-chat-operator" {
+		if len(os.Args) != 4 || (os.Args[3] != "grant" && os.Args[3] != "revoke") {
+			return errors.New("usage: review-api set-private-chat-operator IDENTIFIER grant|revoke")
+		}
+		grant := os.Args[3] == "grant"
+		if err = api.SetPrivateChatOperator(context.Background(), db, os.Args[2], grant); err == nil {
+			slog.Info("private chat operator updated", "grant", grant)
+		}
+		return err
+	}
 	if len(os.Args) > 1 && os.Args[1] == "backup" {
 		if len(os.Args) != 3 {
 			return errors.New("usage: review-api backup ABSOLUTE_DESTINATION")

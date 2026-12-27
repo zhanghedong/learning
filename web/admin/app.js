@@ -9,6 +9,7 @@
     users: 'tabUsers',
     ai: 'tabAI',
     android: 'tabAndroid',
+    privateChat: 'tabPrivateChat',
   };
 
   function createEmptyTutorLogsState() {
@@ -150,6 +151,7 @@
       if (changedTab && tab === 'users') await loadUsers();
       if (changedTab && tab === 'ai') await Promise.all([loadAIRouting(), loadAITutorPrompts()]);
       if (changedTab && tab === 'android') await loadAndroidReleases();
+      if (changedTab && tab === 'privateChat') await loadPrivateChatAdmin();
     } catch (err) {
       if (state.user && state.activeTab === tab) showFlash(err.message, true);
     }
@@ -1941,6 +1943,137 @@
     } catch (err) {
       status.textContent = err.message;
     }
+  });
+
+  async function loadPrivateChatAdmin() {
+    $('pcAccessDenied').classList.add('hidden');
+    $('pcContent').classList.add('hidden');
+    try {
+      const [{ rooms }, { portals }] = await Promise.all([
+        apiFetch('/api/v1/admin/private-chat/rooms'),
+        apiFetch('/api/v1/admin/private-chat/portals'),
+      ]);
+      $('pcContent').classList.remove('hidden');
+      $('pcRoomList').innerHTML = rooms.length ? rooms.map((r) => `
+        <div class="card" style="padding:12px;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong>${esc(r.name || '未命名房间')}</strong>
+            <span class="badge ${r.status === 'active' ? 'badge-success' : 'badge-neutral'}">${r.status === 'active' ? '启用' : '停用'}</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);margin:6px 0;">
+            ID: <code>${esc(r.id)}</code> · 门禁 v${esc(r.gateVersion)}<br/>
+            成员: <code>${esc(r.userAId)}</code> / <code>${esc(r.userBId)}</code>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-soft pc-toggle-room" data-id="${esc(r.id)}" data-status="${r.status === 'active' ? 'disabled' : 'active'}" type="button" style="min-height:32px;font-size:12px;">
+              ${r.status === 'active' ? '停用房间' : '启用房间'}
+            </button>
+            <button class="btn btn-soft pc-reset-code" data-id="${esc(r.id)}" type="button" style="min-height:32px;font-size:12px;">重设暗号</button>
+          </div>
+        </div>
+      `).join('') : '<p style="color:var(--text-secondary);">暂无房间</p>';
+
+      $('pcRoomList').querySelectorAll('.pc-toggle-room').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await apiFetch(`/api/v1/admin/private-chat/rooms/${encodeURIComponent(btn.dataset.id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ status: btn.dataset.status }),
+            });
+            showFlash('房间状态已更新，旧授权已失效。');
+            await loadPrivateChatAdmin();
+          } catch (err) { showFlash(err.message, true); }
+        });
+      });
+      $('pcRoomList').querySelectorAll('.pc-reset-code').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const code = window.prompt('请输入新的彩蛋暗号（至少 2 位，保存后不回显）：');
+          if (!code) return;
+          try {
+            await apiFetch(`/api/v1/admin/private-chat/rooms/${encodeURIComponent(btn.dataset.id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ entryCode: code }),
+            });
+            showFlash('彩蛋暗号已更新，旧授权已立即失效。');
+            await loadPrivateChatAdmin();
+          } catch (err) { showFlash(err.message, true); }
+        });
+      });
+
+      $('pcPortalList').innerHTML = portals.length ? portals.map((p) => `
+        <div class="card" style="padding:12px;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong>${esc(p.title || p.themeKey)} (${esc(p.themeKey)})</strong>
+            <span class="badge ${p.isActive ? 'badge-success' : 'badge-neutral'}">${p.isActive ? '生效中' : '已停用'}</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);margin:4px 0 8px;">
+            ${esc(p.subtitle || '')} · 优先级 ${esc(p.priority)} ${p.startMmdd ? `· ${esc(p.startMmdd)} ~ ${esc(p.endMmdd)}` : '· 默认规则'}
+          </div>
+          <button class="btn btn-soft pc-toggle-portal" data-id="${esc(p.id)}" type="button" style="min-height:30px;font-size:12px;">
+            ${p.isActive ? '停用主题' : '启用主题'}
+          </button>
+        </div>
+      `).join('') : '<p style="color:var(--text-secondary);">使用内置默认星空主题</p>';
+
+      $('pcPortalList').querySelectorAll('.pc-toggle-portal').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const item = portals.find((x) => x.id === btn.dataset.id);
+          if (!item) return;
+          try {
+            await apiFetch(`/api/v1/admin/private-chat/portals/${encodeURIComponent(item.id)}`, {
+              method: 'PUT',
+              body: JSON.stringify({ ...item, isActive: !item.isActive }),
+            });
+            showFlash('彩蛋主题状态已更新。');
+            await loadPrivateChatAdmin();
+          } catch (err) { showFlash(err.message, true); }
+        });
+      });
+    } catch (err) {
+      $('pcAccessDenied').classList.remove('hidden');
+    }
+  }
+
+  $('pcCreateRoomForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearFlash();
+    try {
+      await apiFetch('/api/v1/admin/private-chat/rooms', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: $('pcRoomName').value,
+          userAId: $('pcUserA').value,
+          userBId: $('pcUserB').value,
+          entryCode: $('pcEntryCode').value,
+        }),
+      });
+      event.currentTarget.reset();
+      showFlash('私密房间已创建。');
+      await loadPrivateChatAdmin();
+    } catch (err) { showFlash(err.message, true); }
+  });
+
+  $('pcCreatePortalForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearFlash();
+    try {
+      await apiFetch('/api/v1/admin/private-chat/portals', {
+        method: 'POST',
+        body: JSON.stringify({
+          themeKey: $('pcThemeKey').value,
+          title: $('pcPortalTitle').value,
+          subtitle: $('pcPortalSubtitle').value,
+          customUrl: $('pcPortalUrl').value,
+          startMmdd: $('pcStartMmdd').value,
+          endMmdd: $('pcEndMmdd').value,
+          isActive: true,
+          priority: Number($('pcPriority').value) || 0,
+        }),
+      });
+      event.currentTarget.reset();
+      showFlash('彩蛋主题规则已保存。');
+      await loadPrivateChatAdmin();
+    } catch (err) { showFlash(err.message, true); }
   });
 
   document.querySelectorAll('.admin-tab').forEach((btn) => {

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Merry Christmas</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(ellipse at 50% 20%, #1d3c2e 0%, #0d1d17 55%, #07100c 100%);
+      user-select: none; -webkit-user-select: none;
+    }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .halo {
+      position: fixed; left: 50%; top: 18%; transform: translate(-50%, -50%);
+      width: 280px; height: 280px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(246, 206, 120, 0.28) 0%, rgba(210, 68, 68, 0.08) 48%, transparent 72%);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="halo"></div>
+  <canvas id="snow"></canvas>
+  <script>
+    (function () {
+      const c = document.getElementById('snow');
+      const ctx = c.getContext('2d');
+      let w = 0, h = 0, dpr = 1;
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth; h = window.innerHeight;
+        c.width = w * dpr; c.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize(); window.addEventListener('resize', resize);
+      const flakes = Array.from({ length: 78 }, () => ({
+        x: Math.random() * w, y: Math.random() * h,
+        r: Math.random() * 2.4 + 0.8,
+        vy: Math.random() * 0.8 + 0.35,
+        vx: (Math.random() - 0.5) * 0.4,
+        phase: Math.random() * Math.PI * 2,
+        warm: Math.random() < 0.18
+      }));
+      function tick() {
+        ctx.clearRect(0, 0, w, h);
+        for (const f of flakes) {
+          f.phase += 0.015;
+          f.y += f.vy;
+          f.x += f.vx + Math.sin(f.phase) * 0.3;
+          if (f.y > h + 8) { f.y = -8; f.x = Math.random() * w; }
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = f.warm ? 'rgba(255, 222, 148, 0.72)' : 'rgba(245, 250, 255, 0.65)';
+          ctx.fill();
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

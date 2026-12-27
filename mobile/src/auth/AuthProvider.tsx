@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { ApiError, normalizeServer, request } from '../api/client';
 import { submitLearningReviews } from '../api/learningApi';
+import { cleanupPrivateChatForScope } from '../features/privateChat/cleanup';
 import { learningStore, progressStore } from '../storage/database';
 import { accountScope } from '../storage/progressStore';
 
@@ -49,6 +50,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
 
   async function persist(next: Saved) {
+    const prev = current.current;
+    if (
+      prev.session?.user?.id &&
+      (prev.base !== next.base || prev.session.user.id !== next.session?.user?.id)
+    ) {
+      await cleanupPrivateChatForScope(accountScope(prev.base, prev.session.user.id)).catch(() => {});
+    }
     await SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(next), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
     current.current = next; setSaved(next);
   }

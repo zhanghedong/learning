@@ -70,14 +70,14 @@ func Open(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	if version > 17 {
+	if version > 18 {
 		db.Close()
 		return nil, errors.New("database schema newer than application")
 	}
 	for _, migration := range []struct {
 		version int
 		name    string
-	}{{1, "001_accounts.sql"}, {2, "002_progress.sql"}, {3, "003_alibaba_oauth.sql"}, {4, "004_learning.sql"}, {5, "005_phase2.sql"}, {6, "006_review_duration.sql"}, {7, "007_study_scope_controls.sql"}, {8, "008_wish_goal.sql"}, {9, "009_ai_tutor.sql"}, {10, "010_ai_sessions_pin_soft_delete.sql"}, {11, "011_ai_routing.sql"}, {12, "012_ai_model_routes.sql"}, {13, "013_ai_tutor_prompts.sql"}, {14, "014_ai_chat_summaries.sql"}, {15, "015_ai_prompt_settings.sql"}, {16, "016_ai_task_usage.sql"}, {17, "017_cram_mode.sql"}} {
+	}{{1, "001_accounts.sql"}, {2, "002_progress.sql"}, {3, "003_alibaba_oauth.sql"}, {4, "004_learning.sql"}, {5, "005_phase2.sql"}, {6, "006_review_duration.sql"}, {7, "007_study_scope_controls.sql"}, {8, "008_wish_goal.sql"}, {9, "009_ai_tutor.sql"}, {10, "010_ai_sessions_pin_soft_delete.sql"}, {11, "011_ai_routing.sql"}, {12, "012_ai_model_routes.sql"}, {13, "013_ai_tutor_prompts.sql"}, {14, "014_ai_chat_summaries.sql"}, {15, "015_ai_prompt_settings.sql"}, {16, "016_ai_task_usage.sql"}, {17, "017_cram_mode.sql"}, {18, "018_private_chat.sql"}} {
 		if version >= migration.version {
 			continue
 		}
@@ -165,4 +165,25 @@ func SetUserRole(ctx context.Context, db *sql.DB, identifier, role string) error
 		return errors.New("user not found for identifier")
 	}
 	return nil
+}
+
+// SetPrivateChatOperator grants or revokes private chat operator permissions by email/phone identifier.
+func SetPrivateChatOperator(ctx context.Context, db *sql.DB, identifier string, grant bool) error {
+	_, value, err := normalize(identifier)
+	if err != nil {
+		return err
+	}
+	var userID string
+	if err := db.QueryRowContext(ctx, `SELECT user_id FROM user_identities WHERE normalized_value=?`, value).Scan(&userID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("user not found for identifier")
+		}
+		return err
+	}
+	if grant {
+		_, err = db.ExecContext(ctx, `INSERT OR REPLACE INTO private_chat_operators(user_id, granted_at) VALUES(?, ?)`, userID, time.Now().Unix())
+		return err
+	}
+	_, err = db.ExecContext(ctx, `DELETE FROM private_chat_operators WHERE user_id=?`, userID)
+	return err
 }

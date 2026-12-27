@@ -413,6 +413,9 @@ func (s *Server) adminResetUserPassword(w http.ResponseWriter, r *http.Request) 
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	if s.privateChat != nil {
+		s.privateChat.DisconnectUser(targetID)
+	}
 	return send(w, 200, map[string]any{
 		"ok":      true,
 		"id":      targetID,
