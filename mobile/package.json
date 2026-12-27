@@ -62,7 +62,8 @@
     "autolinking": {
       "apple": {
         "buildFromSource": [
-          "ExpoImageManipulator"
+          "ExpoImageManipulator",
+          "ExpoVideo"
         ]
       }
     }
