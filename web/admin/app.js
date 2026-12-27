@@ -2036,6 +2036,7 @@
 
   $('pcCreateRoomForm').addEventListener('submit', async (event) => {
     event.preventDefault();
+    const form = event.currentTarget;
     clearFlash();
     try {
       await apiFetch('/api/v1/admin/private-chat/rooms', {
@@ -2047,7 +2048,7 @@
           entryCode: $('pcEntryCode').value,
         }),
       });
-      event.currentTarget.reset();
+      form.reset();
       showFlash('私密房间已创建。');
       await loadPrivateChatAdmin();
     } catch (err) { showFlash(err.message, true); }
@@ -2055,6 +2056,7 @@
 
   $('pcCreatePortalForm').addEventListener('submit', async (event) => {
     event.preventDefault();
+    const form = event.currentTarget;
     clearFlash();
     try {
       await apiFetch('/api/v1/admin/private-chat/portals', {
@@ -2070,7 +2072,7 @@
           priority: Number($('pcPriority').value) || 0,
         }),
       });
-      event.currentTarget.reset();
+      form.reset();
       showFlash('彩蛋主题规则已保存。');
       await loadPrivateChatAdmin();
     } catch (err) { showFlash(err.message, true); }
