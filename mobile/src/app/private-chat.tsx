@@ -96,7 +96,8 @@ export default function PrivateChatScreen() {
   }
 
   const peerReady = Boolean(chat.roomState?.currentKeys.A && chat.roomState?.currentKeys.B);
-  const canSend = Boolean(chat.identity && peerReady && chat.peerVerified);
+  const canSendText = Boolean(chat.identity && (!peerReady || chat.peerVerified));
+  const canSendMedia = Boolean(chat.identity && peerReady && chat.peerVerified);
 
   function handleSend() {
     const text = draft.trim();
@@ -199,7 +200,7 @@ export default function PrivateChatScreen() {
             <View style={styles.emptyList}>
               <Text style={{ color: theme.textMuted, fontSize: 14, textAlign: 'center' }}>
                 {!peerReady
-                  ? '对方暂未加入，加入后即可开始收发。'
+                  ? '现在就可以写下想说的话，对方加入后会自动送达。'
                   : '还没有内容，写下第一条吧。'}
               </Text>
             </View>
@@ -329,6 +330,7 @@ export default function PrivateChatScreen() {
                     ]}
                   >
                     {formatTime(item.createdAt)}
+                    {item.isMine && item.status === 'waiting_peer' ? ' · 待对方加入后送达' : ''}
                     {item.isMine && item.status === 'sending' ? ' · 发送中' : ''}
                     {item.isMine && item.status === 'failed' ? ' · 发送失败（点此重发）' : ''}
                   </Text>
@@ -351,21 +353,21 @@ export default function PrivateChatScreen() {
         >
           <View style={styles.mediaBar}>
             <TactilePressable
-              disabled={!canSend || chat.uploadingMedia}
+              disabled={!canSendMedia || chat.uploadingMedia}
               onPress={() => void chat.sendImage()}
-              style={[styles.mediaChip, { backgroundColor: theme.bgPaper }, (!canSend || chat.uploadingMedia) && { opacity: 0.45 }]}
+              style={[styles.mediaChip, { backgroundColor: theme.bgPaper }, (!canSendMedia || chat.uploadingMedia) && { opacity: 0.45 }]}
             >
               <Text style={{ color: theme.textPrimary, fontSize: 13, fontWeight: '600' }}>图片</Text>
             </TactilePressable>
             <TactilePressable
-              disabled={!canSend || chat.uploadingMedia}
+              disabled={!canSendMedia || chat.uploadingMedia}
               onPress={() => void chat.sendVideo()}
-              style={[styles.mediaChip, { backgroundColor: theme.bgPaper }, (!canSend || chat.uploadingMedia) && { opacity: 0.45 }]}
+              style={[styles.mediaChip, { backgroundColor: theme.bgPaper }, (!canSendMedia || chat.uploadingMedia) && { opacity: 0.45 }]}
             >
               <Text style={{ color: theme.textPrimary, fontSize: 13, fontWeight: '600' }}>视频</Text>
             </TactilePressable>
             <TactilePressable
-              disabled={!canSend || chat.uploadingMedia}
+              disabled={!canSendMedia || chat.uploadingMedia}
               onPress={async () => {
                 if (voice.recording) {
                   const res = await voice.stopRecording();
@@ -378,7 +380,7 @@ export default function PrivateChatScreen() {
               style={[
                 styles.mediaChip,
                 { backgroundColor: voice.recording ? theme.stateForgot : theme.bgPaper },
-                (!canSend || chat.uploadingMedia) && { opacity: 0.45 },
+                (!canSendMedia || chat.uploadingMedia) && { opacity: 0.45 },
               ]}
             >
               <Text
@@ -414,14 +416,10 @@ export default function PrivateChatScreen() {
               value={draft}
               onChangeText={setDraft}
               placeholder={
-                !peerReady
-                  ? '等待对方加入…'
-                  : !chat.peerVerified
-                    ? '请先确认校验码…'
-                    : '写点什么…'
+                peerReady && !chat.peerVerified ? '请先确认校验码…' : '写点什么…'
               }
               placeholderTextColor={theme.textMuted}
-              editable={canSend}
+              editable={canSendText}
               multiline
               maxLength={4000}
               style={[
@@ -434,12 +432,12 @@ export default function PrivateChatScreen() {
               ]}
             />
             <TactilePressable
-              disabled={!canSend || !draft.trim()}
+              disabled={!canSendText || !draft.trim()}
               onPress={handleSend}
               style={[
                 styles.sendBtn,
                 { backgroundColor: theme.subjectChinese },
-                (!canSend || !draft.trim()) && { opacity: 0.45 },
+                (!canSendText || !draft.trim()) && { opacity: 0.45 },
               ]}
             >
               <Text style={styles.sendBtnText}>发送</Text>

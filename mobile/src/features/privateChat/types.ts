@@ -131,6 +131,7 @@ export type DecryptedPayload =
   | (MediaPayload & { kind: 'video'; width: number; height: number; durationMs: number; thumbBase64?: string });
 
 export type MessageStatus =
+  | 'waiting_peer'
   | 'sending'
   | 'sent'
   | 'failed'

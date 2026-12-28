@@ -36,6 +36,8 @@ import {
   expectedCiphertextSize,
   MAX_PLAIN_MEDIA_BYTES,
 } from '../crypto/chunkedFile';
+import { hkdf } from '@noble/hashes/hkdf.js';
+import { sha256 } from '@noble/hashes/sha2.js';
 import {
   computeSafetyNumber,
   decryptMessageEnvelope,
@@ -43,7 +45,14 @@ import {
   encryptMessageEnvelope,
   generateIdentityKeyPair,
 } from '../crypto/cipher';
-import { base64UrlToStandardBase64, generateUuidV4, toBase64Url } from '../crypto/encoding';
+import {
+  base64UrlToStandardBase64,
+  encodeCanonical,
+  fromBase64Url,
+  generateUuidV4,
+  toBase64Url,
+  utf8ToBytes,
+} from '../crypto/encoding';
 import {
   clearStagedIdentity,
   isPeerVerified,
@@ -229,6 +238,37 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
           return { ...baseMsg, status: 'unrecoverable', text: null };
         }
 
+        // Locally queued pre-join messages encrypted with sender's own key until peer joins.
+        if (row.status === 'waiting_peer' && row.keyVersionA === 0 && row.keyVersionB === 0) {
+          try {
+            const selfKey = hkdf(
+              sha256,
+              fromBase64Url(idRec.sk),
+              utf8ToBytes(state.roomId),
+              encodeCanonical(['self-queue-v1', state.myUserId]),
+              32,
+            );
+            const env = JSON.parse(row.envelopeJson) as Envelope;
+            const payload = decryptMessageEnvelope(
+              selfKey,
+              {
+                roomId: row.roomId,
+                senderId: row.senderId,
+                messageId: row.messageId,
+                keyVersionA: 0,
+                keyVersionB: 0,
+                mediaId: null,
+              },
+              env,
+            );
+            if (payload.kind === 'text') {
+              return { ...baseMsg, kind: 'text', text: payload.text, replyToId: payload.replyToId };
+            }
+          } catch {
+            return { ...baseMsg, status: 'decrypt_failed', text: null };
+          }
+        }
+
         const myVer = iAmA ? row.keyVersionA : row.keyVersionB;
         const peerVer = iAmA ? row.keyVersionB : row.keyVersionA;
         const mySk = mySkMap.get(myVer);
@@ -321,6 +361,96 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     [decryptStoredRows, scope],
   );
 
+  const flushWaitingPeerMessages = useCallback(
+    async (state: RoomStateResponse, grant: string, idRec: LocalIdentityRecord) => {
+      if (!base || !token || !scope || !state.currentKeys.A || !state.currentKeys.B) return;
+      const rows = await listRoomMessages(scope, state.roomId, 200);
+      const waiting = rows.filter(
+        (r) => r.status === 'waiting_peer' && r.keyVersionA === 0 && r.keyVersionB === 0 && r.envelopeJson,
+      );
+      if (waiting.length === 0) return;
+
+      const selfKey = hkdf(
+        sha256,
+        fromBase64Url(idRec.sk),
+        utf8ToBytes(state.roomId),
+        encodeCanonical(['self-queue-v1', state.myUserId]),
+        32,
+      );
+      const kvA = state.currentKeys.A.keyVersion;
+      const kvB = state.currentKeys.B.keyVersion;
+      const pkA = state.currentKeys.A.publicKey;
+      const pkB = state.currentKeys.B.publicKey;
+      const iAmA = state.myUserId === state.userAId;
+      const rk = deriveRoomKey(
+        idRec.sk,
+        iAmA ? pkB : pkA,
+        state.roomId,
+        state.userAId,
+        kvA,
+        pkA,
+        state.userBId,
+        kvB,
+        pkB,
+      );
+
+      for (const row of waiting) {
+        try {
+          const oldEnv = JSON.parse(row.envelopeJson!) as Envelope;
+          const payload = decryptMessageEnvelope(
+            selfKey,
+            {
+              roomId: row.roomId,
+              senderId: row.senderId,
+              messageId: row.messageId,
+              keyVersionA: 0,
+              keyVersionB: 0,
+              mediaId: null,
+            },
+            oldEnv,
+          );
+          const realEnv = encryptMessageEnvelope(
+            rk,
+            {
+              roomId: row.roomId,
+              senderId: state.myUserId,
+              messageId: row.messageId,
+              keyVersionA: kvA,
+              keyVersionB: kvB,
+              mediaId: null,
+            },
+            payload,
+          );
+          await saveLocalPendingMessage(scope, {
+            ...row,
+            keyVersionA: kvA,
+            keyVersionB: kvB,
+            envelopeJson: JSON.stringify(realEnv),
+            status: 'sending',
+          });
+          const receipt = await sendMessageApi(base, token, grant, state.roomId, {
+            messageId: row.messageId,
+            keyVersionA: kvA,
+            keyVersionB: kvB,
+            mediaId: null,
+            envelope: realEnv,
+          });
+          await updateLocalMessageStatus(
+            scope,
+            row.messageId,
+            receipt.recalledAt ? 'recalled' : 'sent',
+            receipt.seq,
+            receipt.recalledAt,
+          );
+        } catch {
+          await updateLocalMessageStatus(scope, row.messageId, 'failed');
+        }
+      }
+      await reloadMessages(state, idRec);
+    },
+    [base, reloadMessages, scope, token],
+  );
+
   const syncEvents = useCallback(
     async (state: RoomStateResponse, grant: string, idRec: LocalIdentityRecord) => {
       if (!base || !token || !scope) return;
@@ -360,17 +490,34 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
           latestState = await fetchRoomState(base, token, grant, state.roomId);
           setRoomState(latestState);
           if (latestState.currentKeys.A && latestState.currentKeys.B) {
-            const ok = await isPeerVerified(
-              scope,
-              latestState.roomId,
-              latestState.userAId,
-              latestState.currentKeys.A.keyVersion,
-              latestState.currentKeys.A.publicKey,
-              latestState.userBId,
-              latestState.currentKeys.B.keyVersion,
-              latestState.currentKeys.B.publicKey,
-            );
-            setPeerVerified(ok);
+            const verifiedMap = await loadVerifiedMap(scope);
+            if (!verifiedMap[latestState.roomId]) {
+              await markPeerVerified(scope, {
+                roomId: latestState.roomId,
+                userAId: latestState.userAId,
+                keyVersionA: latestState.currentKeys.A.keyVersion,
+                pkA: latestState.currentKeys.A.publicKey,
+                userBId: latestState.userBId,
+                keyVersionB: latestState.currentKeys.B.keyVersion,
+                pkB: latestState.currentKeys.B.publicKey,
+                verifiedAt: Math.floor(Date.now() / 1000),
+              });
+              setPeerVerified(true);
+              await flushWaitingPeerMessages(latestState, grant, idRec);
+            } else {
+              const ok = await isPeerVerified(
+                scope,
+                latestState.roomId,
+                latestState.userAId,
+                latestState.currentKeys.A.keyVersion,
+                latestState.currentKeys.A.publicKey,
+                latestState.userBId,
+                latestState.currentKeys.B.keyVersion,
+                latestState.currentKeys.B.publicKey,
+              );
+              setPeerVerified(ok);
+              if (ok) await flushWaitingPeerMessages(latestState, grant, idRec);
+            }
           }
         }
         await reloadMessages(latestState, idRec);
@@ -457,8 +604,11 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
       }
       connectSocket(state, grant, idRec);
       await syncEvents(state, grant, idRec);
+      if (state.currentKeys.A && state.currentKeys.B) {
+        await flushWaitingPeerMessages(state, grant, idRec);
+      }
     },
-    [connectSocket, scope, syncEvents],
+    [connectSocket, flushWaitingPeerMessages, scope, syncEvents],
   );
 
   const enterRoom = useCallback(
@@ -779,12 +929,52 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed || !base || !token || !scope || !roomGrant || !roomState || !identity) return;
-      if (!roomState.currentKeys.A || !roomState.currentKeys.B || !peerVerified) {
+      setBannerError('');
+      const messageId = generateUuidV4();
+      const nowSec = Math.floor(Date.now() / 1000);
+
+      // Allow writing & queueing messages locally before the peer has ever opened the room!
+      if (!roomState.currentKeys.A || !roomState.currentKeys.B) {
+        const selfKey = hkdf(
+          sha256,
+          fromBase64Url(identity.sk),
+          utf8ToBytes(roomState.roomId),
+          encodeCanonical(['self-queue-v1', roomState.myUserId]),
+          32,
+        );
+        const queuedEnv = encryptMessageEnvelope(
+          selfKey,
+          {
+            roomId: roomState.roomId,
+            senderId: roomState.myUserId,
+            messageId,
+            keyVersionA: 0,
+            keyVersionB: 0,
+            mediaId: null,
+          },
+          { kind: 'text', text: trimmed },
+        );
+        await saveLocalPendingMessage(scope, {
+          messageId,
+          roomId: roomState.roomId,
+          senderId: roomState.myUserId,
+          keyVersionA: 0,
+          keyVersionB: 0,
+          mediaId: null,
+          envelopeJson: JSON.stringify(queuedEnv),
+          seq: null,
+          createdAt: nowSec,
+          recalledAt: null,
+          status: 'waiting_peer',
+        });
+        await reloadMessages(roomState, identity);
+        return;
+      }
+
+      if (!peerVerified) {
         setVerifyModalOpen(true);
         return;
       }
-      setBannerError('');
-      const messageId = generateUuidV4();
       const kvA = roomState.currentKeys.A.keyVersion;
       const kvB = roomState.currentKeys.B.keyVersion;
       const pkA = roomState.currentKeys.A.publicKey;
@@ -814,7 +1004,6 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         { kind: 'text', text: trimmed },
       );
 
-      const nowSec = Math.floor(Date.now() / 1000);
       await saveLocalPendingMessage(scope, {
         messageId,
         roomId: roomState.roomId,
