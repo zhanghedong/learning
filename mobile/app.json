@@ -37,8 +37,11 @@
     "android": {
       "icon": "./assets/icon.png",
       "package": "me.studynote.review",
-      "version": "0.1.2",
-      "versionCode": 3,
+      "version": "0.1.11",
+      "versionCode": 12,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#2B6149"
