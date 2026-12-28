@@ -161,7 +161,7 @@ func (s *Service) authenticateGrant(r *http.Request, expectedRoomID string) (gra
 		// Distinguish device revocation from ordinary expired/missing grant.
 		var rev sql.NullInt64
 		if derr := s.db.QueryRowContext(r.Context(), `SELECT revoked_at FROM private_chat_devices WHERE session_hash=?`, p.SessionHash).Scan(&rev); derr == nil && rev.Valid {
-			return grantAuth{}, errForbidden("device_revoked", "该设备私聊权限已被撤销，请重新登录")
+			return grantAuth{}, errForbidden("device_revoked", "当前设备授权已失效，请重新登录")
 		}
 		return grantAuth{}, errForbidden("room_locked", "房间授权已失效，请重新进入")
 	}
@@ -232,7 +232,7 @@ func (s *Service) handleEnter(w http.ResponseWriter, r *http.Request) error {
 	}
 	in.Code = strings.TrimSpace(in.Code)
 	if in.Code == "" || len(in.Code) > 128 {
-		return errForbidden("entry_denied", "暗号不正确或暂未开通")
+		return errForbidden("entry_denied", "口令不正确，请重试")
 	}
 	resp, err := s.enterRoom(r.Context(), p, in.Code, in.DeviceLabel)
 	if err != nil {

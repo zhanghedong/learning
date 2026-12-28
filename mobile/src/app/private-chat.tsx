@@ -135,15 +135,15 @@ export default function PrivateChatScreen() {
             }}
           />
           <View style={styles.headerCenter}>
-            <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>私密空间</Text>
+            <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>小纸条</Text>
             <Text style={[styles.headerSub, { color: theme.textMuted }]}>
               {!peerReady
-                ? '等待对方开启加密身份'
+                ? '等待对方加入'
                 : !chat.peerVerified
-                  ? '待核对安全码'
+                  ? '待核对校验码'
                   : chat.wsConnected
-                    ? '端到端已加密 · 在线'
-                    : '端到端已加密 · 同步中'}
+                    ? '已连接'
+                    : '同步中'}
             </Text>
           </View>
           <TactilePressable
@@ -154,7 +154,7 @@ export default function PrivateChatScreen() {
             }}
             style={[styles.headerAction, { backgroundColor: theme.bgSubtle }]}
           >
-            <Text style={{ color: theme.textPrimary, fontSize: 13, fontWeight: '600' }}>安全</Text>
+            <Text style={{ color: theme.textPrimary, fontSize: 13, fontWeight: '600' }}>设置</Text>
           </TactilePressable>
         </View>
 
@@ -171,7 +171,7 @@ export default function PrivateChatScreen() {
             style={[styles.banner, { backgroundColor: theme.subjectChineseBg }]}
           >
             <Text style={{ color: theme.subjectChinese, fontSize: 13.5, fontWeight: '600' }}>
-              请点击核对双方安全码，确认一致后即可发送加密消息 ›
+              对方设备信息已变更，请点击确认后继续发送 ›
             </Text>
           </TactilePressable>
         )}
@@ -186,8 +186,8 @@ export default function PrivateChatScreen() {
             <View style={styles.emptyList}>
               <Text style={{ color: theme.textMuted, fontSize: 14, textAlign: 'center' }}>
                 {!peerReady
-                  ? '对方尚未开启加密身份，开启后即可开始加密对话。'
-                  : '所有消息均在本机端到端加密，云端仅存密文。'}
+                  ? '对方暂未加入，加入后即可开始收发。'
+                  : '还没有内容，写下第一条吧。'}
               </Text>
             </View>
           }
@@ -247,7 +247,7 @@ export default function PrivateChatScreen() {
                     ) : (
                       <View style={[styles.mediaPlaceholder, { backgroundColor: 'rgba(0,0,0,0.12)' }]}>
                         <Text style={{ color: item.isMine ? '#FFFFFF' : theme.textPrimary }}>
-                          加密图片（点击查看）
+                          图片（点击查看）
                         </Text>
                       </View>
                     )}
@@ -292,7 +292,7 @@ export default function PrivateChatScreen() {
                       <ActivityIndicator color="#FFFFFF" />
                     ) : (
                       <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
-                        ▶ 加密视频 · {Math.max(1, Math.round((item.durationMs ?? 1000) / 1000))}″
+                        ▶ 视频 · {Math.max(1, Math.round((item.durationMs ?? 1000) / 1000))}″
                       </Text>
                     )}
                   </TactilePressable>
@@ -391,7 +391,7 @@ export default function PrivateChatScreen() {
             {chat.uploadingMedia && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 4 }}>
                 <ActivityIndicator size="small" color={theme.subjectChinese} />
-                <Text style={{ color: theme.textMuted, fontSize: 12 }}>加密上传中…</Text>
+                <Text style={{ color: theme.textMuted, fontSize: 12 }}>上传中…</Text>
               </View>
             )}
           </View>
@@ -402,10 +402,10 @@ export default function PrivateChatScreen() {
               onChangeText={setDraft}
               placeholder={
                 !peerReady
-                  ? '等待对方开启安全密钥…'
+                  ? '等待对方加入…'
                   : !chat.peerVerified
-                    ? '请先核对安全码…'
-                    : '输入加密消息…'
+                    ? '请先确认校验码…'
+                    : '写点什么…'
               }
               placeholderTextColor={theme.textMuted}
               editable={canSend}
@@ -481,7 +481,7 @@ export default function PrivateChatScreen() {
       >
         <View style={styles.modalBackdrop}>
           <View style={[styles.settingsCard, { backgroundColor: theme.bgSurface }]}>
-            <Text style={[styles.settingsTitle, { color: theme.textPrimary }]}>加密与设备安全</Text>
+            <Text style={[styles.settingsTitle, { color: theme.textPrimary }]}>更多设置</Text>
             <TactilePressable
               onPress={() => {
                 setSettingsOpen(false);
@@ -501,14 +501,14 @@ export default function PrivateChatScreen() {
               <Text style={{ color: theme.textPrimary, fontWeight: '600' }}>
                 {chat.roomState?.myVault
                   ? '更换云端恢复密钥（已开启备份）'
-                  : '开启云端加密备份（换机可恢复历史）'}
+                  : '开启云端备份（换机可恢复记录）'}
               </Text>
             </TactilePressable>
             <TactilePressable
               onPress={() => {
                 Alert.alert(
                   '清空本地媒体缓存',
-                  `当前缓存占用 ${formatBytes(chat.cacheBytes)}。清空仅删除本机缓存文件，不影响云端加密消息，后续可随时重新下载解密查看。`,
+                  `当前缓存占用 ${formatBytes(chat.cacheBytes)}。清空仅删除本机缓存文件，不影响云端记录，后续可随时重新查看。`,
                   [
                     { text: '取消', style: 'cancel' },
                     {
@@ -552,7 +552,7 @@ export default function PrivateChatScreen() {
                     onPress={() => {
                       Alert.prompt?.(
                         '撤销该设备',
-                        '请输入竹简登录密码以撤销该设备的私聊权限：',
+                        '请输入竹简登录密码以移除该设备：',
                         (pwd) => {
                           if (pwd) void chat.revokeOtherDevice(d.deviceId, pwd).catch((e) => Alert.alert('撤销失败', e instanceof Error ? e.message : '请重试'));
                         },

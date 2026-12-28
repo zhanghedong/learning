@@ -137,11 +137,11 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
       if (err instanceof ApiError) {
         if (err.status === 403 && err.code === 'device_revoked') {
           if (scope) await cleanupPrivateChatForScope(scope);
-          lockToPortal('该设备私聊权限已被撤销，请重新登录。');
+          lockToPortal('当前设备授权已失效，请重新登录。');
           return true;
         }
         if (err.status === 403 && err.code === 'room_locked') {
-          lockToPortal('房间授权已失效，请重新输入暗号。');
+          lockToPortal('会话已超时，请重新输入口令。');
           return true;
         }
       }
@@ -156,7 +156,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     const ctrl = new AbortController();
     void fetchPortal(base, token, ctrl.signal)
       .then((res) => setPortal(res))
-      .catch(() => setPortal({ eligible: true, themeKey: 'default', title: '彩蛋', subtitle: '输入暗号开启私密空间' }));
+      .catch(() => setPortal({ eligible: true, themeKey: 'default', title: '彩蛋', subtitle: '输入口令开启今日彩蛋' }));
     return () => ctrl.abort();
   }, [base, token]);
 
@@ -396,7 +396,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
           void syncEvents(state, grant, idRec);
         },
         onGrantRejected: () => {
-          lockToPortal('房间授权已失效，请重新输入暗号。');
+          lockToPortal('会话已超时，请重新输入口令。');
         },
         onStatusChange: (connected) => setWsConnected(connected),
       });
@@ -540,15 +540,15 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         if (res.myVault) {
           setVaultModalMode('unlock');
         } else {
-          setVaultError('原设备未开启云端加密备份，新设备需重置身份密钥后继续聊天（或先在原设备「安全 → 开启云端加密备份」）。');
+          setVaultError('原设备未开启云端备份，新设备需重置密钥后继续（或先在原设备「设置 → 开启云端备份」）。');
           setVaultModalMode('reset');
         }
       } catch (err) {
         if (err instanceof ApiError && err.code === 'device_revoked') {
           await cleanupPrivateChatForScope(scope);
-          setGateError('该设备私聊权限已被撤销，请重新登录。');
+          setGateError('当前设备授权已失效，请重新登录。');
         } else {
-          setGateError(err instanceof Error ? err.message : '暗号不正确或暂未开通');
+          setGateError(err instanceof Error ? err.message : '口令不正确，请重试');
         }
       } finally {
         setGateBusy(false);
@@ -738,7 +738,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         });
         await clearStagedIdentity(scope);
         // Server invalidates grants after identity reset -> return to portal to re-enter.
-        lockToPortal('身份密钥已重置，请重新输入彩蛋暗号进入。');
+        lockToPortal('密钥已重置，请重新输入口令进入。');
       } catch (err) {
         if (!(await handleApiFailure(err))) {
           setVaultError(err instanceof Error ? err.message : '重置身份失败');
@@ -1216,7 +1216,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         return await writeTempPlaybackFile(scope, msg.media.mediaId, ext, plain);
       } catch (err) {
         if (!(await handleApiFailure(err))) {
-          setBannerError(err instanceof Error ? err.message : '加载加密媒体失败');
+          setBannerError(err instanceof Error ? err.message : '加载媒体失败');
         }
         return null;
       }

@@ -138,13 +138,13 @@ export function EasterEggGate({
       >
         <Animated.View style={[styles.card, cardAnimStyle]}>
           <Text style={styles.title}>{portal?.title || '彩蛋'}</Text>
-          <Text style={styles.subtitle}>{portal?.subtitle || '输入暗号开启私密空间'}</Text>
+          <Text style={styles.subtitle}>{portal?.subtitle || '输入口令开启今日彩蛋'}</Text>
 
           <TextInput
-            accessibilityLabel="彩蛋暗号"
+            accessibilityLabel="口令"
             value={code}
             onChangeText={setCode}
-            placeholder="请输入暗号"
+            placeholder="请输入口令"
             placeholderTextColor="rgba(244,239,228,0.45)"
             secureTextEntry
             autoCapitalize="none"

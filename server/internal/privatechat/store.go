@@ -84,7 +84,7 @@ func (s *Service) resolvePortal(ctx context.Context, q sqlQuerier) (themeKey, ti
 	if fallback != nil {
 		return fallback.ThemeKey, fallback.Title, fallback.Subtitle, fallback.CustomURL, nil
 	}
-	return "default", "彩蛋", "输入暗号开启私密空间", "", nil
+	return "default", "彩蛋", "输入口令开启今日彩蛋", "", nil
 }
 
 func matchMmddRange(nowMmdd, startMmdd, endMmdd string) bool {
@@ -200,7 +200,7 @@ func (s *Service) enterRoom(ctx context.Context, p AuthPrincipal, code, deviceLa
 		return out, err
 	}
 	if revokedAt.Valid {
-		return out, errForbidden("device_revoked", "该设备私聊权限已被撤销，请重新登录")
+		return out, errForbidden("device_revoked", "当前设备授权已失效，请重新登录")
 	}
 
 	type candidateRoom struct {
@@ -240,7 +240,7 @@ func (s *Service) enterRoom(ctx context.Context, p AuthPrincipal, code, deviceLa
 		}
 	}
 	if matched == nil {
-		return out, errForbidden("entry_denied", "暗号不正确或暂未开通")
+		return out, errForbidden("entry_denied", "口令不正确，请重试")
 	}
 
 	// Step 2: Transactionally upsert device, re-check room gateVersion/status, and issue roomGrant.
@@ -253,10 +253,10 @@ func (s *Service) enterRoom(ctx context.Context, p AuthPrincipal, code, deviceLa
 	var curGate int
 	var curStatus string
 	if err := tx.QueryRowContext(ctx, `SELECT gate_version, status FROM private_chat_rooms WHERE id=?`, matched.id).Scan(&curGate, &curStatus); err != nil {
-		return out, errForbidden("entry_denied", "暗号不正确或暂未开通")
+		return out, errForbidden("entry_denied", "口令不正确，请重试")
 	}
 	if curStatus != "active" || curGate != matched.gateVersion {
-		return out, errForbidden("entry_denied", "暗号不正确或暂未开通")
+		return out, errForbidden("entry_denied", "口令不正确，请重试")
 	}
 
 	deviceLabel = strings.TrimSpace(deviceLabel)
@@ -276,7 +276,7 @@ func (s *Service) enterRoom(ctx context.Context, p AuthPrincipal, code, deviceLa
 	} else if err != nil {
 		return out, err
 	} else if devRevoked.Valid {
-		return out, errForbidden("device_revoked", "该设备私聊权限已被撤销，请重新登录")
+		return out, errForbidden("device_revoked", "当前设备授权已失效，请重新登录")
 	} else {
 		if _, err := tx.ExecContext(ctx, `UPDATE private_chat_devices SET last_seen_at=?, label=CASE WHEN ?<>'' THEN ? ELSE label END WHERE id=?`,
 			nowUnix, deviceLabel, deviceLabel, deviceID); err != nil {

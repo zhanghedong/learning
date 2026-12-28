@@ -82,8 +82,8 @@ export function SecureChatView({
               { backgroundColor: themeMode === 'dark' ? 'rgba(10,14,13,0.78)' : 'rgba(247,244,237,0.82)' },
             ]}
           />
-          <Text style={[styles.shieldTitle, { color: theme.textPrimary }]}>私密内容受保护</Text>
-          <Text style={[styles.shieldSub, { color: theme.textSecondary }]}>正在验证安全状态…</Text>
+          <Text style={[styles.shieldTitle, { color: theme.textPrimary }]}>竹简</Text>
+          <Text style={[styles.shieldSub, { color: theme.textSecondary }]}>正在恢复页面…</Text>
         </View>
       )}
 
@@ -91,10 +91,10 @@ export function SecureChatView({
         <View style={[StyleSheet.absoluteFill, styles.shield]} pointerEvents="auto">
           <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15,20,18,0.86)' }]} />
-          <Text style={[styles.shieldTitle, { color: '#FFFFFF' }]}>私密聊天不允许截屏</Text>
+          <Text style={[styles.shieldTitle, { color: '#FFFFFF' }]}>当前页面不支持截屏</Text>
           <Text style={[styles.shieldSub, { color: 'rgba(255,255,255,0.75)' }]}>
             {Platform.OS === 'ios'
-              ? '已检测到截屏行为，请妥善保护隐私内容。'
+              ? '请妥善保管页面内容。'
               : '系统已拦截截屏操作。'}
           </Text>
         </View>
