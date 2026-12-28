@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../auth/AuthProvider';
 import { BackButton } from '../components/BackButton';
 import { TactilePressable } from '../components/TactilePressable';
+import { ChatComposer } from '../features/privateChat/components/ChatComposer';
 import { EasterEggGate } from '../features/privateChat/components/EasterEggGate';
 import { EasterEggSurpriseView } from '../features/privateChat/components/EasterEggSurpriseView';
 import { KeyVaultModal } from '../features/privateChat/components/KeyVaultModal';
@@ -340,110 +341,27 @@ export default function PrivateChatScreen() {
           )}
         />
 
-        {/* Composer */}
-        <View
-          style={[
-            styles.composerWrap,
-            {
-              paddingBottom: Math.max(insets.bottom, 10),
-              backgroundColor: theme.bgSurface,
-              borderTopColor: theme.border,
-            },
-          ]}
-        >
-          <View style={styles.mediaBar}>
-            <TactilePressable
-              disabled={!canSendMedia || chat.uploadingMedia}
-              onPress={() => void chat.sendImage()}
-              style={[styles.mediaChip, { backgroundColor: theme.bgPaper }, (!canSendMedia || chat.uploadingMedia) && { opacity: 0.45 }]}
-            >
-              <Text style={{ color: theme.textPrimary, fontSize: 13, fontWeight: '600' }}>图片</Text>
-            </TactilePressable>
-            <TactilePressable
-              disabled={!canSendMedia || chat.uploadingMedia}
-              onPress={() => void chat.sendVideo()}
-              style={[styles.mediaChip, { backgroundColor: theme.bgPaper }, (!canSendMedia || chat.uploadingMedia) && { opacity: 0.45 }]}
-            >
-              <Text style={{ color: theme.textPrimary, fontSize: 13, fontWeight: '600' }}>视频</Text>
-            </TactilePressable>
-            <TactilePressable
-              disabled={!canSendMedia || chat.uploadingMedia}
-              onPress={async () => {
-                if (voice.recording) {
-                  const res = await voice.stopRecording();
-                  if (res) void chat.sendAudio(res.uri, res.durationMs);
-                } else {
-                  const ok = await voice.startRecording();
-                  if (!ok) Alert.alert('需要麦克风权限', '请在系统设置中允许竹简使用麦克风录制语音。');
-                }
-              }}
-              style={[
-                styles.mediaChip,
-                { backgroundColor: voice.recording ? theme.stateForgot : theme.bgPaper },
-                (!canSendMedia || chat.uploadingMedia) && { opacity: 0.45 },
-              ]}
-            >
-              <Text
-                style={{
-                  color: voice.recording ? '#FFFFFF' : theme.textPrimary,
-                  fontSize: 13,
-                  fontWeight: '600',
-                }}
-              >
-                {voice.recording
-                  ? `结束发送 (${Math.max(1, Math.round(voice.recordMs / 1000))}″)`
-                  : '语音'}
-              </Text>
-            </TactilePressable>
-            {voice.recording && (
-              <TactilePressable
-                onPress={() => void voice.cancelRecording()}
-                style={[styles.mediaChip, { backgroundColor: theme.bgSubtle }]}
-              >
-                <Text style={{ color: theme.textSecondary, fontSize: 13 }}>取消</Text>
-              </TactilePressable>
-            )}
-            {chat.uploadingMedia && (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 4 }}>
-                <ActivityIndicator size="small" color={theme.subjectChinese} />
-                <Text style={{ color: theme.textMuted, fontSize: 12 }}>上传中…</Text>
-              </View>
-            )}
-          </View>
-
-          <View style={styles.composer}>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={
-                peerReady && !chat.peerVerified ? '请先确认校验码…' : '写点什么…'
-              }
-              placeholderTextColor={theme.textMuted}
-              editable={canSendText}
-              multiline
-              maxLength={4000}
-              style={[
-                styles.composerInput,
-                {
-                  backgroundColor: theme.bgPaper,
-                  borderColor: theme.border,
-                  color: theme.textPrimary,
-                },
-              ]}
-            />
-            <TactilePressable
-              disabled={!canSendText || !draft.trim()}
-              onPress={handleSend}
-              style={[
-                styles.sendBtn,
-                { backgroundColor: theme.subjectChinese },
-                (!canSendText || !draft.trim()) && { opacity: 0.45 },
-              ]}
-            >
-              <Text style={styles.sendBtnText}>发送</Text>
-            </TactilePressable>
-          </View>
-        </View>
+        {/* Frosted-glass composer matching AiTutorTab style + hold-to-talk voice */}
+        <ChatComposer
+          value={draft}
+          onChangeText={setDraft}
+          placeholder={peerReady && !chat.peerVerified ? '请先确认校验码…' : '写点什么…'}
+          canSendText={canSendText}
+          canSendMedia={canSendMedia}
+          uploadingMedia={chat.uploadingMedia}
+          recording={voice.recording}
+          recordMs={voice.recordMs}
+          bottomInset={insets.bottom}
+          onSendText={handleSend}
+          onPickImage={() => void chat.sendImage()}
+          onPickVideo={() => void chat.sendVideo()}
+          onStartVoice={voice.startRecording}
+          onStopVoiceAndSend={async () => {
+            const res = await voice.stopRecording();
+            if (res) void chat.sendAudio(res.uri, res.durationMs);
+          }}
+          onCancelVoice={voice.cancelRecording}
+        />
       </KeyboardAvoidingView>
 
       {/* Vault Setup / Unlock / Rewrap / Reset */}
