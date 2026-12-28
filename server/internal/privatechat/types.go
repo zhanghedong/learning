@@ -130,11 +130,19 @@ type RoomStateResponse struct {
 	LatestSeq   string        `json:"latestSeq"`
 }
 
+type EggSurprise struct {
+	ThemeKey  string `json:"themeKey"`
+	Title     string `json:"title,omitempty"`
+	Subtitle  string `json:"subtitle,omitempty"`
+	CustomURL string `json:"customUrl,omitempty"`
+}
+
 type EnterResponse struct {
 	RoomStateResponse
-	DeviceID       string `json:"deviceId"`
-	RoomGrant      string `json:"roomGrant"`
-	GrantExpiresAt int64  `json:"grantExpiresAt"`
+	DeviceID       string       `json:"deviceId"`
+	RoomGrant      string       `json:"roomGrant"`
+	GrantExpiresAt int64        `json:"grantExpiresAt"`
+	Egg            *EggSurprise `json:"egg"`
 }
 
 type Envelope struct {

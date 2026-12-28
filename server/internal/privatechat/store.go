@@ -47,7 +47,7 @@ func (s *Service) hasActiveRoom(ctx context.Context, q sqlQuerier, userID string
 	return err == nil, err
 }
 
-func (s *Service) resolvePortal(ctx context.Context, q sqlQuerier) (themeKey, title, subtitle, customURL string, err error) {
+func (s *Service) resolvePortal(ctx context.Context, q sqlQuerier) (*EggSurprise, error) {
 	loc, lerr := time.LoadLocation(businessTimezone)
 	if lerr != nil {
 		loc = time.FixedZone("CST", 8*3600)
@@ -57,7 +57,7 @@ func (s *Service) resolvePortal(ctx context.Context, q sqlQuerier) (themeKey, ti
 	rows, err := q.QueryContext(ctx, `SELECT id, theme_key, title, subtitle, custom_url, start_mmdd, end_mmdd, priority, updated_at
 		FROM private_chat_portals WHERE is_active=1 ORDER BY priority DESC, updated_at DESC, id ASC`)
 	if err != nil {
-		return "", "", "", "", err
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -65,7 +65,7 @@ func (s *Service) resolvePortal(ctx context.Context, q sqlQuerier) (themeKey, ti
 	for rows.Next() {
 		var p AdminPortal
 		if err := rows.Scan(&p.ID, &p.ThemeKey, &p.Title, &p.Subtitle, &p.CustomURL, &p.StartMmdd, &p.EndMmdd, &p.Priority, &p.UpdatedAt); err != nil {
-			return "", "", "", "", err
+			return nil, err
 		}
 		if p.StartMmdd == "" && p.EndMmdd == "" {
 			if fallback == nil {
@@ -75,16 +75,27 @@ func (s *Service) resolvePortal(ctx context.Context, q sqlQuerier) (themeKey, ti
 			continue
 		}
 		if matchMmddRange(nowMmdd, p.StartMmdd, p.EndMmdd) {
-			return p.ThemeKey, p.Title, p.Subtitle, p.CustomURL, nil
+			return &EggSurprise{
+				ThemeKey:  p.ThemeKey,
+				Title:     p.Title,
+				Subtitle:  p.Subtitle,
+				CustomURL: p.CustomURL,
+			}, nil
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return "", "", "", "", err
+		return nil, err
 	}
 	if fallback != nil {
-		return fallback.ThemeKey, fallback.Title, fallback.Subtitle, fallback.CustomURL, nil
+		return &EggSurprise{
+			ThemeKey:  fallback.ThemeKey,
+			Title:     fallback.Title,
+			Subtitle:  fallback.Subtitle,
+			CustomURL: fallback.CustomURL,
+		}, nil
 	}
-	return "default", "彩蛋", "输入口令开启今日彩蛋", "", nil
+	// No active Easter egg configured -> client enters chat directly.
+	return nil, nil
 }
 
 func matchMmddRange(nowMmdd, startMmdd, endMmdd string) bool {
@@ -303,6 +314,10 @@ func (s *Service) enterRoom(ctx context.Context, p AuthPrincipal, code, deviceLa
 	if err != nil {
 		return out, err
 	}
+	egg, err := s.resolvePortal(ctx, tx)
+	if err != nil {
+		return out, err
+	}
 	if err := tx.Commit(); err != nil {
 		return out, err
 	}
@@ -312,6 +327,7 @@ func (s *Service) enterRoom(ctx context.Context, p AuthPrincipal, code, deviceLa
 		DeviceID:          deviceID,
 		RoomGrant:         rawGrant,
 		GrantExpiresAt:    grantExp,
+		Egg:               egg,
 	}
 	return out, nil
 }

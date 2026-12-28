@@ -197,16 +197,19 @@ func (s *Service) handlePortal(w http.ResponseWriter, r *http.Request) error {
 	if !eligible {
 		return writeJSON(w, 200, PortalResponse{Eligible: false})
 	}
-	themeKey, title, subtitle, customURL, err := s.resolvePortal(r.Context(), s.db)
+	egg, err := s.resolvePortal(r.Context(), s.db)
 	if err != nil {
 		return err
 	}
+	if egg == nil {
+		return writeJSON(w, 200, PortalResponse{Eligible: true})
+	}
 	return writeJSON(w, 200, PortalResponse{
 		Eligible:  true,
-		ThemeKey:  themeKey,
-		Title:     title,
-		Subtitle:  subtitle,
-		CustomURL: customURL,
+		ThemeKey:  egg.ThemeKey,
+		Title:     egg.Title,
+		Subtitle:  egg.Subtitle,
+		CustomURL: egg.CustomURL,
 	})
 }
 

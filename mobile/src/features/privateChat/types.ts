@@ -55,10 +55,18 @@ export type RoomStateResponse = {
   latestSeq: string;
 };
 
+export type EggSurprise = {
+  themeKey: 'default' | 'christmas' | 'valentine' | 'birthday' | 'custom';
+  title?: string;
+  subtitle?: string;
+  customUrl?: string;
+};
+
 export type EnterResponse = RoomStateResponse & {
   deviceId: string;
   roomGrant: string;
   grantExpiresAt: number;
+  egg?: EggSurprise | null;
 };
 
 export type Envelope = {

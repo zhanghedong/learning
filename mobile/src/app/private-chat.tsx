@@ -18,6 +18,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { BackButton } from '../components/BackButton';
 import { TactilePressable } from '../components/TactilePressable';
 import { EasterEggGate } from '../features/privateChat/components/EasterEggGate';
+import { EasterEggSurpriseView } from '../features/privateChat/components/EasterEggSurpriseView';
 import { KeyVaultModal } from '../features/privateChat/components/KeyVaultModal';
 import { KeyVerifyModal } from '../features/privateChat/components/KeyVerifyModal';
 import { MediaViewerModal, type ViewerMedia } from '../features/privateChat/components/MediaViewerModal';
@@ -69,16 +70,28 @@ export default function PrivateChatScreen() {
     return (
       <SecureChatView>
         <EasterEggGate
-          apiBase={auth.base}
-          portal={chat.portal}
           busy={chat.gateBusy}
           error={chat.gateError}
           onSubmitCode={(code) => void chat.enterRoom(code)}
           onBack={() => router.back()}
         />
-        {/* In-app protected media viewer */}
-      <MediaViewerModal media={viewerMedia} onClose={() => setViewerMedia(null)} />
-    </SecureChatView>
+      </SecureChatView>
+    );
+  }
+
+  if (chat.phase === 'surprise' && chat.activeEgg) {
+    return (
+      <SecureChatView onForegroundReturn={() => chat.refreshState()}>
+        <EasterEggSurpriseView
+          apiBase={auth.base}
+          egg={chat.activeEgg}
+          onContinue={chat.enterChatFromSurprise}
+          onBack={() => {
+            void chat.leaveRoom();
+            router.back();
+          }}
+        />
+      </SecureChatView>
     );
   }
 

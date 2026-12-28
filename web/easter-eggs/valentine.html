@@ -8,52 +8,54 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%; overflow: hidden;
-      background: radial-gradient(ellipse at 50% 22%, #4a1c30 0%, #210c19 55%, #0e060c 100%);
-      user-select: none; -webkit-user-select: none;
+      background: radial-gradient(ellipse at 50% 24%, #5c223c 0%, #240d1b 56%, #0d050a 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", serif;
+      color: #fff2f6; user-select: none; -webkit-user-select: none;
     }
-    canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
     .glow {
-      position: fixed; left: 50%; top: 22%; transform: translate(-50%, -50%);
-      width: 300px; height: 300px; border-radius: 50%;
-      background: radial-gradient(circle, rgba(244, 148, 178, 0.25) 0%, rgba(244, 148, 178, 0) 70%);
+      position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%);
+      width: 320px; height: 320px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 148, 184, 0.32) 0%, rgba(255, 148, 184, 0) 70%);
       pointer-events: none;
     }
+    .center {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 36px; text-align: center;
+      pointer-events: none; animation: rise 1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .icon { font-size: 52px; margin-bottom: 18px; filter: drop-shadow(0 0 22px rgba(255, 150, 186, 0.65)); }
+    h1 { font-size: 30px; font-weight: 700; letter-spacing: 2px; margin-bottom: 14px; color: #ffd4e2; }
+    p { font-size: 16px; line-height: 1.75; color: rgba(255, 242, 246, 0.86); max-width: 300px; }
+    @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
   </style>
 </head>
 <body>
   <div class="glow"></div>
   <canvas id="petals"></canvas>
+  <div class="center">
+    <div class="icon">🌹</div>
+    <h1 id="t">浪漫如期</h1>
+    <p id="s">世间温柔皆与你环环相扣</p>
+  </div>
   <script>
     (function () {
-      const c = document.getElementById('petals');
-      const ctx = c.getContext('2d');
+      const q = new URLSearchParams(location.search);
+      if (q.get('title')) document.getElementById('t').textContent = q.get('title');
+      if (q.get('subtitle')) document.getElementById('s').textContent = q.get('subtitle');
+      const c = document.getElementById('petals'), ctx = c.getContext('2d');
       let w = 0, h = 0, dpr = 1;
-      function resize() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        w = window.innerWidth; h = window.innerHeight;
-        c.width = w * dpr; c.height = h * dpr;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-      resize(); window.addEventListener('resize', resize);
-      const items = Array.from({ length: 42 }, () => ({
-        x: Math.random() * w, y: Math.random() * h,
-        rx: Math.random() * 5 + 3, ry: Math.random() * 3 + 2,
-        rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 0.02,
-        vy: Math.random() * 0.55 + 0.25, vx: (Math.random() - 0.5) * 0.35,
-        alpha: Math.random() * 0.45 + 0.25
-      }));
+      function resize() { dpr = Math.min(devicePixelRatio || 1, 2); w = innerWidth; h = innerHeight; c.width = w * dpr; c.height = h * dpr; ctx.setTransform(dpr,0,0,dpr,0,0); }
+      resize(); addEventListener('resize', resize);
+      const items = Array.from({ length: 56 }, () => ({ x: Math.random()*w, y: Math.random()*h, rx: Math.random()*5.5+3, ry: Math.random()*3.2+2, rot: Math.random()*6.28, vr: (Math.random()-0.5)*0.024, vy: Math.random()*0.65+0.3, vx: (Math.random()-0.5)*0.4, alpha: Math.random()*0.48+0.28 }));
       function tick() {
-        ctx.clearRect(0, 0, w, h);
+        ctx.clearRect(0,0,w,h);
         for (const p of items) {
           p.y += p.vy; p.x += p.vx; p.rot += p.vr;
-          if (p.y > h + 14) { p.y = -14; p.x = Math.random() * w; }
-          ctx.save();
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rot);
-          ctx.beginPath();
-          ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(255, 178, 200, ' + p.alpha.toFixed(2) + ')';
-          ctx.fill();
+          if (p.y > h + 14) { p.y = -14; p.x = Math.random()*w; }
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+          ctx.beginPath(); ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, 6.28);
+          ctx.fillStyle = 'rgba(255, 182, 206, ' + p.alpha.toFixed(2) + ')'; ctx.fill();
           ctx.restore();
         }
         requestAnimationFrame(tick);

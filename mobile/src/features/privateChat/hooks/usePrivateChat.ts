@@ -78,19 +78,21 @@ import type {
   DecryptedPayload,
   DeviceInfo,
   DisplayMessage,
+  EggSurprise,
   Envelope,
   PortalResponse,
   RoomStateResponse,
   StoredMessageRow,
 } from '../types';
 
-export type ChatPhase = 'portal' | 'chat';
+export type ChatPhase = 'portal' | 'surprise' | 'chat';
 
 export function usePrivateChat(base: string, token: string | undefined, userId: string | undefined) {
   const scope = useMemo(() => (base && userId ? accountScope(base, userId) : ''), [base, userId]);
 
   const [phase, setPhase] = useState<ChatPhase>('portal');
   const [portal, setPortal] = useState<PortalResponse | null>(null);
+  const [activeEgg, setActiveEgg] = useState<EggSurprise | null>(null);
   const [gateBusy, setGateBusy] = useState(false);
   const [gateError, setGateError] = useState('');
 
@@ -128,6 +130,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     setMessages([]);
     setVaultModalMode(null);
     setVerifyModalOpen(false);
+    setActiveEgg(null);
     setPhase('portal');
     if (reason) setGateError(reason);
   }, []);
@@ -469,7 +472,13 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         setRoomState(res);
         setRoomGrant(res.roomGrant);
         setDeviceId(res.deviceId);
-        setPhase('chat');
+        if (res.egg) {
+          setActiveEgg(res.egg);
+          setPhase('surprise');
+        } else {
+          setActiveEgg(null);
+          setPhase('chat');
+        }
 
         // Check staged key promotion (per spec 3.2 timeout recovery)
         const staged = await loadStagedIdentity(scope);
@@ -1236,9 +1245,15 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     }
   }, [base, lockToPortal, roomGrant, roomState?.roomId, scope, token]);
 
+  const enterChatFromSurprise = useCallback(() => {
+    setPhase('chat');
+  }, []);
+
   return {
     phase,
     portal,
+    activeEgg,
+    enterChatFromSurprise,
     gateBusy,
     gateError,
     roomState,
