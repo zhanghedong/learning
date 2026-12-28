@@ -272,3 +272,48 @@ func TestAndroidPublishSignedReleaseAPK(t *testing.T) {
 	}
 	t.Logf("verified Android %s (%d) from %s", release.VersionName, release.VersionCode, release.Revision)
 }
+
+func TestPublishAndroidReleaseFileCLIHelper(t *testing.T) {
+	dir, tools := t.TempDir(), t.TempDir()
+	verifiedOutput := "#!/bin/sh\ncat <<'EOF'\nVerified using v2 scheme (APK Signature Scheme v2): true\nSigner #1 certificate SHA-256 digest: " + androidSigningDigest + "\nEOF\n"
+	if err := os.WriteFile(filepath.Join(tools, "apksigner"), []byte(verifiedOutput), 0755); err != nil {
+		t.Fatal(err)
+	}
+	aapt := "#!/bin/sh\nprintf \"package: name='me.studynote.review' versionCode='12' versionName='0.1.11'\\n\"\n"
+	if err := os.WriteFile(filepath.Join(tools, "aapt"), []byte(aapt), 0755); err != nil {
+		t.Fatal(err)
+	}
+	revision := strings.Repeat("ef", 20)
+	apkPath := filepath.Join(t.TempDir(), "review-12.apk")
+	var apk bytes.Buffer
+	archive := zip.NewWriter(&apk)
+	cfgFile, err := archive.Create("assets/app.config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = json.NewEncoder(cfgFile).Encode(map[string]any{
+		"extra": map[string]any{"buildRevision": revision, "defaultApiUrl": "https://review.studynote.me"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err = archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(apkPath, apk.Bytes(), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	rel, err := PublishAndroidReleaseFile(t.Context(), Config{
+		AndroidReleaseDir: dir,
+		AndroidBuildTools: tools,
+	}, apkPath, "新增小纸条功能")
+	if err != nil {
+		t.Fatalf("PublishAndroidReleaseFile: %v", err)
+	}
+	if rel.VersionCode != 12 || rel.VersionName != "0.1.11" || rel.Revision != revision || rel.Notes != "新增小纸条功能" {
+		t.Fatalf("unexpected published release: %+v", rel)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "latest.json")); err != nil {
+		t.Fatalf("expected latest.json to be written: %v", err)
+	}
+}

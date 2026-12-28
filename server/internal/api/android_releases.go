@@ -273,6 +273,54 @@ func (s *Server) publishAndroidRelease(ctx context.Context, apk string, release 
 	return release, os.Rename(staged.Name(), filepath.Join(dir, "latest.json"))
 }
 
+// PublishAndroidReleaseFile validates a signed APK on disk, uploads it to OSS when configured,
+// and atomically updates latest.json using the same checks as the admin upload endpoint.
+func PublishAndroidReleaseFile(ctx context.Context, cfg Config, apkPath, notes string) (androidRelease, error) {
+	var zero androidRelease
+	dir, buildTools := cfg.AndroidReleaseDir, cfg.AndroidBuildTools
+	if dir == "" || buildTools == "" {
+		return zero, errors.New("REVIEW_ANDROID_RELEASE_DIR and REVIEW_ANDROID_BUILD_TOOLS are required")
+	}
+	if len(notes) > 8000 || !utf8.ValidString(notes) || len(utf16.Encode([]rune(notes))) > 2000 {
+		return zero, errors.New("更新说明最多 2000 字")
+	}
+	src, err := os.Open(apkPath)
+	if err != nil {
+		return zero, err
+	}
+	defer src.Close()
+	upload, err := os.CreateTemp(dir, ".apk-upload-*")
+	if err != nil {
+		return zero, err
+	}
+	defer os.Remove(upload.Name())
+	hash := sha256.New()
+	size, copyErr := io.Copy(io.MultiWriter(upload, hash), io.LimitReader(src, maxAPKSize+1))
+	var syncErr error
+	if copyErr == nil && size > 0 && size <= maxAPKSize {
+		syncErr = upload.Sync()
+	}
+	closeErr := upload.Close()
+	if size > maxAPKSize {
+		return zero, errors.New("APK 大小不能超过 200 MB")
+	}
+	if copyErr != nil || size == 0 {
+		return zero, errors.New("APK 文件读取不完整")
+	}
+	if err = errors.Join(syncErr, closeErr); err != nil {
+		return zero, err
+	}
+	release, err := inspectAndroidAPK(ctx, buildTools, upload.Name())
+	if err != nil {
+		return zero, err
+	}
+	release.Notes = strings.TrimSpace(notes)
+	release.SHA256 = hex.EncodeToString(hash.Sum(nil))
+	release.PublishedAt = time.Now().UTC().Format(time.RFC3339)
+	s := &Server{config: cfg}
+	return s.publishAndroidRelease(ctx, upload.Name(), release)
+}
+
 func (c *OSSConfig) canServeAPK() bool {
 	return c != nil && (c.APKDownloadBaseURL != "" || c.PublicBaseURL != "")
 }

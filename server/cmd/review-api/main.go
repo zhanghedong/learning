@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -21,6 +23,38 @@ func env(key, fallback string) string {
 	return fallback
 }
 func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "publish-android" {
+		if len(os.Args) != 4 {
+			return errors.New("usage: review-api publish-android APK_PATH NOTES")
+		}
+		cfg := api.Config{
+			AndroidReleaseDir: os.Getenv("REVIEW_ANDROID_RELEASE_DIR"),
+			AndroidBuildTools: os.Getenv("REVIEW_ANDROID_BUILD_TOOLS"),
+		}
+		if os.Getenv("OSS_BUCKET") != "" {
+			cfg.OSS = &api.OSSConfig{
+				Endpoint:           os.Getenv("OSS_ENDPOINT"),
+				InternalEndpoint:   os.Getenv("OSS_INTERNAL_ENDPOINT"),
+				Bucket:             os.Getenv("OSS_BUCKET"),
+				AccessKeyID:        os.Getenv("OSS_ACCESS_KEY_ID"),
+				AccessKeySecret:    os.Getenv("OSS_ACCESS_KEY_SECRET"),
+				PublicBaseURL:      os.Getenv("OSS_PUBLIC_BASE_URL"),
+				APKDownloadBaseURL: os.Getenv("OSS_APK_DOWNLOAD_BASE_URL"),
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		rel, err := api.PublishAndroidReleaseFile(ctx, cfg, os.Args[2], os.Args[3])
+		if err != nil {
+			return err
+		}
+		out, err := json.MarshalIndent(rel, "", "  ")
+		if err != nil {
+			return err
+		}
+		fmt.Println(string(out))
+		return nil
+	}
 	db, err := api.Open(env("REVIEW_DB", "data/review.db"))
 	if err != nil {
 		return err
