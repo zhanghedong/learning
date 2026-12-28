@@ -61,11 +61,12 @@ npm ci
 npm run typecheck
 npm test
 
-REVIEW_BUILD_REVISION="$RELEASE_SHA" npx expo prebuild --platform android --clean --no-install
+export REVIEW_BUILD_REVISION="$RELEASE_SHA"
+npx expo prebuild --platform android --clean --no-install
 cp "$KEYSTORE_SRC" "$WORKTREE_DIR/mobile/android/app/debug.keystore"
 
 cd "$WORKTREE_DIR/mobile/android"
-./gradlew assembleRelease
+REVIEW_BUILD_REVISION="$RELEASE_SHA" ./gradlew assembleRelease
 
 mkdir -p "$REPO_ROOT/output"
 cp "$WORKTREE_DIR/mobile/android/app/build/outputs/apk/release/app-release.apk" "$APK_OUT"
