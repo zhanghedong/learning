@@ -1,13 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { BackButton } from '../../../components/BackButton';
@@ -59,6 +61,36 @@ export function EasterEggGate({
   const insets = useSafeAreaInsets();
   const [code, setCode] = useState('');
   const [webFailed, setWebFailed] = useState(false);
+  const shiftY = useSharedValue(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      const kbHeight = e.endCoordinates?.height ?? 280;
+      const duration = Platform.OS === 'ios' && e.duration > 0 ? e.duration : 240;
+      // Lift centered card smoothly by half the keyboard height as a single composite layer
+      shiftY.value = withTiming(-Math.round(kbHeight * 0.42), {
+        duration,
+        easing: Easing.out(Easing.cubic),
+      });
+    });
+    const hideSub = Keyboard.addListener(hideEvent, (e) => {
+      const duration = Platform.OS === 'ios' && e.duration > 0 ? e.duration : 220;
+      shiftY.value = withTiming(0, {
+        duration,
+        easing: Easing.out(Easing.cubic),
+      });
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [shiftY]);
+
+  const cardAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: shiftY.value }],
+  }));
 
   const remoteUrl = useMemo(() => resolveThemeUrl(apiBase, portal), [apiBase, portal]);
   const useRemote = Boolean(remoteUrl) && !webFailed;
@@ -66,6 +98,7 @@ export function EasterEggGate({
   function submit() {
     const trimmed = code.trim();
     if (!trimmed || busy) return;
+    Keyboard.dismiss();
     onSubmitCode(trimmed);
   }
 
@@ -93,15 +126,17 @@ export function EasterEggGate({
         />
       </View>
 
+      <Pressable style={StyleSheet.absoluteFill} onPress={Keyboard.dismiss} />
+
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
         <BackButton onPress={onBack} />
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      <View
         style={[styles.centerWrap, { paddingBottom: insets.bottom + 24 }]}
+        pointerEvents="box-none"
       >
-        <View style={styles.card}>
+        <Animated.View style={[styles.card, cardAnimStyle]}>
           <Text style={styles.title}>{portal?.title || '彩蛋'}</Text>
           <Text style={styles.subtitle}>{portal?.subtitle || '输入暗号开启私密空间'}</Text>
 
@@ -134,8 +169,8 @@ export function EasterEggGate({
               <Text style={styles.submitText}>开启</Text>
             )}
           </TactilePressable>
-        </View>
-      </KeyboardAvoidingView>
+        </Animated.View>
+      </View>
     </View>
   );
 }
