@@ -21,6 +21,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/private-chat/rooms/{roomId}/grant", s.wrap(s.handleRevokeGrant))
 	mux.HandleFunc("POST /api/v1/private-chat/reauth", s.wrap(s.handleReauth))
 	mux.HandleFunc("POST /api/v1/private-chat/keys", s.wrap(s.handleCreateKeys))
+	mux.HandleFunc("POST /api/v1/private-chat/keys/init", s.wrap(s.handleInitKeysSilent))
 	mux.HandleFunc("PUT /api/v1/private-chat/keys/backup", s.wrap(s.handleRewrapBackup))
 	mux.HandleFunc("POST /api/v1/private-chat/keys/reset", s.wrap(s.handleResetKeys))
 	mux.HandleFunc("GET /api/v1/private-chat/devices", s.wrap(s.handleListDevices))
@@ -325,6 +326,24 @@ func (s *Service) handleCreateKeys(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	return writeJSON(w, 200, map[string]any{"keyVersion": kv, "vaultRevision": vr, "publicKey": pk})
+}
+
+func (s *Service) handleInitKeysSilent(w http.ResponseWriter, r *http.Request) error {
+	ga, err := s.authenticateGrant(r, "")
+	if err != nil {
+		return err
+	}
+	var in struct {
+		PublicKey string `json:"publicKey"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		return err
+	}
+	kv, pk, err := s.initKeysSilent(r.Context(), ga, strings.TrimSpace(in.PublicKey))
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, 200, map[string]any{"keyVersion": kv, "publicKey": pk})
 }
 
 func (s *Service) handleRewrapBackup(w http.ResponseWriter, r *http.Request) error {

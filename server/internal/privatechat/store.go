@@ -416,15 +416,50 @@ func (s *Service) createKeys(ctx context.Context, ga grantAuth, proof string, ex
 	return 1, 1, v.PublicKey, nil
 }
 
+func (s *Service) initKeysSilent(ctx context.Context, ga grantAuth, publicKey string) (int, string, error) {
+	if publicKey == "" || len(publicKey) > 128 {
+		return 0, "", errBad("公钥格式不正确")
+	}
+	nowUnix := s.now().Unix()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, "", err
+	}
+	defer tx.Rollback()
+
+	var existing int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM private_chat_public_keys WHERE user_id=?`, ga.principal.UserID).Scan(&existing); err != nil {
+		return 0, "", err
+	}
+	if existing > 0 {
+		return 0, "", errConflict("vault_conflict", "该账号已初始化安全身份")
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO private_chat_public_keys(user_id, key_version, public_key, created_at) VALUES(?, 1, ?, ?)`,
+		ga.principal.UserID, publicKey, nowUnix); err != nil {
+		return 0, "", err
+	}
+	notifiedRooms, err := appendIdentityChangedTx(ctx, tx, ga.principal.UserID, 1, nowUnix)
+	if err != nil {
+		return 0, "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, "", err
+	}
+	for roomID, seq := range notifiedRooms {
+		s.hub.notifyRoomChanged(roomID, seq, nowUnix)
+	}
+	return 1, publicKey, nil
+}
+
 func (s *Service) rewrapBackup(ctx context.Context, ga grantAuth, proof string, expectedKV, expectedVR int, v VaultPayload) (int, int, string, error) {
-	if expectedKV < 1 || expectedVR < expectedKV {
+	if expectedKV < 1 || expectedVR < 0 {
 		return 0, 0, "", errBad("无效的期望版本号")
 	}
 	if err := validateVaultInput(v); err != nil {
 		return 0, 0, "", err
 	}
-	if v.KeyVersion != expectedKV || v.VaultRevision != expectedVR+1 {
-		return 0, 0, "", errBad("目标版本号不符合改口令规则")
+	if v.KeyVersion != expectedKV {
+		return 0, 0, "", errBad("目标版本号不符合备份规则")
 	}
 
 	nowUnix := s.now().Unix()
@@ -449,13 +484,39 @@ func (s *Service) rewrapBackup(ctx context.Context, ga grantAuth, proof string, 
 		WHERE v.user_id = ?
 	`, ga.principal.UserID).Scan(&curKV, &curVR, &curPK)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, "", errConflict("vault_conflict", "尚未创建保险箱")
+		// First-time optional cloud backup after WhatsApp-style silent init
+		if expectedVR != 0 {
+			return 0, 0, "", errConflict("vault_conflict", "尚未开启云端备份")
+		}
+		latest, lerr := loadLatestPublicKey(ctx, tx, ga.principal.UserID)
+		if lerr != nil {
+			return 0, 0, "", lerr
+		}
+		if latest == nil || latest.KeyVersion != expectedKV || latest.PublicKey != v.PublicKey {
+			return 0, 0, "", errConflict("vault_conflict", "身份公钥版本不匹配")
+		}
+		if v.VaultRevision != expectedKV {
+			return 0, 0, "", errBad("首次备份修订号须等于当前身份版本")
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO private_chat_vaults(user_id, key_version, vault_revision, encrypted_private_key, kdf_salt, kdf_params, vault_nonce, updated_at)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+		`, ga.principal.UserID, expectedKV, v.VaultRevision, v.EncryptedPrivateKey, v.KDFSalt, string(kdfJSON), v.VaultNonce, nowUnix); err != nil {
+			return 0, 0, "", err
+		}
+		if err := tx.Commit(); err != nil {
+			return 0, 0, "", err
+		}
+		return expectedKV, v.VaultRevision, latest.PublicKey, nil
 	}
 	if err != nil {
 		return 0, 0, "", err
 	}
 	if curKV != expectedKV || curVR != expectedVR {
 		return 0, 0, "", errConflict("vault_conflict", "保险箱已被其他设备更新，请刷新后重试")
+	}
+	if v.VaultRevision != expectedVR+1 {
+		return 0, 0, "", errBad("目标版本号不符合改口令规则")
 	}
 	if v.PublicKey != curPK {
 		return 0, 0, "", errBad("更换恢复口令不能变更身份公钥")
@@ -507,19 +568,33 @@ func (s *Service) resetKeys(ctx context.Context, ga grantAuth, proof, mode strin
 	}
 
 	var curKV, curVR int
+	var hasVault bool
 	err = tx.QueryRowContext(ctx, `SELECT key_version, vault_revision FROM private_chat_vaults WHERE user_id=?`, ga.principal.UserID).Scan(&curKV, &curVR)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, "", errConflict("vault_conflict", "尚未创建保险箱")
-	}
-	if err != nil {
+		latest, lerr := loadLatestPublicKey(ctx, tx, ga.principal.UserID)
+		if lerr != nil {
+			return 0, 0, "", lerr
+		}
+		if latest == nil {
+			return 0, 0, "", errConflict("vault_conflict", "尚未创建身份")
+		}
+		curKV = latest.KeyVersion
+		curVR = latest.KeyVersion
+		hasVault = false
+	} else if err != nil {
 		return 0, 0, "", err
+	} else {
+		hasVault = true
 	}
-	if curKV != expectedKV || curVR != expectedVR {
+	if curKV != expectedKV || (hasVault && curVR != expectedVR) {
 		return 0, 0, "", errConflict("vault_conflict", "保险箱版本冲突，请刷新后重试")
 	}
 
 	nextKV := curKV + 1
 	nextVR := curVR + 1
+	if !hasVault {
+		nextVR = nextKV
+	}
 
 	if _, err := tx.ExecContext(ctx, `INSERT INTO private_chat_public_keys(user_id, key_version, public_key, created_at) VALUES(?, ?, ?, ?)`,
 		ga.principal.UserID, nextKV, v.PublicKey, nowUnix); err != nil {
@@ -528,12 +603,21 @@ func (s *Service) resetKeys(ctx context.Context, ga grantAuth, proof, mode strin
 		}
 		return 0, 0, "", err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE private_chat_vaults
-		SET key_version=?, vault_revision=?, encrypted_private_key=?, kdf_salt=?, kdf_params=?, vault_nonce=?, updated_at=?
-		WHERE user_id=? AND key_version=? AND vault_revision=?
-	`, nextKV, nextVR, v.EncryptedPrivateKey, v.KDFSalt, string(kdfJSON), v.VaultNonce, nowUnix, ga.principal.UserID, curKV, curVR); err != nil {
-		return 0, 0, "", err
+	if hasVault {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE private_chat_vaults
+			SET key_version=?, vault_revision=?, encrypted_private_key=?, kdf_salt=?, kdf_params=?, vault_nonce=?, updated_at=?
+			WHERE user_id=? AND key_version=? AND vault_revision=?
+		`, nextKV, nextVR, v.EncryptedPrivateKey, v.KDFSalt, string(kdfJSON), v.VaultNonce, nowUnix, ga.principal.UserID, curKV, curVR); err != nil {
+			return 0, 0, "", err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO private_chat_vaults(user_id, key_version, vault_revision, encrypted_private_key, kdf_salt, kdf_params, vault_nonce, updated_at)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+		`, ga.principal.UserID, nextKV, nextVR, v.EncryptedPrivateKey, v.KDFSalt, string(kdfJSON), v.VaultNonce, nowUnix); err != nil {
+			return 0, 0, "", err
+		}
 	}
 
 	// Revoke all other devices of this user.

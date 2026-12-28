@@ -15,6 +15,7 @@ import {
   fetchPortal,
   fetchRoomState,
   getReceiptApi,
+  initKeysSilentApi,
   listDevicesApi,
   recallMessageApi,
   requestReauth,
@@ -48,6 +49,7 @@ import {
   isPeerVerified,
   loadLocalIdentity,
   loadStagedIdentity,
+  loadVerifiedMap,
   markPeerVerified,
   saveLocalIdentity,
   saveStagedIdentity,
@@ -418,18 +420,35 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         await upsertPublicKeys(scope, keysToCache).catch(() => {});
       }
       if (state.currentKeys.A && state.currentKeys.B && scope) {
-        const verified = await isPeerVerified(
-          scope,
-          state.roomId,
-          state.userAId,
-          state.currentKeys.A.keyVersion,
-          state.currentKeys.A.publicKey,
-          state.userBId,
-          state.currentKeys.B.keyVersion,
-          state.currentKeys.B.publicKey,
-        );
-        setPeerVerified(verified);
-        if (!verified) setVerifyModalOpen(true);
+        const verifiedMap = await loadVerifiedMap(scope);
+        const existingRec = verifiedMap[state.roomId];
+        if (!existingRec) {
+          // WhatsApp/Signal TOFU: silently trust initial peer key on first encounter so user can chat immediately.
+          await markPeerVerified(scope, {
+            roomId: state.roomId,
+            userAId: state.userAId,
+            keyVersionA: state.currentKeys.A.keyVersion,
+            pkA: state.currentKeys.A.publicKey,
+            userBId: state.userBId,
+            keyVersionB: state.currentKeys.B.keyVersion,
+            pkB: state.currentKeys.B.publicKey,
+            verifiedAt: Math.floor(Date.now() / 1000),
+          });
+          setPeerVerified(true);
+        } else {
+          const verified = await isPeerVerified(
+            scope,
+            state.roomId,
+            state.userAId,
+            state.currentKeys.A.keyVersion,
+            state.currentKeys.A.publicKey,
+            state.userBId,
+            state.currentKeys.B.keyVersion,
+            state.currentKeys.B.publicKey,
+          );
+          setPeerVerified(verified);
+          if (!verified) setVerifyModalOpen(true);
+        }
       } else {
         setPeerVerified(false);
       }
@@ -472,23 +491,43 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
           await clearStagedIdentity(scope);
         }
 
-        if (!res.myVault) {
-          setVaultModalMode('create');
+        const myServerKey = res.myUserId === res.userAId ? res.currentKeys.A : res.currentKeys.B;
+
+        if (!myServerKey && !res.myVault) {
+          // WhatsApp-style silent first-time identity setup: zero modal, straight into chat!
+          const kp = generateIdentityKeyPair();
+          await initKeysSilentApi(base, token, res.roomGrant, kp.pk);
+          const saved = await saveLocalIdentity(scope, {
+            userId,
+            deviceId: res.deviceId,
+            keyVersion: 1,
+            vaultRevision: 0,
+            publicKey: kp.pk,
+            sk: kp.sk,
+            archivedKeys: [],
+          });
+          const nextState = await fetchRoomState(base, token, res.roomGrant, res.roomId);
+          setRoomState(nextState);
+          await finishUnlock(nextState, res.roomGrant, saved);
           return;
         }
+
+        const expectedKV = res.myVault?.keyVersion ?? myServerKey?.keyVersion ?? 1;
+        const expectedPK = res.myVault?.publicKey ?? myServerKey?.publicKey ?? '';
+        const expectedVR = res.myVault?.vaultRevision ?? 0;
 
         const local = await loadLocalIdentity(scope);
         if (
           local &&
           local.userId === userId &&
           local.deviceId === res.deviceId &&
-          local.keyVersion === res.myVault.keyVersion &&
-          local.publicKey === res.myVault.publicKey
+          local.keyVersion === expectedKV &&
+          local.publicKey === expectedPK
         ) {
-          if (local.vaultRevision !== res.myVault.vaultRevision) {
+          if (local.vaultRevision !== expectedVR) {
             const updated = await saveLocalIdentity(scope, {
               ...local,
-              vaultRevision: res.myVault.vaultRevision,
+              vaultRevision: expectedVR,
             });
             await finishUnlock(res, res.roomGrant, updated);
           } else {
@@ -497,8 +536,13 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
           return;
         }
 
-        // Needs passphrase unlock on this device
-        setVaultModalMode('unlock');
+        // Different/new device: unlock from cloud vault if enabled, otherwise prompt reset.
+        if (res.myVault) {
+          setVaultModalMode('unlock');
+        } else {
+          setVaultError('原设备未开启云端加密备份，新设备需重置身份密钥后继续聊天（或先在原设备「安全 → 开启云端加密备份」）。');
+          setVaultModalMode('reset');
+        }
       } catch (err) {
         if (err instanceof ApiError && err.code === 'device_revoked') {
           await cleanupPrivateChatForScope(scope);
@@ -601,12 +645,13 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
 
   const handleRewrapVault = useCallback(
     async (newPassphrase: string, accountPassword: string) => {
-      if (!base || !token || !userId || !scope || !roomGrant || !roomState?.myVault || !identity) return;
+      if (!base || !token || !userId || !scope || !roomGrant || !roomState || !identity) return;
       setVaultBusy(true);
       setVaultError('');
       try {
         const reauth = await requestReauth(base, token, roomGrant, 'rewrap', userId, accountPassword);
-        const nextVR = roomState.myVault.vaultRevision + 1;
+        const expectedVR = roomState.myVault ? roomState.myVault.vaultRevision : 0;
+        const nextVR = roomState.myVault ? roomState.myVault.vaultRevision + 1 : identity.keyVersion;
         const plaintext = {
           userId,
           keyVersion: identity.keyVersion,
@@ -620,8 +665,8 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
           token,
           roomGrant,
           reauth.proof,
-          roomState.myVault.keyVersion,
-          roomState.myVault.vaultRevision,
+          identity.keyVersion,
+          expectedVR,
           vault,
         );
         const updated = await saveLocalIdentity(scope, { ...identity, vaultRevision: nextVR });
@@ -631,7 +676,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         setVaultModalMode(null);
       } catch (err) {
         if (!(await handleApiFailure(err))) {
-          setVaultError(err instanceof Error ? err.message : '更换恢复口令失败');
+          setVaultError(err instanceof Error ? err.message : '保存云端备份失败');
         }
       } finally {
         setVaultBusy(false);
@@ -642,13 +687,18 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
 
   const handleResetVault = useCallback(
     async (newPassphrase: string, accountPassword: string) => {
-      if (!base || !token || !userId || !scope || !roomGrant || !roomState?.myVault || !deviceId) return;
+      if (!base || !token || !userId || !scope || !roomGrant || !roomState || !deviceId) return;
+      const myServerKey =
+        roomState.myUserId === roomState.userAId ? roomState.currentKeys.A : roomState.currentKeys.B;
+      const curKV = roomState.myVault?.keyVersion ?? myServerKey?.keyVersion ?? 0;
+      const curVR = roomState.myVault?.vaultRevision ?? curKV;
+      if (curKV < 1) return;
       setVaultBusy(true);
       setVaultError('');
       try {
         const reauth = await requestReauth(base, token, roomGrant, 'reset', userId, accountPassword);
-        const nextKV = roomState.myVault.keyVersion + 1;
-        const nextVR = roomState.myVault.vaultRevision + 1;
+        const nextKV = curKV + 1;
+        const nextVR = roomState.myVault ? curVR + 1 : nextKV;
         const kp = generateIdentityKeyPair();
         const plaintext = {
           userId,
@@ -673,8 +723,8 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
           roomGrant,
           reauth.proof,
           'reset',
-          roomState.myVault.keyVersion,
-          roomState.myVault.vaultRevision,
+          curKV,
+          curVR,
           vault,
         );
         await saveLocalIdentity(scope, {

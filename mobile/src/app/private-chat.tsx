@@ -498,7 +498,11 @@ export default function PrivateChatScreen() {
               }}
               style={[styles.settingsRow, { backgroundColor: theme.bgPaper }]}
             >
-              <Text style={{ color: theme.textPrimary, fontWeight: '600' }}>更换恢复口令</Text>
+              <Text style={{ color: theme.textPrimary, fontWeight: '600' }}>
+                {chat.roomState?.myVault
+                  ? '更换云端恢复密钥（已开启备份）'
+                  : '开启云端加密备份（换机可恢复历史）'}
+              </Text>
             </TactilePressable>
             <TactilePressable
               onPress={() => {

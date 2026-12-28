@@ -117,6 +117,20 @@ export function createKeysApi(
   });
 }
 
+export function initKeysSilentApi(
+  base: string,
+  token: string,
+  roomGrant: string,
+  publicKey: string,
+) {
+  return pcFetch<{ keyVersion: number; publicKey: string }>(base, '/keys/init', {
+    method: 'POST',
+    token,
+    roomGrant,
+    body: { publicKey },
+  });
+}
+
 export function rewrapBackupApi(
   base: string,
   token: string,
