@@ -115,13 +115,10 @@ NOTES_B64="$2"
 trap 'rm -f "$REMOTE_APK"' EXIT
 chmod 644 "$REMOTE_APK"
 NOTES_TEXT="$(printf '%s' "$NOTES_B64" | base64 -d)"
-su -s /bin/bash review-api -c '
-  set -euo pipefail
-  set -a
-  source /etc/review-api.env
-  set +a
-  /opt/review-api/review-api publish-android "$1" "$2"
-' -- "$REMOTE_APK" "$NOTES_TEXT"
+set -a
+source /etc/review-api.env
+set +a
+su -m -s /bin/bash review-api -c '/opt/review-api/review-api publish-android "$1" "$2"' _ "$REMOTE_APK" "$NOTES_TEXT"
 REMOTE_SH
 
 echo "==> Verifying live Android update manifest and download redirect..."
