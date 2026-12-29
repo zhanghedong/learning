@@ -1,10 +1,11 @@
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
-import { Mic, Video } from 'lucide-react-native';
+import { Film, Mic, Video } from 'lucide-react-native';
 import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -24,12 +25,15 @@ type ChatComposerProps = {
   canSendText: boolean;
   canSendMedia: boolean;
   uploadingMedia: boolean;
+  uploadProgress: number | null;
   recording: boolean;
   recordMs: number;
   bottomInset: number;
   onSendText: () => void;
   onPickImage: () => void;
+  onTakePhoto: () => void;
   onPickVideo: () => void;
+  onRecordVideo: () => void;
   onStartVoice: () => Promise<boolean>;
   onStopVoiceAndSend: () => Promise<void>;
   onCancelVoice: () => Promise<void>;
@@ -48,12 +52,15 @@ export function ChatComposer({
   canSendText,
   canSendMedia,
   uploadingMedia,
+  uploadProgress,
   recording,
   recordMs,
   bottomInset,
   onSendText,
   onPickImage,
+  onTakePhoto,
   onPickVideo,
+  onRecordVideo,
   onStartVoice,
   onStopVoiceAndSend,
   onCancelVoice,
@@ -156,7 +163,11 @@ export function ChatComposer({
           ]}
         >
           <ActivityIndicator size="small" color={theme.subjectChinese} />
-          <Text style={{ color: theme.textSecondary, fontSize: 13 }}>上传中…</Text>
+          <Text style={{ color: theme.textSecondary, fontSize: 13 }}>
+            {uploadProgress !== null && uploadProgress > 0
+              ? `加密上传中 ${uploadProgress}%…`
+              : '正在处理媒体…'}
+          </Text>
         </View>
       )}
 
@@ -169,8 +180,8 @@ export function ChatComposer({
               backgroundColor:
                 Platform.OS === 'ios'
                   ? isDark
-                    ? 'rgba(30, 32, 31, 0.88)'
-                    : 'rgba(255, 255, 255, 0.92)'
+                    ? 'rgba(30, 32, 31, 0.90)'
+                    : 'rgba(255, 255, 255, 0.94)'
                   : theme.bgSurface,
               borderColor: theme.borderStrong,
             },
@@ -184,6 +195,38 @@ export function ChatComposer({
               style={StyleSheet.absoluteFill}
             />
           )}
+          <Pressable
+            disabled={!canSendMedia || uploadingMedia}
+            onPress={() => {
+              setPlusOpen(false);
+              onTakePhoto();
+            }}
+            style={({ pressed }) => [
+              styles.popoverItem,
+              pressed && { backgroundColor: theme.bgSubtle },
+              (!canSendMedia || uploadingMedia) && { opacity: 0.45 },
+            ]}
+          >
+            <FlatIcon name="camera" size={18} color={theme.textPrimary} />
+            <Text style={[styles.popoverText, { color: theme.textPrimary }]}>拍照</Text>
+          </Pressable>
+          <View style={[styles.popoverDivider, { backgroundColor: theme.border }]} />
+          <Pressable
+            disabled={!canSendMedia || uploadingMedia}
+            onPress={() => {
+              setPlusOpen(false);
+              onRecordVideo();
+            }}
+            style={({ pressed }) => [
+              styles.popoverItem,
+              pressed && { backgroundColor: theme.bgSubtle },
+              (!canSendMedia || uploadingMedia) && { opacity: 0.45 },
+            ]}
+          >
+            <Video size={18} color={theme.textPrimary} />
+            <Text style={[styles.popoverText, { color: theme.textPrimary }]}>拍视频</Text>
+          </Pressable>
+          <View style={[styles.popoverDivider, { backgroundColor: theme.border }]} />
           <Pressable
             disabled={!canSendMedia || uploadingMedia}
             onPress={() => {
@@ -212,7 +255,7 @@ export function ChatComposer({
               (!canSendMedia || uploadingMedia) && { opacity: 0.45 },
             ]}
           >
-            <Video size={18} color={theme.textPrimary} />
+            <Film size={18} color={theme.textPrimary} />
             <Text style={[styles.popoverText, { color: theme.textPrimary }]}>相册视频</Text>
           </Pressable>
         </View>
@@ -247,6 +290,7 @@ export function ChatComposer({
             {!expanded && (
               <Pressable
                 onPress={() => {
+                  Keyboard.dismiss();
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                   setPlusOpen((v) => !v);
                 }}
@@ -308,6 +352,7 @@ export function ChatComposer({
             <View style={styles.bottomRow}>
               <Pressable
                 onPress={() => {
+                  Keyboard.dismiss();
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                   setPlusOpen((v) => !v);
                 }}

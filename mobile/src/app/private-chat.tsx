@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { AlertCircle, Check, CheckCheck, Clock } from 'lucide-react-native';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -29,6 +30,7 @@ import { usePrivateChat } from '../features/privateChat/hooks/usePrivateChat';
 import { useVoiceRecorder } from '../features/privateChat/hooks/useVoiceRecorder';
 import { formatBytes } from '../features/privateChat/storage/mediaCache';
 import type { DisplayMessage } from '../features/privateChat/types';
+import { isMessageRead } from '../features/privateChat/utils/readStatus';
 import { useTheme } from '../theme/ThemeProvider';
 
 function formatTime(unixSec: number): string {
@@ -98,7 +100,7 @@ export default function PrivateChatScreen() {
 
   const peerReady = Boolean(chat.roomState?.currentKeys.A && chat.roomState?.currentKeys.B);
   const canSendText = Boolean(chat.identity && (!peerReady || chat.peerVerified));
-  const canSendMedia = Boolean(chat.identity && peerReady && chat.peerVerified);
+  const canSendMedia = Boolean(chat.identity && (!peerReady || chat.peerVerified));
 
   function handleSend() {
     const text = draft.trim();
@@ -121,7 +123,13 @@ export default function PrivateChatScreen() {
       });
     }
     actions.push({ text: '取消', style: 'cancel' });
-    Alert.alert('消息操作', undefined, actions);
+    const statusHint =
+      msg.status === 'sent'
+        ? isMessageRead(msg, chat.peerReadSeq)
+          ? '对方已阅读'
+          : '已送达，对方暂未阅读'
+        : undefined;
+    Alert.alert('消息操作', statusHint, actions);
   }
 
   const reversedMessages = [...chat.messages].reverse();
@@ -195,6 +203,7 @@ export default function PrivateChatScreen() {
         <FlatList
           data={reversedMessages}
           inverted
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => item.messageId}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
@@ -327,14 +336,25 @@ export default function PrivateChatScreen() {
                   <Text
                     style={[
                       styles.metaText,
-                      { color: item.isMine ? 'rgba(255,255,255,0.7)' : theme.textMuted },
+                      { color: item.isMine ? 'rgba(255,255,255,0.72)' : theme.textMuted },
                     ]}
                   >
                     {formatTime(item.createdAt)}
                     {item.isMine && item.status === 'waiting_peer' ? ' · 待对方加入后送达' : ''}
-                    {item.isMine && item.status === 'sending' ? ' · 发送中' : ''}
                     {item.isMine && item.status === 'failed' ? ' · 发送失败（点此重发）' : ''}
                   </Text>
+                  {item.isMine && (item.status === 'sending' || item.status === 'waiting_peer') && (
+                    <Clock size={11} color="rgba(255,255,255,0.72)" strokeWidth={2.2} />
+                  )}
+                  {item.isMine && item.status === 'failed' && (
+                    <AlertCircle size={12} color="#FFD6D6" strokeWidth={2.2} />
+                  )}
+                  {item.isMine && item.status === 'sent' &&
+                    (isMessageRead(item, chat.peerReadSeq) ? (
+                      <CheckCheck size={14} color="#FFFFFF" strokeWidth={2.3} />
+                    ) : (
+                      <Check size={13} color="rgba(255,255,255,0.78)" strokeWidth={2.2} />
+                    ))}
                 </View>
               </TactilePressable>
             </View>
@@ -349,12 +369,15 @@ export default function PrivateChatScreen() {
           canSendText={canSendText}
           canSendMedia={canSendMedia}
           uploadingMedia={chat.uploadingMedia}
+          uploadProgress={chat.uploadProgress}
           recording={voice.recording}
           recordMs={voice.recordMs}
           bottomInset={insets.bottom}
           onSendText={handleSend}
           onPickImage={() => void chat.sendImage()}
+          onTakePhoto={() => void chat.takePhoto()}
           onPickVideo={() => void chat.sendVideo()}
+          onRecordVideo={() => void chat.recordVideo()}
           onStartVoice={voice.startRecording}
           onStopVoiceAndSend={async () => {
             const res = await voice.stopRecording();
@@ -541,7 +564,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   bubbleText: { fontSize: 15.5, lineHeight: 22 },
-  metaRow: { flexDirection: 'row', justifyContent: 'flex-end' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   metaText: { fontSize: 11 },
   composerWrap: {
     borderTopWidth: StyleSheet.hairlineWidth,

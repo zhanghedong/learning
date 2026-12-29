@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import { ApiError } from '../../../api/client';
 import { accountScope } from '../../../storage/progressStore';
 import {
@@ -17,6 +17,7 @@ import {
   getReceiptApi,
   initKeysSilentApi,
   listDevicesApi,
+  markRoomReadApi,
   recallMessageApi,
   requestReauth,
   reserveMediaUploadUrl,
@@ -68,12 +69,19 @@ import { decryptVault, encryptVault } from '../crypto/vault';
 import {
   applyEventPage,
   getLastAppliedSeq,
+  getPeerReadSeq,
   listRoomMessages,
   loadCachedPublicKeys,
   saveLocalPendingMessage,
   updateLocalMessageStatus,
+  updatePeerReadSeq,
   upsertPublicKeys,
 } from '../storage/chatDb';
+import {
+  compareSeq,
+  computeMaxPeerMessageSeq,
+  maxSeq,
+} from '../utils/readStatus';
 import {
   cleanupTempPlaybackFiles,
   clearMediaCache,
@@ -95,6 +103,58 @@ import type {
 } from '../types';
 
 export type ChatPhase = 'portal' | 'surprise' | 'chat';
+
+async function readLocalUriBytes(uri: string): Promise<Uint8Array> {
+  try {
+    const bytes = await new File(uri).bytes();
+    if (bytes.length > 0) return bytes;
+  } catch {
+    // Fallback below for content:// or platform-specific URIs
+  }
+  const resp = await fetch(uri);
+  if (!resp.ok) {
+    throw new Error(`无法读取本地文件（${resp.status}）`);
+  }
+  const buf = await resp.arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+function mapPayloadToDisplayMessage(baseMsg: DisplayMessage, payload: DecryptedPayload): DisplayMessage {
+  if (payload.kind === 'text') {
+    return { ...baseMsg, kind: 'text', text: payload.text, replyToId: payload.replyToId };
+  }
+  if (payload.kind === 'image') {
+    return {
+      ...baseMsg,
+      kind: 'image',
+      text: null,
+      media: payload,
+      width: payload.width,
+      height: payload.height,
+      thumbBase64: payload.thumbBase64,
+    };
+  }
+  if (payload.kind === 'audio') {
+    return {
+      ...baseMsg,
+      kind: 'audio',
+      text: null,
+      media: payload,
+      durationMs: payload.durationMs,
+      waveform: payload.waveform,
+    };
+  }
+  return {
+    ...baseMsg,
+    kind: 'video',
+    text: null,
+    media: payload,
+    width: payload.width,
+    height: payload.height,
+    durationMs: payload.durationMs,
+    thumbBase64: payload.thumbBase64,
+  };
+}
 
 export function usePrivateChat(base: string, token: string | undefined, userId: string | undefined) {
   const scope = useMemo(() => (base && userId ? accountScope(base, userId) : ''), [base, userId]);
@@ -118,25 +178,51 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
 
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
+  const [peerReadSeq, setPeerReadSeq] = useState<string>('0');
+  const [appActive, setAppActive] = useState<boolean>(AppState.currentState === 'active');
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [bannerError, setBannerError] = useState('');
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [cacheBytes, setCacheBytes] = useState(0);
 
   const socketRef = useRef<PrivateChatSocket | null>(null);
   const syncingRef = useRef(false);
   const pendingSyncRef = useRef(false);
   const generationRef = useRef(0);
+  const myReadSeqRef = useRef<string>('0');
+  const inFlightReadSeqRef = useRef<string>('0');
+
+  const applyPeerReadSeq = useCallback(
+    (roomId: string, nextSeq: string | undefined) => {
+      if (!nextSeq) return;
+      setPeerReadSeq((prev) => (compareSeq(nextSeq, prev) > 0 ? nextSeq : prev));
+      if (scope) {
+        void updatePeerReadSeq(scope, roomId, nextSeq).catch(() => {});
+      }
+    },
+    [scope],
+  );
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      setAppActive(state === 'active');
+    });
+    return () => sub.remove();
+  }, []);
 
   const lockToPortal = useCallback((reason?: string) => {
     generationRef.current += 1;
     socketRef.current?.close();
     socketRef.current = null;
+    myReadSeqRef.current = '0';
+    inFlightReadSeqRef.current = '0';
     setRoomGrant(null);
     setRoomState(null);
     setIdentity(null);
     setPeerVerified(false);
     setMessages([]);
+    setPeerReadSeq('0');
     setVaultModalMode(null);
     setVerifyModalOpen(false);
     setActiveEgg(null);
@@ -257,13 +343,11 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
                 messageId: row.messageId,
                 keyVersionA: 0,
                 keyVersionB: 0,
-                mediaId: null,
+                mediaId: row.mediaId,
               },
               env,
             );
-            if (payload.kind === 'text') {
-              return { ...baseMsg, kind: 'text', text: payload.text, replyToId: payload.replyToId };
-            }
+            return mapPayloadToDisplayMessage(baseMsg, payload);
           } catch {
             return { ...baseMsg, status: 'decrypt_failed', text: null };
           }
@@ -397,7 +481,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
       for (const row of waiting) {
         try {
           const oldEnv = JSON.parse(row.envelopeJson!) as Envelope;
-          const payload = decryptMessageEnvelope(
+          let payload = decryptMessageEnvelope(
             selfKey,
             {
               roomId: row.roomId,
@@ -405,10 +489,43 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
               messageId: row.messageId,
               keyVersionA: 0,
               keyVersionB: 0,
-              mediaId: null,
+              mediaId: row.mediaId,
             },
             oldEnv,
           );
+          let finalMediaId: string | null = null;
+          if (payload.kind !== 'text') {
+            const cachedEnc = await readCachedEncBytes(scope, state.roomId, payload.mediaId);
+            if (!cachedEnc) {
+              await updateLocalMessageStatus(scope, row.messageId, 'failed');
+              continue;
+            }
+            const plainBytes = decryptChunkedBytes(
+              cachedEnc,
+              state.roomId,
+              payload.mediaId,
+              payload.fileKey,
+              payload.baseNonce,
+              payload.size,
+              payload.sha256,
+            );
+            const expectedCtSize = expectedCiphertextSize(plainBytes.length);
+            const reserved = await reserveMediaUploadUrl(base, token, grant, state.roomId, expectedCtSize);
+            const encrypted = encryptChunkedBytes(plainBytes, state.roomId, reserved.mediaId);
+            await writeCachedEncBytes(scope, state.roomId, reserved.mediaId, encrypted.ciphertext);
+            const encFile = getCachedEncFile(scope, state.roomId, reserved.mediaId);
+            await uploadEncryptedFile(reserved.putUrl, reserved.requiredHeaders, encFile);
+            await completeMediaUpload(base, token, grant, state.roomId, reserved.mediaId);
+            finalMediaId = reserved.mediaId;
+            payload = {
+              ...payload,
+              mediaId: reserved.mediaId,
+              fileKey: encrypted.fileKey,
+              baseNonce: encrypted.baseNonce,
+              sha256: encrypted.sha256,
+              size: encrypted.size,
+            };
+          }
           const realEnv = encryptMessageEnvelope(
             rk,
             {
@@ -417,7 +534,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
               messageId: row.messageId,
               keyVersionA: kvA,
               keyVersionB: kvB,
-              mediaId: null,
+              mediaId: finalMediaId,
             },
             payload,
           );
@@ -425,6 +542,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
             ...row,
             keyVersionA: kvA,
             keyVersionB: kvB,
+            mediaId: finalMediaId,
             envelopeJson: JSON.stringify(realEnv),
             status: 'sending',
           });
@@ -432,7 +550,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
             messageId: row.messageId,
             keyVersionA: kvA,
             keyVersionB: kvB,
-            mediaId: null,
+            mediaId: finalMediaId,
             envelope: realEnv,
           });
           await updateLocalMessageStatus(
@@ -469,6 +587,9 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
           if (gen !== generationRef.current) return;
           const page = await fetchEventsApi(base, token, grant, state.roomId, afterSeq, untilSeq, 50);
           if (gen !== generationRef.current) return;
+          if (page.peerReadSeq) {
+            applyPeerReadSeq(state.roomId, page.peerReadSeq);
+          }
           if (!untilSeq) untilSeq = page.untilSeq;
           if (page.events.length > 0 || page.nextAfterSeq !== afterSeq) {
             const { identityChanged } = await applyEventPage(
@@ -489,6 +610,10 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         if (sawIdentityChanged) {
           latestState = await fetchRoomState(base, token, grant, state.roomId);
           setRoomState(latestState);
+          applyPeerReadSeq(latestState.roomId, latestState.peerReadSeq);
+          if (latestState.myReadSeq) {
+            myReadSeqRef.current = maxSeq(myReadSeqRef.current, latestState.myReadSeq);
+          }
           if (latestState.currentKeys.A && latestState.currentKeys.B) {
             const verifiedMap = await loadVerifiedMap(scope);
             if (!verifiedMap[latestState.roomId]) {
@@ -534,7 +659,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         }
       }
     },
-    [base, handleApiFailure, reloadMessages, scope, token],
+    [applyPeerReadSeq, base, handleApiFailure, reloadMessages, scope, token],
   );
 
   const connectSocket = useCallback(
@@ -545,6 +670,14 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         onChanged: () => {
           void syncEvents(state, grant, idRec);
         },
+        onReadReceipt: (rid, uid, lastReadSeq) => {
+          if (rid !== state.roomId) return;
+          if (uid === state.myUserId) {
+            myReadSeqRef.current = maxSeq(myReadSeqRef.current, lastReadSeq);
+          } else {
+            applyPeerReadSeq(rid, lastReadSeq);
+          }
+        },
         onGrantRejected: () => {
           lockToPortal('会话已超时，请重新输入口令。');
         },
@@ -553,7 +686,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
       socketRef.current = sock;
       sock.connect();
     },
-    [base, lockToPortal, syncEvents, token],
+    [applyPeerReadSeq, base, lockToPortal, syncEvents, token],
   );
 
   const finishUnlock = useCallback(
@@ -561,6 +694,16 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
       setIdentity(idRec);
       setVaultModalMode(null);
       setVaultError('');
+      if (state.myReadSeq) {
+        myReadSeqRef.current = maxSeq(myReadSeqRef.current, state.myReadSeq);
+      }
+      if (scope) {
+        const cachedPeerRead = await getPeerReadSeq(scope, state.roomId).catch(() => '0');
+        const initialPeerRead = maxSeq(cachedPeerRead, state.peerReadSeq);
+        applyPeerReadSeq(state.roomId, initialPeerRead);
+      } else if (state.peerReadSeq) {
+        applyPeerReadSeq(state.roomId, state.peerReadSeq);
+      }
       if (scope) {
         const keysToCache = [state.currentKeys.A, state.currentKeys.B].filter(Boolean) as Array<{
           userId: string;
@@ -608,7 +751,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         await flushWaitingPeerMessages(state, grant, idRec);
       }
     },
-    [connectSocket, flushWaitingPeerMessages, scope, syncEvents],
+    [applyPeerReadSeq, connectSocket, flushWaitingPeerMessages, scope, syncEvents],
   );
 
   const enterRoom = useCallback(
@@ -1129,6 +1272,10 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     try {
       const next = await fetchRoomState(base, token, roomGrant, roomState.roomId);
       setRoomState(next);
+      applyPeerReadSeq(next.roomId, next.peerReadSeq);
+      if (next.myReadSeq) {
+        myReadSeqRef.current = maxSeq(myReadSeqRef.current, next.myReadSeq);
+      }
       if (identity) {
         if (next.myVault && next.myVault.keyVersion !== identity.keyVersion) {
           setIdentity(null);
@@ -1155,7 +1302,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
       await handleApiFailure(err);
       return false;
     }
-  }, [base, handleApiFailure, identity, roomGrant, roomState, scope, syncEvents, token]);
+  }, [applyPeerReadSeq, base, handleApiFailure, identity, roomGrant, roomState, scope, syncEvents, token]);
 
   const loadDevices = useCallback(async () => {
     if (!base || !token || !roomGrant) return;
@@ -1201,30 +1348,88 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
       }) => DecryptedPayload,
     ) => {
       if (!base || !token || !scope || !roomGrant || !roomState || !identity) return;
-      if (!roomState.currentKeys.A || !roomState.currentKeys.B || !peerVerified) {
+      if (plainBytes.length <= 0 || plainBytes.length > MAX_PLAIN_MEDIA_BYTES) {
+        const msg = '媒体文件为空或超过 50 MiB 上限';
+        setBannerError(msg);
+        Alert.alert('无法发送', msg);
+        return;
+      }
+
+      const peerReadyNow = Boolean(roomState.currentKeys.A && roomState.currentKeys.B);
+      if (peerReadyNow && !peerVerified) {
         setVerifyModalOpen(true);
         return;
       }
-      if (plainBytes.length <= 0 || plainBytes.length > MAX_PLAIN_MEDIA_BYTES) {
-        setBannerError('媒体文件为空或超过 50 MiB 上限');
-        return;
-      }
+
       setUploadingMedia(true);
+      setUploadProgress(0);
       setBannerError('');
       try {
+        // Pre-join local queue: encrypt & cache locally, auto-upload when peer joins.
+        if (!peerReadyNow) {
+          const localMediaId = `local_${generateUuidV4()}`;
+          const encrypted = encryptChunkedBytes(plainBytes, roomState.roomId, localMediaId);
+          await writeCachedEncBytes(scope, roomState.roomId, localMediaId, encrypted.ciphertext);
+          const payload = buildPayload({
+            mediaId: localMediaId,
+            fileKey: encrypted.fileKey,
+            baseNonce: encrypted.baseNonce,
+            sha256: encrypted.sha256,
+            size: encrypted.size,
+          });
+          const messageId = generateUuidV4();
+          const selfKey = hkdf(
+            sha256,
+            fromBase64Url(identity.sk),
+            utf8ToBytes(roomState.roomId),
+            encodeCanonical(['self-queue-v1', roomState.myUserId]),
+            32,
+          );
+          const queuedEnv = encryptMessageEnvelope(
+            selfKey,
+            {
+              roomId: roomState.roomId,
+              senderId: roomState.myUserId,
+              messageId,
+              keyVersionA: 0,
+              keyVersionB: 0,
+              mediaId: localMediaId,
+            },
+            payload,
+          );
+          await saveLocalPendingMessage(scope, {
+            messageId,
+            roomId: roomState.roomId,
+            senderId: roomState.myUserId,
+            keyVersionA: 0,
+            keyVersionB: 0,
+            mediaId: localMediaId,
+            envelopeJson: JSON.stringify(queuedEnv),
+            seq: null,
+            createdAt: Math.floor(Date.now() / 1000),
+            recalledAt: null,
+            status: 'waiting_peer',
+          });
+          await reloadMessages(roomState, identity);
+          void refreshCacheSize();
+          return;
+        }
+
         const expectedCtSize = expectedCiphertextSize(plainBytes.length);
         const reserved = await reserveMediaUploadUrl(base, token, roomGrant, roomState.roomId, expectedCtSize);
         const encrypted = encryptChunkedBytes(plainBytes, roomState.roomId, reserved.mediaId);
         await writeCachedEncBytes(scope, roomState.roomId, reserved.mediaId, encrypted.ciphertext);
         const encFile = getCachedEncFile(scope, roomState.roomId, reserved.mediaId);
-        await uploadEncryptedFile(reserved.putUrl, reserved.requiredHeaders, encFile);
+        await uploadEncryptedFile(reserved.putUrl, reserved.requiredHeaders, encFile, (pct) => {
+          setUploadProgress(pct);
+        });
         await completeMediaUpload(base, token, roomGrant, roomState.roomId, reserved.mediaId);
 
         const messageId = generateUuidV4();
-        const kvA = roomState.currentKeys.A.keyVersion;
-        const kvB = roomState.currentKeys.B.keyVersion;
-        const pkA = roomState.currentKeys.A.publicKey;
-        const pkB = roomState.currentKeys.B.publicKey;
+        const kvA = roomState.currentKeys.A!.keyVersion;
+        const kvB = roomState.currentKeys.B!.keyVersion;
+        const pkA = roomState.currentKeys.A!.publicKey;
+        const pkB = roomState.currentKeys.B!.publicKey;
         const iAmA = roomState.myUserId === roomState.userAId;
         const rk = deriveRoomKey(
           identity.sk,
@@ -1292,89 +1497,163 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         void syncEvents(roomState, roomGrant, identity);
       } catch (err) {
         if (!(await handleApiFailure(err))) {
-          setBannerError(err instanceof Error ? err.message : '媒体发送失败');
+          const msg = err instanceof Error ? err.message : '媒体发送失败，请稍后重试';
+          setBannerError(msg);
+          Alert.alert('发送失败', msg);
         }
       } finally {
         setUploadingMedia(false);
+        setUploadProgress(null);
       }
     },
     [base, handleApiFailure, identity, peerVerified, refreshCacheSize, reloadMessages, roomGrant, roomState, scope, syncEvents, token],
   );
 
-  const sendImage = useCallback(async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setBannerError('需要相册权限才能选择图片');
-      return;
-    }
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 1,
-    });
-    if (picked.canceled || !picked.assets[0]) return;
-    const asset = picked.assets[0];
-    const maxEdge = 1920;
-    const actions: ImageManipulator.Action[] = [];
-    if (asset.width > maxEdge || asset.height > maxEdge) {
-      if (asset.width >= asset.height) actions.push({ resize: { width: maxEdge } });
-      else actions.push({ resize: { height: maxEdge } });
-    }
-    const resized = await ImageManipulator.manipulateAsync(asset.uri, actions, {
-      compress: 0.82,
-      format: ImageManipulator.SaveFormat.JPEG,
-    });
-    const thumb = await ImageManipulator.manipulateAsync(
-      resized.uri,
-      [{ resize: { width: 220 } }],
-      { compress: 0.5, format: ImageManipulator.SaveFormat.JPEG, base64: true },
-    );
-    const plainBytes = await new File(resized.uri).bytes();
-    const thumbB64Url = thumb.base64
-      ? thumb.base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
-      : undefined;
+  const processAndSendImageAsset = useCallback(
+    async (asset: ImagePicker.ImagePickerAsset) => {
+      const maxEdge = 1920;
+      const actions: ImageManipulator.Action[] = [];
+      if (asset.width > maxEdge || asset.height > maxEdge) {
+        if (asset.width >= asset.height) actions.push({ resize: { width: maxEdge } });
+        else actions.push({ resize: { height: maxEdge } });
+      }
+      const resized = await ImageManipulator.manipulateAsync(asset.uri, actions, {
+        compress: 0.82,
+        format: ImageManipulator.SaveFormat.JPEG,
+      });
+      const thumb = await ImageManipulator.manipulateAsync(
+        resized.uri,
+        [{ resize: { width: 220 } }],
+        { compress: 0.5, format: ImageManipulator.SaveFormat.JPEG, base64: true },
+      );
+      const plainBytes = await readLocalUriBytes(resized.uri);
+      const thumbB64Url = thumb.base64
+        ? thumb.base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+        : undefined;
 
-    await sendEncryptedMedia(plainBytes, (info) => ({
-      kind: 'image',
-      ...info,
-      mimeType: 'image/jpeg',
-      width: resized.width,
-      height: resized.height,
-      thumbBase64: thumbB64Url && thumbB64Url.length <= 22_000 ? thumbB64Url : undefined,
-    }));
-  }, [sendEncryptedMedia]);
+      await sendEncryptedMedia(plainBytes, (info) => ({
+        kind: 'image',
+        ...info,
+        mimeType: 'image/jpeg',
+        width: resized.width,
+        height: resized.height,
+        thumbBase64: thumbB64Url && thumbB64Url.length <= 22_000 ? thumbB64Url : undefined,
+      }));
+    },
+    [sendEncryptedMedia],
+  );
+
+  const processAndSendVideoAsset = useCallback(
+    async (asset: ImagePicker.ImagePickerAsset) => {
+      const plainBytes = await readLocalUriBytes(asset.uri);
+      await sendEncryptedMedia(plainBytes, (info) => ({
+        kind: 'video',
+        ...info,
+        mimeType: asset.mimeType || 'video/mp4',
+        width: asset.width || 720,
+        height: asset.height || 1280,
+        durationMs: Math.round(asset.duration ?? 0),
+      }));
+    },
+    [sendEncryptedMedia],
+  );
+
+  const sendImage = useCallback(async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('需要相册权限', '请在系统设置中允许竹简访问相册以选择图片。');
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 1,
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      await processAndSendImageAsset(picked.assets[0]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '选择或发送图片失败';
+      setBannerError(msg);
+      Alert.alert('图片发送失败', msg);
+    }
+  }, [processAndSendImageAsset]);
+
+  const takePhoto = useCallback(async () => {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('需要相机权限', '请在系统设置中允许竹简使用相机拍照。');
+        return;
+      }
+      const picked = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        quality: 1,
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      await processAndSendImageAsset(picked.assets[0]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '拍照或发送图片失败';
+      setBannerError(msg);
+      Alert.alert('拍照发送失败', msg);
+    }
+  }, [processAndSendImageAsset]);
 
   const sendVideo = useCallback(async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setBannerError('需要相册权限才能选择视频');
-      return;
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('需要相册权限', '请在系统设置中允许竹简访问相册以选择视频。');
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['videos'],
+        videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality,
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      await processAndSendVideoAsset(picked.assets[0]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '选择或发送视频失败';
+      setBannerError(msg);
+      Alert.alert('视频发送失败', msg);
     }
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['videos'],
-      videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality,
-    });
-    if (picked.canceled || !picked.assets[0]) return;
-    const asset = picked.assets[0];
-    const plainBytes = await new File(asset.uri).bytes();
-    await sendEncryptedMedia(plainBytes, (info) => ({
-      kind: 'video',
-      ...info,
-      mimeType: asset.mimeType || 'video/mp4',
-      width: asset.width || 720,
-      height: asset.height || 1280,
-      durationMs: Math.round(asset.duration ?? 0),
-    }));
-  }, [sendEncryptedMedia]);
+  }, [processAndSendVideoAsset]);
+
+  const recordVideo = useCallback(async () => {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('需要相机权限', '请在系统设置中允许竹简使用相机拍摄视频。');
+        return;
+      }
+      const picked = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['videos'],
+        videoMaxDuration: 60,
+        videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality,
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      await processAndSendVideoAsset(picked.assets[0]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '拍摄或发送视频失败';
+      setBannerError(msg);
+      Alert.alert('拍视频失败', msg);
+    }
+  }, [processAndSendVideoAsset]);
 
   const sendAudio = useCallback(
     async (fileUri: string, durationMs: number) => {
-      const plainBytes = await new File(fileUri).bytes();
-      await sendEncryptedMedia(plainBytes, (info) => ({
-        kind: 'audio',
-        ...info,
-        mimeType: 'audio/mp4',
-        durationMs,
-      }));
+      try {
+        const plainBytes = await readLocalUriBytes(fileUri);
+        await sendEncryptedMedia(plainBytes, (info) => ({
+          kind: 'audio',
+          ...info,
+          mimeType: 'audio/mp4',
+          durationMs,
+        }));
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '语音发送失败';
+        setBannerError(msg);
+        Alert.alert('语音发送失败', msg);
+      }
     },
     [sendEncryptedMedia],
   );
@@ -1438,6 +1717,29 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     setPhase('chat');
   }, []);
 
+  // Automatically report read receipt when user is actively viewing chat and sees newer peer messages.
+  useEffect(() => {
+    if (phase !== 'chat' || !appActive || !base || !token || !roomGrant || !roomState || !identity) {
+      return;
+    }
+    const targetSeq = computeMaxPeerMessageSeq(messages);
+    if (compareSeq(targetSeq, myReadSeqRef.current) <= 0) return;
+    if (compareSeq(targetSeq, inFlightReadSeqRef.current) <= 0) return;
+
+    const gen = generationRef.current;
+    inFlightReadSeqRef.current = targetSeq;
+    void markRoomReadApi(base, token, roomGrant, roomState.roomId, targetSeq)
+      .then((res) => {
+        if (gen !== generationRef.current) return;
+        myReadSeqRef.current = maxSeq(myReadSeqRef.current, res.lastReadSeq);
+      })
+      .catch(() => {
+        if (gen === generationRef.current && inFlightReadSeqRef.current === targetSeq) {
+          inFlightReadSeqRef.current = myReadSeqRef.current;
+        }
+      });
+  }, [appActive, base, identity, messages, phase, roomGrant, roomState, token]);
+
   return {
     phase,
     portal,
@@ -1457,9 +1759,11 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     verifyModalOpen,
     setVerifyModalOpen,
     messages,
+    peerReadSeq,
     devices,
     bannerError,
     uploadingMedia,
+    uploadProgress,
     cacheBytes,
     enterRoom,
     handleCreateVault,
@@ -1469,7 +1773,9 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     confirmSafetyNumber,
     sendText,
     sendImage,
+    takePhoto,
     sendVideo,
+    recordVideo,
     sendAudio,
     loadMediaForMessage,
     retryFailedMessage,

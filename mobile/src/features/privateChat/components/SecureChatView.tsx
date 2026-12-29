@@ -41,9 +41,9 @@ export function SecureChatView({
       }
       if (nextState === 'active' && (prev === 'inactive' || prev === 'background')) {
         if (onForegroundReturn) {
-          void onForegroundReturn().then((ok) => {
-            if (ok) setShielded(false);
-          });
+          void onForegroundReturn()
+            .then(() => setShielded(false))
+            .catch(() => setShielded(false));
         } else {
           setShielded(false);
         }

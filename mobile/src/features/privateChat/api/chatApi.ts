@@ -265,6 +265,20 @@ export function recallMessageApi(
   );
 }
 
+export function markRoomReadApi(
+  base: string,
+  token: string,
+  roomGrant: string,
+  roomId: string,
+  lastReadSeq: string,
+) {
+  return pcFetch<{ lastReadSeq: string }>(
+    base,
+    `/rooms/${encodeURIComponent(roomId)}/read`,
+    { method: 'POST', token, roomGrant, body: { lastReadSeq } },
+  );
+}
+
 export function reserveMediaUploadUrl(
   base: string,
   token: string,
@@ -322,11 +336,19 @@ export async function uploadEncryptedFile(
   putUrl: string,
   requiredHeaders: Record<string, string>,
   localFile: File,
+  onProgress?: (percent: number) => void,
 ): Promise<{ alreadyExists: boolean }> {
   const task = new UploadTask(localFile, putUrl, {
     httpMethod: 'PUT',
     uploadType: UploadType.BINARY_CONTENT,
     headers: requiredHeaders,
+    onProgress: onProgress
+      ? ({ bytesSent, totalBytes }) => {
+          if (totalBytes > 0) {
+            onProgress(Math.min(100, Math.round((bytesSent / totalBytes) * 100)));
+          }
+        }
+      : undefined,
   });
   try {
     const result = await task.uploadAsync();
