@@ -15,7 +15,7 @@ ASC_KEY_ID="${ASC_KEY_ID:-Q3UJ756NM6}"
 ASC_ISSUER_ID="${ASC_ISSUER_ID:-26ea1f9f-830a-4cb7-8a57-22ecdada0773}"
 ASC_KEY_PATH="${ASC_KEY_PATH:-$HOME/.private_keys/AuthKey_${ASC_KEY_ID}.p8}"
 ASC_AUTH_ARGS=()
-if [[ -f "$ASC_KEY_PATH" ]]; then
+if [[ "${USE_ASC_API_KEY_FOR_XCODE:-0}" == "1" && -f "$ASC_KEY_PATH" ]]; then
   ASC_AUTH_ARGS=(
     -authenticationKeyPath "$ASC_KEY_PATH"
     -authenticationKeyID "$ASC_KEY_ID"
