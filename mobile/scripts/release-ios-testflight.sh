@@ -11,6 +11,17 @@ MOBILE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$MOBILE_DIR/.." && pwd)"
 
 TEAM_ID="NV68YN2K8C"
+ASC_KEY_ID="${ASC_KEY_ID:-Q3UJ756NM6}"
+ASC_ISSUER_ID="${ASC_ISSUER_ID:-26ea1f9f-830a-4cb7-8a57-22ecdada0773}"
+ASC_KEY_PATH="${ASC_KEY_PATH:-$HOME/.private_keys/AuthKey_${ASC_KEY_ID}.p8}"
+ASC_AUTH_ARGS=()
+if [[ -f "$ASC_KEY_PATH" ]]; then
+  ASC_AUTH_ARGS=(
+    -authenticationKeyPath "$ASC_KEY_PATH"
+    -authenticationKeyID "$ASC_KEY_ID"
+    -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+  )
+fi
 RELEASE_SHA="${1:-$(git -C "$REPO_ROOT" rev-parse HEAD)}"
 SHORT_SHA="${RELEASE_SHA:0:7}"
 WORKTREE_DIR="/tmp/review-testflight-${SHORT_SHA}"
@@ -50,6 +61,7 @@ xcodebuild archive \
   -destination 'generic/platform=iOS' \
   -archivePath "$WORKTREE_DIR/Review.xcarchive" \
   -allowProvisioningUpdates \
+  "${ASC_AUTH_ARGS[@]}" \
   CODE_SIGN_STYLE=Automatic \
   DEVELOPMENT_TEAM="$TEAM_ID" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
@@ -61,7 +73,8 @@ xcodebuild -exportArchive \
   -archivePath "$WORKTREE_DIR/Review.xcarchive" \
   -exportOptionsPlist "$EXPORT_OPTIONS" \
   -exportPath "$WORKTREE_DIR/export" \
-  -allowProvisioningUpdates
+  -allowProvisioningUpdates \
+  "${ASC_AUTH_ARGS[@]}"
 
 echo "==> TestFlight upload succeeded: $VERSION ($BUILD_NUMBER) @ $RELEASE_SHA"
 
