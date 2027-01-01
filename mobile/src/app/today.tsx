@@ -94,6 +94,7 @@ import {
   nextRapidStreak,
 } from '../domain/studyTimer';
 import { poemRecallPrompt } from '../domain/poemRecall';
+import { AIJIANZI_GEOMETRY_TITLE, canAccessAijianziGeometry } from '../domain/aijianziGeometry';
 import { learningStore } from '../storage/database';
 import type { LocalTextbookRow } from '../storage/learningDb';
 import { colors, getLayoutMode, getSubjectPalette, radii, spacing } from '../theme/tokens';
@@ -2831,6 +2832,50 @@ export default function TodayScreen() {
                   );
                 })()}
               </View>
+
+              {canAccessAijianziGeometry(auth.session?.user) && (
+                <TactilePressable
+                  accessibilityRole="button"
+                  accessibilityLabel={AIJIANZI_GEOMETRY_TITLE}
+                  haptic="light"
+                  onPress={() => router.push('/aijianzi-geometry' as never)}
+                  style={[
+                    styles.cardBox,
+                    isPhone && { paddingHorizontal: 20, paddingVertical: 16 },
+                    {
+                      backgroundColor: theme.bgSurface,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 14,
+                    },
+                  ]}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 12,
+                        backgroundColor: theme.subjectExtraBg,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <FlatIcon name="play" size={16} color={theme.subjectExtra} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text style={{ fontSize: 16, fontWeight: '700', color: theme.textPrimary }} numberOfLines={1}>
+                        {AIJIANZI_GEOMETRY_TITLE}
+                      </Text>
+                      <Text style={{ fontSize: 13, color: theme.textSecondary }} numberOfLines={1}>
+                        打开课程视频
+                      </Text>
+                    </View>
+                  </View>
+                  <FlatIcon name="chevronRight" size={18} color={theme.textMuted} />
+                </TactilePressable>
+              )}
             </View>
             );
           })() : tab === 'profile' ? (() => {

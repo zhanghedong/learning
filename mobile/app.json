@@ -2,7 +2,7 @@
   "expo": {
     "name": "竹简",
     "slug": "review-mobile",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "scheme": "review",
     "icon": "./assets/icon.png",
     "orientation": "default",
@@ -18,14 +18,20 @@
     ],
     "ios": {
       "icon": "./assets/icon.png",
-      "buildNumber": "11",
+      "buildNumber": "30",
       "supportsTablet": true,
       "isTabletOnly": false,
       "bundleIdentifier": "me.studynote.review",
+      "appleTeamId": "NV68YN2K8C",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "CADisableMinimumFrameDurationOnPhone": true,
         "NSMicrophoneUsageDescription": "允许竹简使用麦克风录制语音消息",
+        "NSLocalNetworkUsageDescription": "允许竹简访问局域网内的课程视频服务",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": false,
+          "NSAllowsLocalNetworking": true
+        },
         "UISupportedInterfaceOrientations~ipad": [
           "UIInterfaceOrientationPortrait",
           "UIInterfaceOrientationPortraitUpsideDown",
@@ -49,7 +55,12 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-image-picker",
         {
