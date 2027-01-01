@@ -192,6 +192,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
   const generationRef = useRef(0);
   const myReadSeqRef = useRef<string>('0');
   const inFlightReadSeqRef = useRef<string>('0');
+  const pickingMediaRef = useRef(false);
 
   const applyPeerReadSeq = useCallback(
     (roomId: string, nextSeq: string | undefined) => {
@@ -438,7 +439,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
   const reloadMessages = useCallback(
     async (state: RoomStateResponse, idRec: LocalIdentityRecord) => {
       if (!scope) return;
-      const rows = await listRoomMessages(scope, state.roomId, 200);
+      const rows = await listRoomMessages(scope, state.roomId, 2000);
       const decrypted = await decryptStoredRows(rows, state, idRec, scope);
       setMessages(decrypted);
     },
@@ -1565,10 +1566,16 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         Alert.alert('需要相册权限', '请在系统设置中允许竹简访问相册以选择图片。');
         return;
       }
-      const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        quality: 1,
-      });
+      pickingMediaRef.current = true;
+      let picked: ImagePicker.ImagePickerResult;
+      try {
+        picked = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          quality: 1,
+        });
+      } finally {
+        pickingMediaRef.current = false;
+      }
       if (picked.canceled || !picked.assets[0]) return;
       await processAndSendImageAsset(picked.assets[0]);
     } catch (err) {
@@ -1585,10 +1592,16 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         Alert.alert('需要相机权限', '请在系统设置中允许竹简使用相机拍照。');
         return;
       }
-      const picked = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['images'],
-        quality: 1,
-      });
+      pickingMediaRef.current = true;
+      let picked: ImagePicker.ImagePickerResult;
+      try {
+        picked = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          quality: 1,
+        });
+      } finally {
+        pickingMediaRef.current = false;
+      }
       if (picked.canceled || !picked.assets[0]) return;
       await processAndSendImageAsset(picked.assets[0]);
     } catch (err) {
@@ -1605,10 +1618,16 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         Alert.alert('需要相册权限', '请在系统设置中允许竹简访问相册以选择视频。');
         return;
       }
-      const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['videos'],
-        videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality,
-      });
+      pickingMediaRef.current = true;
+      let picked: ImagePicker.ImagePickerResult;
+      try {
+        picked = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['videos'],
+          videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality,
+        });
+      } finally {
+        pickingMediaRef.current = false;
+      }
       if (picked.canceled || !picked.assets[0]) return;
       await processAndSendVideoAsset(picked.assets[0]);
     } catch (err) {
@@ -1625,11 +1644,17 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
         Alert.alert('需要相机权限', '请在系统设置中允许竹简使用相机拍摄视频。');
         return;
       }
-      const picked = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['videos'],
-        videoMaxDuration: 60,
-        videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality,
-      });
+      pickingMediaRef.current = true;
+      let picked: ImagePicker.ImagePickerResult;
+      try {
+        picked = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['videos'],
+          videoMaxDuration: 60,
+          videoExportPreset: ImagePicker.VideoExportPreset.MediumQuality,
+        });
+      } finally {
+        pickingMediaRef.current = false;
+      }
       if (picked.canceled || !picked.assets[0]) return;
       await processAndSendVideoAsset(picked.assets[0]);
     } catch (err) {
@@ -1701,10 +1726,10 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     [base, handleApiFailure, refreshCacheSize, roomGrant, roomState, scope, token],
   );
 
-  const leaveRoom = useCallback(async () => {
+  const leaveRoom = useCallback(async (reason?: string) => {
     const grant = roomGrant;
     const rid = roomState?.roomId;
-    lockToPortal();
+    lockToPortal(reason);
     if (scope) {
       await cleanupTempPlaybackFiles(scope);
     }
@@ -1712,6 +1737,12 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
       await revokeRoomGrantApi(base, token, grant, rid).catch(() => {});
     }
   }, [base, lockToPortal, roomGrant, roomState?.roomId, scope, token]);
+
+  const lockOnBackground = useCallback(() => {
+    if (Platform.OS === 'android' && pickingMediaRef.current) return;
+    if (phase === 'portal') return;
+    void leaveRoom('已退出后台，请重新输入口令。');
+  }, [leaveRoom, phase]);
 
   const enterChatFromSurprise = useCallback(() => {
     setPhase('chat');
@@ -1786,6 +1817,7 @@ export function usePrivateChat(base: string, token: string | undefined, userId: 
     refreshCacheSize,
     clearLocalMediaCache,
     leaveRoom,
+    lockOnBackground,
     lockToPortal,
   };
 }

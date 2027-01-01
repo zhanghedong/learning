@@ -21,7 +21,8 @@ CREATE INDEX IF NOT EXISTS idx_pc_msg_room_seq ON pc_messages(room_id, CAST(seq 
 
 CREATE TABLE IF NOT EXISTS pc_sync_state (
   room_id TEXT PRIMARY KEY NOT NULL,
-  last_applied_seq TEXT NOT NULL DEFAULT '0'
+  last_applied_seq TEXT NOT NULL DEFAULT '0',
+  peer_read_seq TEXT NOT NULL DEFAULT '0'
 );
 
 CREATE TABLE IF NOT EXISTS pc_key_history (
@@ -61,6 +62,10 @@ export async function openPrivateChatDb(scope: string): Promise<SQLite.SQLiteDat
     const db = await SQLite.openDatabaseAsync(dbFileName(scopeHash), undefined, dir);
     await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
     await db.execAsync(SCHEMA);
+    const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(pc_sync_state)`);
+    if (!cols.some((c) => c.name === 'peer_read_seq')) {
+      await db.execAsync(`ALTER TABLE pc_sync_state ADD COLUMN peer_read_seq TEXT NOT NULL DEFAULT '0'`);
+    }
     return db;
   })().catch((err) => {
     openDbs.delete(scopeHash);
@@ -102,6 +107,29 @@ export async function getLastAppliedSeq(scope: string, roomId: string): Promise<
     roomId,
   );
   return row?.last_applied_seq ?? '0';
+}
+
+export async function getPeerReadSeq(scope: string, roomId: string): Promise<string> {
+  const db = await openPrivateChatDb(scope);
+  const row = await db.getFirstAsync<{ peer_read_seq: string }>(
+    `SELECT peer_read_seq FROM pc_sync_state WHERE room_id = ?`,
+    roomId,
+  );
+  return row?.peer_read_seq ?? '0';
+}
+
+export async function updatePeerReadSeq(scope: string, roomId: string, peerReadSeq: string): Promise<void> {
+  const db = await openPrivateChatDb(scope);
+  await db.runAsync(
+    `INSERT INTO pc_sync_state(room_id, last_applied_seq, peer_read_seq) VALUES(?, '0', ?)
+     ON CONFLICT(room_id) DO UPDATE SET peer_read_seq = CASE
+       WHEN CAST(excluded.peer_read_seq AS INTEGER) > CAST(pc_sync_state.peer_read_seq AS INTEGER)
+       THEN excluded.peer_read_seq
+       ELSE pc_sync_state.peer_read_seq
+     END`,
+    roomId,
+    peerReadSeq,
+  );
 }
 
 export async function loadCachedPublicKeys(scope: string): Promise<Map<string, string>> {

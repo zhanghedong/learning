@@ -53,6 +53,8 @@ export type RoomStateResponse = {
   currentKeys: CurrentKeys;
   myVault: VaultPayload | null;
   latestSeq: string;
+  myReadSeq?: string;
+  peerReadSeq?: string;
 };
 
 export type EggSurprise = {
@@ -102,6 +104,7 @@ export type EventsResponse = {
   untilSeq: string;
   nextAfterSeq: string;
   hasMore: boolean;
+  peerReadSeq?: string;
   events: EventItem[];
   publicKeys: PublicKeyInfo[];
 };

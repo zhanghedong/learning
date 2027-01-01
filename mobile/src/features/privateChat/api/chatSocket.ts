@@ -8,6 +8,7 @@ type RNWebSocketCtor = new (
 
 export type ChatSocketCallbacks = {
   onChanged: (roomId: string, latestSeq: string) => void;
+  onReadReceipt?: (roomId: string, userId: string, lastReadSeq: string) => void;
   onGrantRejected?: () => void;
   onStatusChange?: (connected: boolean) => void;
 };
@@ -71,9 +72,13 @@ export class PrivateChatSocket {
           type?: string;
           roomId?: string;
           latestSeq?: string;
+          userId?: string;
+          lastReadSeq?: string;
         };
         if (data.type === 'changed' && data.roomId && data.latestSeq) {
           this.callbacks.onChanged(data.roomId, data.latestSeq);
+        } else if (data.type === 'read_receipt' && data.roomId && data.userId && data.lastReadSeq) {
+          this.callbacks.onReadReceipt?.(data.roomId, data.userId, data.lastReadSeq);
         }
       } catch {
         // Ignore malformed frame

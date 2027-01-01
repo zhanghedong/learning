@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { AlertCircle, Check, CheckCheck, Clock } from 'lucide-react-native';
-import React, { useState } from 'react';
+import { AlertCircle, Calendar, Check, CheckCheck, Clock, Settings, X } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,6 +19,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { BackButton } from '../components/BackButton';
 import { TactilePressable } from '../components/TactilePressable';
 import { ChatComposer } from '../features/privateChat/components/ChatComposer';
+import { DateFilterModal } from '../features/privateChat/components/DateFilterModal';
 import { EasterEggGate } from '../features/privateChat/components/EasterEggGate';
 import { EasterEggSurpriseView } from '../features/privateChat/components/EasterEggSurpriseView';
 import { KeyVaultModal } from '../features/privateChat/components/KeyVaultModal';
@@ -30,15 +31,13 @@ import { usePrivateChat } from '../features/privateChat/hooks/usePrivateChat';
 import { useVoiceRecorder } from '../features/privateChat/hooks/useVoiceRecorder';
 import { formatBytes } from '../features/privateChat/storage/mediaCache';
 import type { DisplayMessage } from '../features/privateChat/types';
+import {
+  collectMessageDateCounts,
+  filterMessagesByDate,
+  formatMessageDateTime,
+} from '../features/privateChat/utils/dateFilter';
 import { isMessageRead } from '../features/privateChat/utils/readStatus';
 import { useTheme } from '../theme/ThemeProvider';
-
-function formatTime(unixSec: number): string {
-  const d = new Date(unixSec * 1000);
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
-}
 
 export default function PrivateChatScreen() {
   const router = useRouter();
@@ -52,8 +51,36 @@ export default function PrivateChatScreen() {
   const voice = useVoiceRecorder();
   const [draft, setDraft] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dateFilterOpen, setDateFilterOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [viewerMedia, setViewerMedia] = useState<ViewerMedia | null>(null);
   const [loadingMediaId, setLoadingMediaId] = useState<string | null>(null);
+
+  const dateCounts = useMemo(() => collectMessageDateCounts(chat.messages), [chat.messages]);
+  const filteredMessages = useMemo(
+    () => filterMessagesByDate(chat.messages, selectedDate),
+    [chat.messages, selectedDate],
+  );
+
+  // Close transient modals & playback whenever returning to the passcode gate.
+  useEffect(() => {
+    if (chat.phase === 'portal') {
+      setSettingsOpen(false);
+      setDateFilterOpen(false);
+      setSelectedDate(null);
+      setViewerMedia(null);
+      voice.stopPlayback();
+    }
+  }, [chat.phase, voice]);
+
+  const handleBackgroundLock = useCallback(() => {
+    setSettingsOpen(false);
+    setDateFilterOpen(false);
+    setSelectedDate(null);
+    setViewerMedia(null);
+    voice.stopPlayback();
+    chat.lockOnBackground();
+  }, [chat, voice]);
 
   if (!auth.session || !userId) {
     return (
@@ -84,7 +111,10 @@ export default function PrivateChatScreen() {
 
   if (chat.phase === 'surprise' && chat.activeEgg) {
     return (
-      <SecureChatView onForegroundReturn={() => chat.refreshState()}>
+      <SecureChatView
+        onBackground={handleBackgroundLock}
+        onForegroundReturn={() => chat.refreshState()}
+      >
         <EasterEggSurpriseView
           apiBase={auth.base}
           egg={chat.activeEgg}
@@ -132,10 +162,13 @@ export default function PrivateChatScreen() {
     Alert.alert('消息操作', statusHint, actions);
   }
 
-  const reversedMessages = [...chat.messages].reverse();
+  const reversedMessages = [...filteredMessages].reverse();
 
   return (
-    <SecureChatView onForegroundReturn={() => chat.refreshState()}>
+    <SecureChatView
+      onBackground={handleBackgroundLock}
+      onForegroundReturn={() => chat.refreshState()}
+    >
       <KeyboardAvoidingView
         style={[styles.root, { backgroundColor: theme.bgPaper }]}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -169,17 +202,62 @@ export default function PrivateChatScreen() {
                     : '同步中'}
             </Text>
           </View>
-          <TactilePressable
-            onPress={() => {
-              void chat.loadDevices();
-              void chat.refreshCacheSize();
-              setSettingsOpen(true);
-            }}
-            style={[styles.headerAction, { backgroundColor: theme.bgSubtle }]}
-          >
-            <Text style={{ color: theme.textPrimary, fontSize: 13, fontWeight: '600' }}>设置</Text>
-          </TactilePressable>
+          <View style={styles.headerActions}>
+            <TactilePressable
+              accessibilityLabel="按日期筛选"
+              onPress={() => setDateFilterOpen(true)}
+              style={[
+                styles.headerIconBtn,
+                {
+                  backgroundColor: selectedDate ? theme.subjectChinese : theme.bgSubtle,
+                },
+              ]}
+            >
+              <Calendar
+                size={18}
+                color={selectedDate ? '#FFFFFF' : theme.textPrimary}
+                strokeWidth={2}
+              />
+            </TactilePressable>
+            <TactilePressable
+              accessibilityLabel="更多设置"
+              onPress={() => {
+                void chat.loadDevices();
+                void chat.refreshCacheSize();
+                setSettingsOpen(true);
+              }}
+              style={[styles.headerIconBtn, { backgroundColor: theme.bgSubtle }]}
+            >
+              <Settings size={18} color={theme.textPrimary} strokeWidth={2} />
+            </TactilePressable>
+          </View>
         </View>
+
+        {/* Active date filter bar */}
+        {selectedDate && (
+          <View
+            style={[
+              styles.filterBar,
+              {
+                backgroundColor: theme.subjectChineseBg,
+                borderBottomColor: theme.border,
+              },
+            ]}
+          >
+            <Text style={{ color: theme.subjectChinese, fontSize: 13, fontWeight: '600', flex: 1 }}>
+              日期筛选：{selectedDate}（共 {filteredMessages.length} 条）
+            </Text>
+            <TactilePressable
+              onPress={() => setSelectedDate(null)}
+              style={[styles.clearFilterBtn, { backgroundColor: theme.bgSurface }]}
+            >
+              <X size={13} color={theme.subjectChinese} strokeWidth={2.4} />
+              <Text style={{ color: theme.subjectChinese, fontSize: 12.5, fontWeight: '600' }}>
+                取消过滤
+              </Text>
+            </TactilePressable>
+          </View>
+        )}
 
         {/* Status banners */}
         {!!chat.bannerError && (
@@ -209,10 +287,22 @@ export default function PrivateChatScreen() {
           ListEmptyComponent={
             <View style={styles.emptyList}>
               <Text style={{ color: theme.textMuted, fontSize: 14, textAlign: 'center' }}>
-                {!peerReady
-                  ? '现在就可以写下想说的话，对方加入后会自动送达。'
-                  : '还没有内容，写下第一条吧。'}
+                {selectedDate
+                  ? `${selectedDate} 暂无聊天记录`
+                  : !peerReady
+                    ? '现在就可以写下想说的话，对方加入后会自动送达。'
+                    : '还没有内容，写下第一条吧。'}
               </Text>
+              {selectedDate && (
+                <TactilePressable
+                  onPress={() => setSelectedDate(null)}
+                  style={[styles.emptyClearBtn, { backgroundColor: theme.subjectChineseBg }]}
+                >
+                  <Text style={{ color: theme.subjectChinese, fontSize: 13.5, fontWeight: '600' }}>
+                    查看全部聊天记录
+                  </Text>
+                </TactilePressable>
+              )}
             </View>
           }
           renderItem={({ item }) => (
@@ -339,7 +429,7 @@ export default function PrivateChatScreen() {
                       { color: item.isMine ? 'rgba(255,255,255,0.72)' : theme.textMuted },
                     ]}
                   >
-                    {formatTime(item.createdAt)}
+                    {formatMessageDateTime(item.createdAt)}
                     {item.isMine && item.status === 'waiting_peer' ? ' · 待对方加入后送达' : ''}
                     {item.isMine && item.status === 'failed' ? ' · 发送失败（点此重发）' : ''}
                   </Text>
@@ -527,6 +617,21 @@ export default function PrivateChatScreen() {
           </View>
         </View>
       </Modal>
+      {/* Date filter calendar */}
+      <DateFilterModal
+        visible={dateFilterOpen}
+        selectedDate={selectedDate}
+        dateCounts={dateCounts}
+        onSelectDate={(dateKey) => {
+          setSelectedDate(dateKey);
+          setDateFilterOpen(false);
+        }}
+        onClearFilter={() => {
+          setSelectedDate(null);
+          setDateFilterOpen(false);
+        }}
+        onClose={() => setDateFilterOpen(false)}
+      />
       {/* In-app protected media viewer */}
       <MediaViewerModal media={viewerMedia} onClose={() => setViewerMedia(null)} />
     </SecureChatView>
@@ -549,10 +654,35 @@ const styles = StyleSheet.create({
   headerCenter: { flex: 1, alignItems: 'center' },
   headerTitle: { fontSize: 16.5, fontWeight: '700' },
   headerSub: { fontSize: 11.5, marginTop: 2 },
-  headerAction: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  clearFilterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
   banner: { paddingHorizontal: 16, paddingVertical: 10 },
   listContent: { paddingHorizontal: 14, paddingVertical: 16, gap: 10 },
-  emptyList: { paddingVertical: 48, paddingHorizontal: 24 },
+  emptyList: { paddingVertical: 48, paddingHorizontal: 24, alignItems: 'center', gap: 12 },
+  emptyClearBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999 },
   msgRow: { flexDirection: 'row', marginVertical: 3 },
   msgRowMine: { justifyContent: 'flex-end' },
   msgRowPeer: { justifyContent: 'flex-start' },

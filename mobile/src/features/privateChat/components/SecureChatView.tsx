@@ -6,6 +6,7 @@ import { useTheme } from '../../../theme/ThemeProvider';
 
 type SecureChatViewProps = {
   children: React.ReactNode;
+  onBackground?: () => void;
   onForegroundReturn?: () => Promise<boolean>;
   onScreenshotDetected?: () => void;
 };
@@ -14,11 +15,13 @@ type SecureChatViewProps = {
  * Protects private chat screens:
  * - Android: enables FLAG_SECURE via expo-screen-capture (blocks screenshots, recording, recents).
  * - iOS & Android: overlays an opaque BlurView immediately on app inactive/background,
- *   and re-validates roomGrant on foreground return before lifting the shield.
+ *   calls onBackground when entering background (to immediately lock the room),
+ *   and re-validates on foreground return before lifting the shield.
  * - Listens to screenshot notifications to flash a warning shield.
  */
 export function SecureChatView({
   children,
+  onBackground,
   onForegroundReturn,
   onScreenshotDetected,
 }: SecureChatViewProps) {
@@ -35,8 +38,13 @@ export function SecureChatView({
       const prev = appStateRef.current;
       appStateRef.current = nextState;
 
-      if (nextState === 'inactive' || nextState === 'background') {
+      if (nextState === 'inactive') {
         setShielded(true);
+        return;
+      }
+      if (nextState === 'background') {
+        setShielded(true);
+        onBackground?.();
         return;
       }
       if (nextState === 'active' && (prev === 'inactive' || prev === 'background')) {
@@ -50,7 +58,7 @@ export function SecureChatView({
       }
     });
     return () => sub.remove();
-  }, [onForegroundReturn]);
+  }, [onBackground, onForegroundReturn]);
 
   useEffect(() => {
     const sub = ScreenCapture.addScreenshotListener(() => {
